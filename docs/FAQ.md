@@ -34,7 +34,7 @@ For sketches, `| pencil()` redraws any line as a graphite stroke that tapers, wo
 catches the paper's grain. Short curves with `pencil(taper=(0.05, 0.95))` make lashes and hair
 flicks. `| hatch(tone=(0.1, 0.9))` shades a part with pencil strokes that fade across it, such as a
 lock of hair dark at the tip. A point written `(x, y, "corner")` keeps a curve sharp there, for
-example at a collar tip. The dragon, the sprite and the pencil studies in the gallery are examples
+example at a collar tip. The sprite and the pencil studies in the gallery are examples
 ([`examples/pencil.plume`](../examples/pencil.plume)). It is not a painting tool: there are no
 brushes, photos or photoreal textures.
 

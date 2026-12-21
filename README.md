@@ -29,7 +29,7 @@ or macOS, tools\install.ps1 in PowerShell on Windows. Connect its MCP server, th
 **2. Ask for a picture.**
 
 ```text
-Draw a round orange sticker that says FRESH, with a dashed white rim. 400 px, PNG and SVG.
+Draw a red 50% OFF sale sticker: a starburst with a dashed white ring. 400 px, PNG and SVG.
 Make a 64 px adventurer sprite: idle 4 frames, walk 8, jump 6. One sprite sheet for Phaser.
 ```
 
@@ -64,8 +64,9 @@ More in [docs/MCP.md](docs/MCP.md).
 
 <p align="center"><img src="docs/gallery/weather.gif" width="420" alt="Animated weather icons: turning sun, drifting cloud, falling rain"> <img src="docs/gallery/hero.gif" width="150" alt="A game sprite: idle, walk and jump"> <img src="docs/gallery/pixel_hero.gif" width="150" alt="The same sprite as pixel art"></p>
 
-Every picture is a script in [`examples/`](examples), rendered with no touch-ups. Those marked
-"agent test" were drawn by Claude with Plume from a one-line request.
+Every picture is a script in [`examples/`](examples), rendered with no touch-ups. The plane
+icon, sale sticker, pizza, landscape and donut chart were drawn by Claude with Plume from a
+one-line request, in the [agent test](bench/agents).
 
 - **Pictures:** [app_icon](examples/app_icon.plume) · [plane_icon](examples/plane_icon.plume) ·
   [sale](examples/sale.plume) · [pizza](examples/pizza.plume) · [poster](examples/poster.plume) ·
@@ -76,8 +77,8 @@ Every picture is a script in [`examples/`](examples), rendered with no touch-ups
 - **Animation and sprites:** [weather](examples/weather.plume) (GIF) ·
   [hero](examples/hero.plume) (sprite sheet + [JSON](docs/gallery/hero.json), and the GIF above) ·
   [bounce](examples/bounce.plume) ([GIF](docs/gallery/bounce.gif))
-- **More:** [sticker](examples/sticker.plume) · [flower](examples/flower.plume) ·
-  [patterns](examples/patterns.plume) (all 14 patterns) · [dragon](examples/dragon.plume)
+- **More:** [flower](examples/flower.plume) · [patterns](examples/patterns.plume) (all 14
+  patterns)
 
 ## How an agent uses it
 
