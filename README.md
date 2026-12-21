@@ -12,12 +12,32 @@ script, reads Plume's report on every part, fixes what is wrong and hands you th
   it caught 8 of 8 planted mistakes, the other tools 1 each.
 - **Short scripts:** 1.4 to 2.5 times shorter than the same picture in the other tools.
 
-<p align="center"><img src="bench/results/summary.png" width="820" alt="Benchmark: time to draw one picture, memory used, size on disk, script length and planted mistakes reported, for Plume, Chrome + SVG, Inkscape, p5.js and Manim"></p>
+<p align="center"><img src="bench/results/summary.png" width="820" alt="Benchmark: time to draw a picture, memory used, size on disk, script length, planted mistakes reported and pictures matching Plume's, for Plume, Chrome + SVG, Inkscape, p5.js and Manim"></p>
 
 ## Install
 
-**1. Build it** (needs [Rust](https://rustup.rs)). The installer builds Plume, puts it on your
-PATH and saves the agent skill for Claude Code.
+You don't need to learn Plume. Your agent does.
+
+**1. Paste this to your coding agent** (Claude Code, Codex, Cursor, or any agent with a shell):
+
+```text
+Install Plume from github.com/ashik112/plume by running its installer: tools/install.sh on Linux
+or macOS, tools\install.ps1 in PowerShell on Windows. Connect its MCP server, then run
+`plume spec` to learn the language.
+```
+
+**2. Ask for a picture.**
+
+```text
+Draw a round orange sticker that says FRESH, with a dashed white rim. 400 px, PNG and SVG.
+Make a 64 px adventurer sprite: idle 4 frames, walk 8, jump 6. One sprite sheet for Phaser.
+```
+
+<details>
+<summary><b>Install it yourself</b></summary>
+
+The installer builds Plume (it needs [Rust](https://rustup.rs)), puts it on your PATH and saves
+the agent skill for Claude Code.
 
 ```sh
 git clone https://github.com/ashik112/plume && cd plume
@@ -25,7 +45,7 @@ sh tools/install.sh                                        # Linux, macOS
 powershell -ExecutionPolicy Bypass -File tools\install.ps1 # Windows
 ```
 
-**2. Connect it to your agent.** Open a new terminal (so `plume` is on the PATH), then:
+Then connect it to your agent, in a new terminal:
 
 ```sh
 claude mcp add --scope user plume -- plume mcp   # Claude Code
@@ -36,12 +56,7 @@ Claude Desktop, Cursor, VS Code, Windsurf: add
 `{ "mcpServers": { "plume": { "command": "plume", "args": ["mcp"] } } }` to the client's config.
 More in [docs/MCP.md](docs/MCP.md).
 
-**3. Ask for a picture.**
-
-```text
-Draw a round orange sticker that says FRESH, with a dashed white rim. 400 px, PNG and SVG.
-Make a 64 px adventurer sprite: idle 4 frames, walk 8, jump 6. One sprite sheet for Phaser.
-```
+</details>
 
 ## Examples
 
