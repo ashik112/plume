@@ -52,7 +52,9 @@ Example (a sticker):
 fill(paint, pattern=, color2=, scale=20, angle=0, seed=0, amount=1, opacity=): paint is a colour or a gradient; fill("none") leaves only the stroke
  linear(c1, c2, ..., angle=90 (0: left to right, 90: top to bottom), from=(x,y), to=(x,y), space=srgb|oklab, units=box|canvas)
  radial(c1, c2, ..., center=(0.5,0.5), r=0.5) conic(c1, ..., center=, angle=-90). A stop is a colour or (position, colour); box units are fractions 0..1 of the part's box
- pattern= noise grain stripes checker dots hatch cross waves wood marble cells paper brick scales: mixes the paint with color2 (default a lighter or darker shade); scale= feature size, angle= turns it
+ pattern= noise grain stripes checker dots hatch cross waves wood marble cells paper brick scales streak: mixes the paint with color2 (default a lighter or darker shade); scale= feature size, angle= turns it
+ streak: pencil graphite dragged along angle= (90: downward), clear between the streaks (color2 defaults to clear), scale=3. Hair: lock | fill(linear("#3a3a3a00", "#3a3a3aee",
+  angle=90), pattern="streak", angle=90): clear at the root, dense at the tips. A curving lock: split it into pieces, each with its own angle
  mix(a,b,t=0.5) lighten(c,0.1) darken(c,0.1) saturate(c,x) hue(c,deg) alpha(c,a) gray(level)
  palette(name): sunset ocean forest pastel neon earth candy retro nordic autumn midnight mono spring desert (5 colours, dark to light or in harmony order)
 stroke(paint="#222", w=2, join=round|miter|bevel, cap=round|butt|square, dash=[on,off,...], align=center|inside|outside); stroke("none") removes it

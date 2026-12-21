@@ -18,6 +18,9 @@
   where lighter) and warns about the areas off most. The picture itself never includes the
   reference. `--zoom x,y,w[,h]` writes `NAME.zoom.png`, that window enlarged. With `--under` it
   shows three panels side by side: the reference, the picture and both together.
+- **Pencil streaks:** `fill(..., pattern="streak", angle=)` fills a shape with graphite dragged
+  along a direction, with the paper showing between the streaks. Fade it with a gradient for
+  pencil hair.
 - **Corners and tapers:** a point written `(x, y, "corner")` in `curve()` or `spline()` stays
   sharp while the rest stays smooth. `line()` and `curve()` take `taper=`.
 - **Pixel art:** `render(pixel=true|N, palette=, dither=)` renders on a grid of art pixels with

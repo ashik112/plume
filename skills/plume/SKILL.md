@@ -106,6 +106,10 @@ artist works. Each layer does one job; none of them alone looks like a real draw
    hair, the shadow under the chin or behind an ear. Fill it with a grey `linear()` or `radial()`
    that fades to the paper, and add `| blur(3)` so it blends into the white with no edge. Shade
    only where the reference is dark, and leave the rest of the paper white.
+   **Hair** is best shaded with pencil streaks, which give soft tone and strand texture in one:
+   `lock | fill(linear("#3a3a3a00", "#3a3a3aee", angle=90), pattern="streak", angle=90)`. The
+   gradient makes it clear at the root and dense at the tips, and `angle=` on `fill` is the
+   direction the hair runs. Split a curving lock into pieces, each with its own angle.
 3. **Strokes on top**, for texture. Over the soft tone, add a light layer of strokes that follow
    the form, such as hair strands:
    `lock | hatch(along=[(x, y), ...], tone=(0.05, 0.5), fade=90, w=0.8)`. `along=` is the lock's

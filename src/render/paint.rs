@@ -94,6 +94,15 @@ fn pattern_value(kind: PatternKind, u: V2, fw: f64, seed: u64) -> f64 {
             1.0 - aa_step(0.06, f2 - f1, fw * 2.0)
         }
         PatternKind::Paper => (0.5 + noise::fbm_lod(u.x * 3.0, u.y * 3.0, seed, 6, fw * 3.0) * 0.8 + (noise::hash01((u.x * 60.0) as i64, (u.y * 60.0) as i64, seed) - 0.5) * 0.3).clamp(0.0, 1.0),
+        PatternKind::Streak => {
+            // Graphite dragged along x: noise stretched about 25 times along the stroke, two
+            // sizes of streak, broken by the paper's tooth. 0 is graphite, 1 the second paint
+            // (by default clear, so the paper shows between the streaks).
+            let n = 0.65 * noise::fbm_lod(u.x * 0.04, u.y, seed, 4, fw) + 0.35 * noise::fbm_lod(u.x * 0.1, u.y * 2.6, seed ^ 0x5d1, 3, fw * 2.6);
+            let tooth = 0.8 + 0.2 * noise::hash01((u.x * 9.0).floor() as i64, (u.y * 9.0).floor() as i64, seed ^ 0x7a);
+            let dense = (0.45 + n * 4.0).clamp(0.0, 1.0) * tooth;
+            1.0 - dense
+        }
         PatternKind::Brick => {
             // Bricks 2 x 1; mortar on whole rows, and every other row shifted half a brick.
             let row = u.y.floor();
@@ -223,5 +232,26 @@ mod tests {
             // few hundredths.
             assert!(worst > 0.0 && worst < 0.08 && total / (n as f64) < 0.02, "{kind:?}: worst {worst}, mean {}", total / n as f64);
         }
+    }
+
+    #[test]
+    fn streaks_run_along_and_leave_paper_between() {
+        // Neighbours along a streak (x) are alike; across it (y) they differ: long thin streaks.
+        let (mut along, mut across, mut clear, mut dark, mut n) = (0.0, 0.0, 0, 0, 0);
+        for j in 0..120 {
+            for i in 0..120 {
+                let u = v2(i as f64 * 0.7, j as f64 * 0.37);
+                let v = pattern_value(PatternKind::Streak, u, 0.0, 3);
+                along += (v - pattern_value(PatternKind::Streak, u + v2(0.5, 0.0), 0.0, 3)).abs();
+                across += (v - pattern_value(PatternKind::Streak, u + v2(0.0, 0.5), 0.0, 3)).abs();
+                clear += (v > 0.95) as usize;
+                dark += (v < 0.4) as usize;
+                n += 1;
+            }
+        }
+        assert!(across > along * 3.0, "along {along}, across {across}");
+        // Both paper and graphite show: neither covers almost everything.
+        let (c, d) = (clear as f64 / n as f64, dark as f64 / n as f64);
+        assert!(c > 0.1 && d > 0.1 && c < 0.85, "clear {c}, dark {d}");
     }
 }

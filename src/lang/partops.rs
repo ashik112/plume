@@ -926,15 +926,18 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
                     let hint = super::value::closest(&kind, names.iter().copied()).map(|h| format!("; did you mean \"{}\"?", h)).unwrap_or_default();
                     format!("fill: no pattern \"{}\"{} (have: {})", kind, hint, names.join(" "))
                 })?;
+                let streak = k == PatternKind::Streak;
                 let c2 = match a.get(None, "color2")? {
                     Some(v) => to_paint(&v)?,
+                    // Pencil streaks: the paper shows between them.
+                    None if streak => Paint::solid(crate::color::CLEAR),
                     None => {
                         let c = paint.average();
                         let (h, s, l) = c.to_hsl();
                         Paint::solid(crate::color::Rgba::from_hsl(h, s, if l > 0.5 { l - 0.25 } else { l + 0.25 }, c.a))
                     }
                 };
-                let scale = positive_size!(a, "scale", a.num_or(None, "scale", 20.0)?)?;
+                let scale = positive_size!(a, "scale", a.num_or(None, "scale", if streak { 3.0 } else { 20.0 })?)?;
                 let angle = a.num_or(None, "angle", 0.0)?;
                 let seed = a.num_or(None, "seed", 0.0)?;
                 let amount = a.num_or(None, "amount", 1.0)?.clamp(0.0, 1.0);
