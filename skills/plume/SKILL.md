@@ -91,33 +91,34 @@ this to explore a few options, then choose one.
 - Lights: `light(at=..., radius=..., size=...)` with `cast()` on the parts that should throw
   shadows, and `unlit()` on lamps and screens.
 
-## Pencil drawings
+## Drawings and portraits
 
-The pencil tools (`pencil()`, `hatch()`) are for quick sketches and texture. To copy a drawing
-faithfully, such as a pencil portrait from a reference, build it the plain way. Make lines tapered
-filled shapes. Make soft shading from shapes that follow the form, filled with a grey `linear()`
-or `radial()` that fades to the paper, plus `| blur()`. Hatching alone looks streaky next to real
-graphite. To line your picture up with a reference, render with `--under` (see "Copying a
-reference" below). See `plume spec look` and `examples/pencil.plume`.
+Build a drawing, such as a pencil portrait or a copy of a reference, in three layers, the way an
+artist works. Each layer does one job; none of them alone looks like a real drawing.
 
-- Draw lines with `curve(pts, w=2) | pencil()`. The stroke tapers to points, wobbles a little and
-  picks up the paper's grain. Use `taper=(start, end)` to say where it narrows.
-- Lashes and hair flicks are short curves with `pencil(taper=(0.05, 0.95))`: wide at the root,
-  pointed at the tip. Give each lash its own length, angle and `seed=`. Even spacing looks
-  mechanical; longer lashes toward the outer corner look natural.
-- Hatch with `shape | hatch(angle=60, tone=0.5)`. To make it dark at
-  hair tips and light at the roots, use one call such as `hatch(tone=(0.1, 0.9), fade=90)`:
-  `fade=` is the direction the tone runs in. Add a second `hatch()` or `cross=true` for deeper
-  shadow.
-- Hair strands follow the lock: `lock | hatch(along=[(x, y), ...], tone=(0.1, 0.7), fade=90)`.
-  `along=` is the lock's flow line, down its middle. The strokes run alongside it and bend with
-  it, as hair does, instead of cutting across in straight rows. Over a soft grey base, this gives
-  shading that reads as hair.
+1. **Lines:** clean, dark, tapered filled curves, such as
+   `curve(pts, w=2.5, taper=(0.15, 0.3)) | fill("#2a2a2a")`. Vary `w=` as a real line does:
+   heavier for the outline of the face and hair, lighter for strands and creases. Lids are filled
+   bands that thicken toward the outer corner. Lashes are short curves with
+   `taper=(0.05, 0.95)`, each with its own length and angle. Do not draw these lines with
+   `pencil()`, which makes them thin, grey and wobbly.
+2. **Soft tone**, the rubbed-in graphite. Use a shape that follows the form, such as a lock of
+   hair, the shadow under the chin or behind an ear. Fill it with a grey `linear()` or `radial()`
+   that fades to the paper, and add `| blur(3)` so it blends into the white with no edge. Shade
+   only where the reference is dark, and leave the rest of the paper white.
+3. **Strokes on top**, for texture. Over the soft tone, add a light layer of strokes that follow
+   the form, such as hair strands:
+   `lock | hatch(along=[(x, y), ...], tone=(0.05, 0.5), fade=90, w=0.8)`. `along=` is the lock's
+   flow line, and the tone fades in from almost nothing, so the strokes blend into the tone
+   below. Keep them light, and always over the soft tone, never instead of it.
+
 - A smooth curve rounds every point. Mark a point `(x, y, "corner")` to keep it sharp, such as a
   collar tip or the outer corner of an eye.
 - Put paper under everything: `rect(W, H, anchor="top_left") | fill("#f4f0e6", pattern="paper", color2="#e6dfcf", scale=6)`.
-- One part can hold many marks, for example `lashes = union([... | pencil() for ...])`. Keep it
-  to one part rather than hundreds.
+- Copying a reference? Check yourself with `--under` (see "Copying a reference" below).
+
+`pencil()` is for a loose sketch only: it redraws a line as a wobbly graphite stroke. See
+`plume spec look` and `examples/pencil.plume`.
 
 ## Copying a reference
 

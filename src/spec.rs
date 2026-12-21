@@ -31,8 +31,9 @@ Ops: add(b,at=) cut(b,at=) intersect(b) xor(b) (or a+b a-b a*b) move(dx,dy) plac
 Look: fill(colour|gradient,pattern=) stroke(colour,w=2,dash=,align=inside|center|outside) opacity(a) blend("multiply") z(n) (more: plume spec look)
  shadow(dx=4,dy=6,blur=10,color=) glow(blur,color) inner(dy=3,blur=6) blur(r) bevel(w) grain(a). Colours: "#rrggbb", CSS names, (r,g,b) from 0 to 1, rgb(255,99,71), hsl(h,s,l)
  linear(c1,c2,...,angle=90) radial(c1,c2,center=(0.5,0.5)) conic(...): gradient positions are fractions of the part's box; palette("sunset") gives 5 colours
-Pencil: | pencil() redraws a line, curve, text or outline as a tapered, wobbly graphite stroke; | hatch(angle=45,tone=0.5|(from,to)) shades a part with strokes (more: plume spec look)
- For quick sketches and texture. To copy a drawing faithfully, shade with grey linear()/radial() fills in shapes that follow the form, | blur(); check with --under (plume spec cli)
+Drawings (a portrait, a copy of a reference), in three layers as an artist works: 1 lines: curve(pts, w=2.5, taper=(0.15, 0.3)) | fill("#2a2a2a"), not pencil();
+ 2 soft tone: a shape following the form, grey linear()/radial() fading to the paper, | blur(3); 3 light strokes on top for texture: | hatch(along=[...], tone=(0.05, 0.5))
+ Check against a reference with --under (plume spec cli). | pencil() only for a loose sketch: a thin, wobbly graphite line (more: plume spec look)
 Scene: canvas(w,h,bg=) light(at=,color=,power=,radius=) ambient(level) render(scale=,frames=,fps=,pixel=true,palette=) (pixel art; more: plume spec scene)
 Check: plume eval --json f.plume (per part: area, bbox; pieces if not 1; holes; visible if partly hidden; outside if off the canvas; text contrast; warnings)
  Look: plume eval --ascii f.plume (a text picture) or --preview --out f.png (400 px). Final: --out f.png|.svg|.gif|.apng
@@ -59,7 +60,8 @@ shadow(dx=4, dy=6, blur=10, color=(0,0,0,0.35), spread=0, opacity=): up to 4, un
 inner(dx=0, dy=3, blur=6, color=): a shadow inside the fill. bevel(w=6, depth=1, angle=-135): a rounded raised rim lit from angle (or from the brightest light)
 blur(r) softens the whole part; grain(0.1) speckles it; opacity(a); blend(normal|multiply|screen|overlay|darken|lighten|add|soft_light|difference)
 z(n): drawing order (default 0, higher on top, equal z keeps script order). add keeps the first part's look. text(...) is a part: fill, stroke and shadow it like any other
-Pencil: pencil(w=, taper=0.3|(start,end), wobble=, tone=0.85, grain=0.5, passes=1, seed=0) redraws a line, curve or "plume"-font text along its centreline (any other part
+Pencil (a loose, sketchy look; for clean drawn lines use curve(pts, w=, taper=) | fill(...) instead):
+ pencil(w=, taper=0.3|(start,end), wobble=, tone=0.85, grain=0.5, passes=1, seed=0) redraws a line, curve or "plume"-font text along its centreline (any other part
  round its outline) as graphite: it swells, tapers to points, strays a little and catches the paper's tooth. taper=(0, 1): a lash or hair flick; passes=2 goes over it twice
  hatch(angle=45, tone=0.5, fade=90, cross=false|deg, w=1, gap=, len=, grain=0.5, seed=0) shades a part with rows of strokes, clipped to it; tone from 0 to 1 (light tones: fewer,
  lighter strokes); tone=(a, b) fades from a to b toward fade= degrees (90: top to bottom, as linear()); cross=true adds a layer at right angles; hatch again for another
