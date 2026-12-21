@@ -2,6 +2,9 @@
 # Each canvas unit is one art pixel, drawn with hard edges and scaled up 4 times.
 #   plume eval --out pixel_hero.png pixel_hero.plume   ->  pixel_hero.png (the sheet) and pixel_hero.json
 canvas(64, 64)
+# A backdrop, clear in the sheet; for a GIF with a background: --set '_backdrop="#eef3f8"'
+_backdrop = "#00000000"
+backdrop = rect(W, H, anchor="top_left") | fill(_backdrop)
 render(scale=4, pixel=true, sheet=true, anims=[("idle", 4, 6), ("walk", 8, 12), ("jump", 6, 10)])
 
 # Where we are in the cycle, and the pose for this frame: body bob (up is negative),

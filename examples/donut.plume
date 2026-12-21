@@ -1,0 +1,29 @@
+# Donut chart: 40 / 30 / 20 / 10 %, from 12 o'clock, clockwise
+# Drawn by Claude with Plume in the agent test (bench/agents), from a one-line request.
+canvas(400, 400, bg="white")
+
+_c = (W / 2, H / 2)
+_ro = 170          # outer radius
+_ri = 105          # inner radius (the hole)
+_gap = 6           # white gap between segments, in px
+
+_shares = [0.40, 0.30, 0.20, 0.10]
+_colours = ["#257de0", "#f47230", "#00b894", "#f2a600"]
+
+# segment boundaries in degrees: 12 o'clock is -90, clockwise is increasing angle
+_bounds = [-90 + 360 * sum([_shares[j] for j in range(i)]) for i in range(len(_shares) + 1)]
+
+# a thin bar from the centre outwards along angle a, used to cut the gaps
+def _bar(a) = poly([
+    polar(_gap / 2, a - 90, c=_c),
+    shift(polar(_gap / 2, a - 90), polar(_ro + 20, a, c=_c)[0], polar(_ro + 20, a, c=_c)[1]),
+    shift(polar(_gap / 2, a + 90), polar(_ro + 20, a, c=_c)[0], polar(_ro + 20, a, c=_c)[1]),
+    polar(_gap / 2, a + 90, c=_c)])
+
+_cutters = union([_bar(_bounds[i]) for i in range(len(_shares))])
+_hole = circle(_ri, at=_c)
+
+seg = [pie(_ro, _bounds[i], _bounds[i + 1], at=_c) - _hole - _cutters | fill(_colours[i])
+       for i in range(len(_shares))]
+
+label = text("100 users", size=34, font="sans-bold", at=_c) | fill("#191919")

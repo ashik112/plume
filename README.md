@@ -60,23 +60,24 @@ More in [docs/MCP.md](docs/MCP.md).
 
 ## Examples
 
-<p align="center"><img src="docs/gallery/overview.png" width="760" alt="Examples: a sticker, an app icon, a flower, a poster, a lit desk lamp, a sunset, 14 patterns, a dragon and a sprite sheet"></p>
+<p align="center"><img src="docs/gallery/overview.png" width="820" alt="Examples: two app icons, a sale sticker, a pizza, a poster, a lit room, a landscape, a donut chart, pencil studies, a pixel-art potion and a sunset"></p>
 
-Each is a script in [`examples/`](examples), rendered with no touch-ups:
-[sticker](examples/sticker.plume) · [app_icon](examples/app_icon.plume) ·
-[flower](examples/flower.plume) · [poster](examples/poster.plume) ·
-[night_lamp](examples/night_lamp.plume) · [sunset](examples/sunset.plume) ·
-[patterns](examples/patterns.plume) · [dragon](examples/dragon.plume) ·
-[hero](examples/hero.plume) (sprite sheet + [JSON](docs/gallery/hero.json)) ·
-[bounce](examples/bounce.plume) ([GIF](docs/gallery/bounce.gif)).
+<p align="center"><img src="docs/gallery/weather.gif" width="420" alt="Animated weather icons: turning sun, drifting cloud, falling rain"> <img src="docs/gallery/hero.gif" width="150" alt="A game sprite: idle, walk and jump"> <img src="docs/gallery/pixel_hero.gif" width="150" alt="The same sprite as pixel art"></p>
 
-**New in 0.2: pencil and pixel art.**
+Every picture is a script in [`examples/`](examples), rendered with no touch-ups. Those marked
+"agent test" were drawn by Claude with Plume from a one-line request.
 
-<p align="center"><img src="docs/gallery/pencil.png" width="480" alt="Pencil studies: a lock of hair shaded with hatching, an eye with lashes, an ear drawn in line, on paper"> <img src="docs/gallery/pixel_potion.png" width="160" alt="A 32 x 32 pixel-art potion in the PICO-8 palette"></p>
-
-[pencil](examples/pencil.plume) · [pixel_potion](examples/pixel_potion.plume) ·
-[pixel_hero](examples/pixel_hero.plume) (the hero as a pixel-art sheet, with
-[picture](docs/gallery/pixel_hero.png) and [JSON](docs/gallery/pixel_hero.json)).
+- **Pictures:** [app_icon](examples/app_icon.plume) · [plane_icon](examples/plane_icon.plume) ·
+  [sale](examples/sale.plume) · [pizza](examples/pizza.plume) · [poster](examples/poster.plume) ·
+  [night_lamp](examples/night_lamp.plume) · [landscape](examples/landscape.plume) ·
+  [donut](examples/donut.plume) · [sunset](examples/sunset.plume)
+- **Pencil and pixel art (new in 0.2):** [pencil](examples/pencil.plume) ·
+  [pixel_potion](examples/pixel_potion.plume) · [pixel_hero](examples/pixel_hero.plume)
+- **Animation and sprites:** [weather](examples/weather.plume) (GIF) ·
+  [hero](examples/hero.plume) (sprite sheet + [JSON](docs/gallery/hero.json), and the GIF above) ·
+  [bounce](examples/bounce.plume) ([GIF](docs/gallery/bounce.gif))
+- **More:** [sticker](examples/sticker.plume) · [flower](examples/flower.plume) ·
+  [patterns](examples/patterns.plume) (all 14 patterns) · [dragon](examples/dragon.plume)
 
 ## How an agent uses it
 

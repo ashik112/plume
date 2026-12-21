@@ -1,0 +1,10 @@
+# 50% OFF sale sticker: red 16-point starburst, white text inside
+# Drawn by Claude with Plume in the agent test (bench/agents), from a one-line request.
+canvas(400, 400, bg="#fbf6ee")
+_c = (W / 2, H / 2)
+_red = "#d62828"
+
+burst = star(16, 186, 152, at=_c) | round(4) | fill(_red) | shadow(dy=6, blur=14, color=(0, 0, 0, 0.25))
+rim = circle(132, at=_c) | fill("none") | stroke("white", w=4, dash=[2, 10])
+big = text("50%", size=104, font="sans-bold", at=(W / 2, H / 2 - 35)) | fill("white")
+small = text("OFF", size=70, font="sans-bold", tracking=0.08, at=(W / 2, H / 2 + 49)) | fill("white")

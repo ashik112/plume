@@ -1,6 +1,9 @@
 # A game sprite: a little adventurer with idle, walk and jump on one sprite sheet.
 #   plume eval --out hero.png hero.plume   ->  hero.png (the sheet) and hero.json (frames, tags, durations)
 canvas(64, 64)
+# A backdrop, clear in the sheet; for a GIF with a background: --set '_backdrop="#eef3f8"'
+_backdrop = "#00000000"
+backdrop = rect(W, H, anchor="top_left") | fill(_backdrop)
 render(scale=2, sheet=true, anims=[("idle", 4, 6), ("walk", 8, 12), ("jump", 6, 10)])
 
 # Where we are in the cycle, and the pose for this frame: body bob (up is negative),

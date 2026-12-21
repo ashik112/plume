@@ -1,0 +1,31 @@
+# Animated weather icons: the sun's rays turn, the cloud drifts, the rain falls. One loop of 24
+# frames; built on the three icons Claude drew with Plume in the agent test.
+#   plume eval --out weather.gif examples/weather.plume
+canvas(600, 200, bg="#f2f6fb")
+render(frames=24, fps=12)
+
+_u = frame / frames               # 0 .. 1 through the loop
+_cy = H / 2
+_xs = [W / 6, W / 2, 5 * W / 6]
+_sun_c = "#ffc23d"
+_cloud_c = "#a9bed4"
+_rain_c = "#3f8efc"
+
+# Sun: eight rays turned 45 degrees over the loop (one ray to the next, so it loops), and a disc
+# that breathes.
+sun_rays = rect(12, 18, r=6, at=(0, -61)) | around(8) | rot(45 * _u) | move(_xs[0], _cy) | fill(_sun_c)
+sun = circle(42 + 2 * sin(2 * pi * _u), at=(_xs[0], _cy)) | fill(_sun_c)
+
+def cloud(cx, cy) = rect(140, 44, r=22, at=(cx, cy + 22)) + circle(38, at=(cx + 8, cy - 6)) + circle(26, at=(cx - 32, cy + 4)) + circle(22, at=(cx + 44, cy + 12))
+
+# Cloud: drifts a little left and right.
+cloud = cloud(_xs[1] + 8 * sin(2 * pi * _u), _cy) | fill(_cloud_c)
+
+# Rain: three drops falling from under the cloud, each a third of a loop behind the last, fading
+# out as they land.
+rain_cloud = cloud(_xs[2], 74) | fill(_cloud_c)
+def fall(k) = (_u + k / 3) - floor(_u + k / 3)
+def drop_at(x, k) = drop(10, 28, at=(x, 128 + 52 * fall(k))) | fill(_rain_c) | opacity(1 - fall(k) ** 3)
+drop_a = drop_at(_xs[2] - 38, 0)
+drop_b = drop_at(_xs[2], 1)
+drop_c = drop_at(_xs[2] + 38, 2)
