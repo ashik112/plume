@@ -1,0 +1,6 @@
+canvas(400, 400, bg="#eef1f5")
+card = rect(300, 200, r=18, at=(200, 200)) | fill("white") | shadow(dy=8, blur=16, color=(0, 0, 0, 0.25))
+avatar = circle(36, at=(110, 160)) | fill("#7c9eb2")
+line1 = rect(170, 18, r=9, anchor="left", at=(165, 148)) | fill("#3a4750")
+line2 = rect(120, 14, r=7, anchor="left", at=(165, 178)) | fill("#9aa5ad")
+button = rect(240, 44, r=22, at=(200, 255)) | fill("#3a86ff")

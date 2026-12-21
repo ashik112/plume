@@ -1,0 +1,2 @@
+canvas(400, 400)
+mark = circle(100, at=(160, 200)) | xor(circle(100, at=(240, 200))) | fill("#3a0ca3")

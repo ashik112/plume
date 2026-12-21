@@ -1,0 +1,7 @@
+canvas(400, 400, bg="#caf0f8")
+_w1 = [(x, 220 + 18 * sin(x / 80 * 2 * pi)) for x in range(0, 401, 5)]
+band1 = poly([(0, 400)] + _w1 + [(400, 400)]) | fill("#48cae4")
+_w2 = [(x, 270 + 14 * sin(x / 60 * 2 * pi + 1)) for x in range(0, 401, 5)]
+band2 = poly([(0, 400)] + _w2 + [(400, 400)]) | fill("#0096c7")
+_w3 = [(x, 320 + 10 * sin(x / 50 * 2 * pi + 2)) for x in range(0, 401, 5)]
+band3 = poly([(0, 400)] + _w3 + [(400, 400)]) | fill("#023e8a")

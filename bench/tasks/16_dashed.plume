@@ -1,0 +1,4 @@
+canvas(400, 400)
+circle_d = circle(140, at=(200, 200)) | fill("none") | stroke("#e76f51", w=6, dash=[18, 12])
+cross_h = line([(80, 200), (320, 200)], w=4, dash=[10, 10]) | fill("#264653")
+cross_v = line([(200, 80), (200, 320)], w=4, dash=[10, 10]) | fill("#264653")

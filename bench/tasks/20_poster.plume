@@ -1,0 +1,4 @@
+canvas(400, 400, bg="#1b1b3a")
+panel = rect(320, 120, r=12, at=(200, 260)) | fill("#e94560")
+title = text("PLUME", size=72, at=(200, 130)) | fill("white")
+sub = text("2D for agents", size=32, at=(200, 260)) | fill("white")

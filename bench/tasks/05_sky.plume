@@ -1,0 +1,7 @@
+canvas(400, 400)
+sky = rect(400, 400, anchor="top_left") | fill(linear("#ffd6a5", "#ff7b54", angle=90))
+sun = circle(70, at=(200, 250)) | fill(radial("#fff7d6", "#ffb347"))
+_far = [(x, 290 - 25 * sin(x / 400 * 2 * pi)) for x in range(0, 401, 10)]
+far = poly([(0, 400)] + _far + [(400, 400)]) | fill("#7a5c61")
+_near = [(x, 330 - 20 * sin(x / 400 * 4 * pi + 1)) for x in range(0, 401, 10)]
+near = poly([(0, 400)] + _near + [(400, 400)]) | fill("#3d2c3e")

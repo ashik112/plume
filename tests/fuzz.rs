@@ -150,6 +150,10 @@ fn scripts_never_panic() {
     let t0 = std::time::Instant::now();
     for case in 0..1500 {
         let src = mutate(&seeds[r.pick(seeds.len())], &mut r);
+        // An allocation failure aborts without unwinding: PLUME_FUZZ_LAST=file keeps the case.
+        if let Ok(p) = std::env::var("PLUME_FUZZ_LAST") {
+            let _ = std::fs::write(&p, format!("# case {}\n{}", case, src));
+        }
         let job = Job { src: src.clone(), base_dir: root.join("examples"), ..Default::default() };
         let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&job, &assets)));
         match res {

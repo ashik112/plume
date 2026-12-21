@@ -1,0 +1,2 @@
+canvas(400, 400)
+dots = circle(11, at=[(32 + 30 * i, 32 + 30 * j) for i in range(12) for j in range(12)]) | fill("#2a9d8f")

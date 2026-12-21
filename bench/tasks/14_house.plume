@@ -1,0 +1,7 @@
+canvas(400, 400, bg="#caf0f8")
+chimney = rect(30, 70, anchor="top_left", at=(255, 90)) | fill("#6d597a")
+roof = poly([(80, 190), (200, 90), (320, 190)]) | fill("#b56576")
+walls = rect(200, 160, anchor="top_left", at=(100, 190)) | fill("#eaac8b")
+door = rect(50, 90, anchor="top_left", at=(175, 260)) | fill("#6d597a")
+window_l = rect(40, 40, anchor="top_left", at=(120, 215)) | fill("#ffffff")
+window_r = rect(40, 40, anchor="top_left", at=(240, 215)) | fill("#ffffff")

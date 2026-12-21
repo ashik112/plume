@@ -1,0 +1,4 @@
+canvas(400, 400)
+disc = circle(150, at=(200, 200)) | fill("#2b6cb0")
+star = star(5, 110, 46, at=(200, 205), rot=-90) | fill("#f6c445")
+rim = circle(132, at=(200, 200)) | fill("none") | stroke("white", w=4)

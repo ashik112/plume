@@ -2,3 +2,4 @@
 /devtests/*/target
 /devtests/out
 /devtests/font/specimen.svg
+bench/out

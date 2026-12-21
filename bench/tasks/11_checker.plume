@@ -1,0 +1,2 @@
+canvas(400, 400)
+dark = rect(50, 50, anchor="top_left", at=[(50 * i, 50 * j) for i in range(8) for j in range(8) if (i + j) % 2 == 0]) | fill("#264653")

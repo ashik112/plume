@@ -21,7 +21,7 @@ name = shape(...) | op(...) | ...  (a line starting with | continues; _name: a h
  x = 5; def f(a, b=a*2) = expr; [e for i in range(n) if c]; a if c else b; points (x, y); W, H: the canvas size
  + - * / // % ** sqrt sin cos tan (radians) atan2 abs floor ceil round min max len sum range linspace zip str int clamp lerp ease rand(i,seed=) noise(x,y) polar(r,deg,c=) radians degrees pi
 Shapes are centred on (0, 0); all take at=(x,y)|[points] (a copy at each), anchor=top_left|top|top_right|left|right|bottom_left|bottom|bottom_right, rot=deg
- rect(w,h=w,r=radius|[tl,tr,br,bl]) square(s) circle(r) ellipse(rx,ry) ngon(n,r) star(n,r,ri=0.45*r) ring(r,ri) pie(r,start,end) arc(r,start,end,w=4)
+ rect(w,h=w,r=radius|[tl,tr,br,bl]) square(s) circle(r) ellipse(rx,ry) ngon(n,r) star(n,r,ri=0.45*r) ring(r,ri) pie(r,start,end) arc(r,start,end,w=4) (pie and arc: at= is the circle's centre)
  poly([(x,y),...]) path("M10 10 C 20 0, 40 0, 50 10 Z") (SVG path data, kept where it is) line(pts,w=2,dash=[8,4]) curve(pts,w=2) (smooth, through pts)
  blob(r,n=7,wobble=0.25,seed=0) heart(size) drop(r,h) text("Hi",size=40,font="plume"|"sans"|"serif"|"mono"|"f.ttf",width=wrap) image("f.png",w=)
 Ops: add(b,at=) cut(b,at=) intersect(b) xor(b) (or a+b a-b a*b) move(dx,dy) place(x,y,anchor=) align(left=|right=|cx=, top=|bottom=|cy=) on(base)

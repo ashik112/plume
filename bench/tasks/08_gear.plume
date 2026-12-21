@@ -1,0 +1,2 @@
+canvas(400, 400)
+gear = circle(110, at=(200, 200)) + (rect(44, 60, at=(0, -125)) | around(12) | move(200, 200)) | cut(circle(45, at=(200, 200))) | fill("#4a5568")

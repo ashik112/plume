@@ -154,10 +154,28 @@ pub fn stroke(paths: &[(Vec<V2>, bool)], st: &StrokeStyle) -> Region {
     union_all(&pieces)
 }
 
+/// The most dashes one dashed stroke may have.
+pub const MAX_DASHES: f64 = 200_000.0;
+
+/// How many dash periods `pattern` makes along `paths` (infinite for a bad pattern).
+pub fn dash_count(paths: &[(Vec<V2>, bool)], pattern: &[f64]) -> f64 {
+    let total: f64 = pattern.iter().sum();
+    let len: f64 = paths
+        .iter()
+        .map(|(p, closed)| p.windows(2).map(|w| w[0].dist(w[1])).sum::<f64>() + if *closed && p.len() > 1 { p[p.len() - 1].dist(p[0]) } else { 0.0 })
+        .sum();
+    if total > 0.0 {
+        len / total
+    } else {
+        f64::INFINITY
+    }
+}
+
 /// Splits polylines into dashes. `pattern` alternates on and off lengths; `phase` shifts it.
+/// A pattern that would make more than MAX_DASHES dashes leaves the lines whole.
 pub fn dash(paths: &[(Vec<V2>, bool)], pattern: &[f64], phase: f64) -> Vec<(Vec<V2>, bool)> {
     let total: f64 = pattern.iter().sum();
-    if pattern.is_empty() || !(total > 0.0) || pattern.iter().any(|x| *x < 0.0) {
+    if pattern.is_empty() || !(total > 0.0) || pattern.iter().any(|x| *x < 0.0) || !(dash_count(paths, pattern) <= MAX_DASHES) {
         return paths.to_vec();
     }
     let mut out = Vec::new();

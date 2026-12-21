@@ -111,13 +111,19 @@ pub fn resolve_relative(p: &mut Paint, b: &Rect) {
 
 /// Applies a shape's placement arguments: rot= turns it about its own centre, anchor= picks the
 /// box point that lands on at=, and a list of points in at= makes a copy at each.
-fn place(it: &mut Interp, a: &mut Args, mut part: Part) -> Result<Value, String> {
+fn place(it: &mut Interp, a: &mut Args, part: Part) -> Result<Value, String> {
+    place_by(it, a, part, false)
+}
+
+/// Like `place`, but with no anchor= the part's own origin goes to at=: pie() and arc() are
+/// placed by their circle's centre, which is where slices of one chart or gauge meet.
+fn place_by(it: &mut Interp, a: &mut Args, mut part: Part, origin: bool) -> Result<Value, String> {
     if let Some(r) = a.num(None, "rot")? {
         part.transform(&Affine::rotate(r));
     }
-    let anchor = a.word(None, "anchor", ANCHORS, "center")?;
+    let anchor = a.word(None, "anchor", ANCHORS, if origin { "" } else { "center" })?;
     let b = part.region.bbox();
-    if !b.is_empty() {
+    if !b.is_empty() && !anchor.is_empty() {
         let p = anchor_point(&b, &anchor);
         if p.x != 0.0 || p.y != 0.0 {
             part.transform(&Affine::translate(-p.x, -p.y));
@@ -257,7 +263,7 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             let r = positive_size!(a, "r", a.req_num(Some(0), "r")?)?;
             let s = a.req_num(Some(1), "start")?;
             let e = a.req_num(Some(2), "end")?;
-            place(it, a, new_part(shapes::pie(r, s, e, t)))
+            place_by(it, a, new_part(shapes::pie(r, s, e, t)), true)
         })(),
         "arc" => (|| {
             let r = positive_size!(a, "r", a.req_num(Some(0), "r")?)?;
@@ -265,7 +271,7 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             let e = a.req_num(Some(2), "end")?;
             let w = positive_size!(a, "w", a.num_or(None, "w", 4.0)?)?;
             let cap = cap_word(a, "butt")?;
-            place(it, a, new_part(shapes::arc(r, s, e, w, cap, t)))
+            place_by(it, a, new_part(shapes::arc(r, s, e, w, cap, t)), true)
         })(),
         "blob" => (|| {
             let r = positive_size!(a, "r", a.req_num(Some(0), "r")?)?;
@@ -336,6 +342,10 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             let mut paths = vec![(pts, closed)];
             if let Some(Value::List(d)) = a.get(None, "dash")? {
                 let pat: Vec<f64> = d.iter().filter_map(|v| v.num()).collect();
+                let n = stroke::dash_count(&paths, &pat);
+                if n > stroke::MAX_DASHES && n.is_finite() {
+                    return Err(format!("{}: dash= would cut this line into about {:.0e} dashes; at most {}: use longer dashes or a shorter line", a.f, n, stroke::MAX_DASHES));
+                }
                 paths = stroke::dash(&paths, &pat, 0.0);
             }
             let r = stroke::stroke(&paths, &StrokeStyle { width: w, join, cap, miter_limit: 4.0, tol: t });

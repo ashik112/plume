@@ -1,0 +1,6 @@
+canvas(400, 400, bg="#dfe7fd")
+pole = rect(24, 120, anchor="top", at=(200, 280)) | fill("#555b6e")
+box = rect(120, 280, r=24, at=(200, 160)) | fill("#22223b")
+red = circle(32, at=(200, 70)) | fill("#e63946")
+amber = circle(32, at=(200, 160)) | fill("#f4a261")
+green = circle(32, at=(200, 250)) | fill("#2a9d8f")

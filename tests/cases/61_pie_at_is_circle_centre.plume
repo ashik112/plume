@@ -1,0 +1,7 @@
+# Slices of one pie chart meet at at=, the circle's centre, not each slice's box centre.
+canvas(400, 400)
+a = pie(100, 0, 90, at=(200, 200))
+# check: parts.a.bbox_min.0 ~ 200 ±0.5
+# check: parts.a.bbox_min.1 ~ 200 ±0.5
+# check: parts.a.bbox_max.0 ~ 300 ±0.5
+# check: parts.a.bbox_max.1 ~ 300 ±0.5

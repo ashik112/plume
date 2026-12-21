@@ -1,0 +1,3 @@
+canvas(400, 400, bg="#e8f6ef")
+petals = ellipse(34, 80, at=(0, -85)) | around(8) | move(200, 200) | fill("#ff6f91")
+center = circle(45, at=(200, 200)) | fill("#ffc75f")
