@@ -681,7 +681,7 @@ pub fn union_all(contours: &[Contour]) -> Region {
 }
 
 /// `f` applied to every item, spread over the machine's threads, in order.
-fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+pub(crate) fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 64);
     if threads == 1 || items.len() < 2 {
         return items.iter().map(&f).collect();

@@ -38,7 +38,7 @@ fn silhouette(part: &Part, tol: f64) -> Region {
 
 /// Whether the sliver between nearly touching parts `i` and `j` (i drawn first) still shows: an
 /// opaque part drawn after `i` fills it, so only what lies under both can show through.
-fn seam_shows(scene: &Scene, sils: &[Region], i: usize, j: usize, lim: f64, tol: f64) -> bool {
+fn seam_shows(hides: &[f64], sils: &[Region], i: usize, j: usize, lim: f64, tol: f64) -> bool {
     use crate::geom::stroke::{offset, Join};
     let (a, b) = (&sils[i], &sils[j]);
     let mut rest = offset(a, lim, Join::Round, tol).intersection(&offset(b, lim, Join::Round, tol)).difference(&a.union(b));
@@ -46,11 +46,39 @@ fn seam_shows(scene: &Scene, sils: &[Region], i: usize, j: usize, lim: f64, tol:
         if rest.is_empty() {
             break;
         }
-        if hiding(&scene.parts[k].1) > 0.99 && !rest.bbox().intersect(&sils[k].bbox()).is_empty() {
+        if hides[k] > 0.99 && !rest.bbox().intersect(&sils[k].bbox()).is_empty() {
             rest = rest.difference(&sils[k]);
         }
     }
     rest.area() > 0.02
+}
+
+/// Calls `f(index, coverage)` for every pixel of a mask, in rows, with the pixel's index in a
+/// buffer `fw` pixels wide that starts at (0, 0).
+fn each_px(m: &raster::Mask, fw: usize, mut f: impl FnMut(usize, f32)) {
+    let (w, r) = (m.r.w(), m.r);
+    for y in r.y0..r.y1 {
+        let row = &m.a[(y - r.y0) as usize * w..][..w];
+        let base = y as usize * fw + r.x0 as usize;
+        for (x, &a) in row.iter().enumerate() {
+            f(base + x, a);
+        }
+    }
+}
+
+/// The sum of the products of two masks' coverage where they overlap.
+fn overlap(a: &raster::Mask, b: &raster::Mask) -> f64 {
+    let i = a.r.intersect(&b.r);
+    if i.is_empty() {
+        return 0.0;
+    }
+    let mut s = 0.0f64;
+    for y in i.y0..i.y1 {
+        let ra = &a.a[(y - a.r.y0) as usize * a.r.w() + (i.x0 - a.r.x0) as usize..][..i.w()];
+        let rb = &b.a[(y - b.r.y0) as usize * b.r.w() + (i.x0 - b.r.x0) as usize..][..i.w()];
+        s += ra.iter().zip(rb).map(|(&x, &y)| (x * y) as f64).sum::<f64>();
+    }
+    s
 }
 
 /// How strongly a part hides what is under it (0 to 1).
@@ -118,7 +146,10 @@ pub fn check(scene: &mut Scene) -> Vec<PartReport> {
     let mut warnings: Vec<String> = Vec::new();
 
     let sils: Vec<Region> = scene.parts.iter().map(|(_, p)| silhouette(p, tol)).collect();
-    let masks: Vec<raster::Mask> = sils.iter().map(|r| raster::rasterize(r, k, full).reframe(full)).collect();
+    // Each mask covers only its part's box: a picture of a thousand small strokes would otherwise
+    // hold a thousand canvas-sized masks.
+    let masks: Vec<raster::Mask> = sils.iter().map(|r| raster::rasterize(r, k, full)).collect();
+    let fw = full.w();
     let mut reports = Vec::with_capacity(n);
     for (i, (name, p)) in scene.parts.iter().enumerate() {
         let area = p.region.area();
@@ -183,23 +214,21 @@ pub fn check(scene: &mut Scene) -> Vec<PartReport> {
             continue;
         }
         let mut seen = 0.0f64;
-        for (j, &a) in m.a.iter().enumerate() {
+        each_px(m, fw, |j, a| {
             if a > 0.0 {
                 seen += (a * (1.0 - cover[j])) as f64;
             }
-        }
+        });
         reports[i].visible = (seen / total).clamp(0.0, 1.0);
         let h = hiding(&scene.parts[i].1) as f32;
-        for (j, &a) in m.a.iter().enumerate() {
-            cover[j] += (1.0 - cover[j]) * a * h;
-        }
+        each_px(m, fw, |j, a| cover[j] += (1.0 - cover[j]) * a * h);
     }
     for i in 0..n {
         if reports[i].visible < 0.03 && reports[i].outside < 0.999 && masks[i].sum() > 0.0 {
             // Which later parts cover it.
             let mut over: Vec<(f64, &str)> = Vec::new();
             for j in i + 1..n {
-                let ov: f64 = masks[i].a.iter().zip(masks[j].a.iter()).map(|(&a, &b)| (a * b) as f64).sum();
+                let ov = overlap(&masks[i], &masks[j]);
                 if ov > 0.1 * masks[i].sum() && hiding(&scene.parts[j].1) > 0.5 {
                     over.push((ov, &scene.parts[j].0));
                 }
@@ -228,14 +257,14 @@ pub fn check(scene: &mut Scene) -> Vec<PartReport> {
             if let (Some(t), Some(fill)) = (&p.text, &p.style.fill) {
                 let mut acc = [0.0f64; 3];
                 let mut wsum = 0.0f64;
-                for (j, &a) in m.a.iter().enumerate() {
+                each_px(m, fw, |j, a| {
                     if a > 0.5 {
                         for c in 0..3 {
                             acc[c] += buf[j][c] as f64;
                         }
                         wsum += 1.0;
                     }
-                }
+                });
                 if wsum > 0.0 {
                     let behind = crate::color::rgba(acc[0] / wsum, acc[1] / wsum, acc[2] / wsum, 1.0);
                     let fg = fill.average();
@@ -258,14 +287,14 @@ pub fn check(scene: &mut Scene) -> Vec<PartReport> {
             if let Some(c) = c {
                 let h = hiding(p) as f32 * c.a.min(1.0) as f32;
                 let col = [c.r as f32, c.g as f32, c.b as f32];
-                for (j, &a) in m.a.iter().enumerate() {
+                each_px(m, fw, |j, a| {
                     let t = a * h;
                     if t > 0.0 {
                         for ch in 0..3 {
                             buf[j][ch] += (col[ch] - buf[j][ch]) * t;
                         }
                     }
-                }
+                });
             }
         }
     }
@@ -274,32 +303,39 @@ pub fn check(scene: &mut Scene) -> Vec<PartReport> {
     // Outlines count (a stroke that closes the gap closes the seam), and so do parts drawn later
     // that cover the sliver. Pixel art has no hairlines: a pixel is one part or another.
     let lim = 0.75;
-    let mut pairs = 0;
+    // The pairs to look at, in order (at most 4000), then the costly test on all threads.
+    let mut cand: Vec<(usize, usize)> = Vec::new();
     let seams = if scene.settings.pixel.is_some() { 0 } else { n };
+    let boxes: Vec<Rect> = sils.iter().map(|r| r.bbox()).collect();
     'outer: for i in 0..seams {
         for j in i + 1..n {
-            let (a, b) = (&sils[i], &sils[j]);
-            if a.is_empty() || b.is_empty() || a.bbox().gap(&b.bbox()) > lim {
+            if sils[i].is_empty() || sils[j].is_empty() || boxes[i].gap(&boxes[j]) > lim {
                 continue;
             }
             // Pencil strokes are meant to be loose: nearly touching is no mistake there.
             if scene.parts[i].1.sketch.is_some() || scene.parts[j].1.sketch.is_some() {
                 continue;
             }
-            pairs += 1;
-            if pairs > 4000 {
+            if cand.len() == 4000 {
                 break 'outer;
             }
-            if let Some(g) = measure::boundary_gap(a, b, lim) {
-                if g > 1e-6 && a.intersection(b).is_empty() && seam_shows(scene, &sils, i, j, lim, tol) {
-                    warnings.push(format!(
-                        "parts '{}' and '{}' almost touch (gap {}): a hairline of background shows between them; overlap them or move one away",
-                        scene.parts[i].0,
-                        scene.parts[j].0,
-                        fmt(g)
-                    ));
-                }
-            }
+            cand.push((i, j));
+        }
+    }
+    let hides: Vec<f64> = scene.parts.iter().map(|(_, p)| hiding(p)).collect();
+    let gaps = crate::geom::overlay::par_map(&cand, |&(i, j)| {
+        let (a, b) = (&sils[i], &sils[j]);
+        let g = measure::boundary_gap(a, b, lim)?;
+        (g > 1e-6 && a.intersection(b).is_empty() && seam_shows(&hides, &sils, i, j, lim, tol)).then_some(g)
+    });
+    for (&(i, j), g) in cand.iter().zip(gaps) {
+        if let Some(g) = g {
+            warnings.push(format!(
+                "parts '{}' and '{}' almost touch (gap {}): a hairline of background shows between them; overlap them or move one away",
+                scene.parts[i].0,
+                scene.parts[j].0,
+                fmt(g)
+            ));
         }
     }
     if !s.canvas_set && !scene.parts.is_empty() {
