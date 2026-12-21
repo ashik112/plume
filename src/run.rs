@@ -350,7 +350,7 @@ fn trace_over(r: &RefPic, pic: &[u8], pw: usize, ph: usize, s: f64) -> Result<Tr
         if any {
             notes.push("--under: look at each of those areas with --zoom x,y,w before changing it".into());
         } else {
-            notes.push("--under: no area is off by more than 5 points of 100 in tone; tone is not shape, so still check each eye, ear and the collar with --zoom".into());
+            notes.push("--under: no area is off by more than 5 points of 100 in tone; use --zoom x,y,w to judge small shapes".into());
         }
     }
     Ok(Traced { over, diff, notes, ppaper, rpaper })

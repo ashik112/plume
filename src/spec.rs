@@ -31,9 +31,7 @@ Ops: add(b,at=) cut(b,at=) intersect(b) xor(b) (or a+b a-b a*b) move(dx,dy) plac
 Look: fill(colour|gradient,pattern=) stroke(colour,w=2,dash=,align=inside|center|outside) opacity(a) blend("multiply") z(n) (more: plume spec look)
  shadow(dx=4,dy=6,blur=10,color=) glow(blur,color) inner(dy=3,blur=6) blur(r) bevel(w) grain(a). Colours: "#rrggbb", CSS names, (r,g,b) from 0 to 1, rgb(255,99,71), hsl(h,s,l)
  linear(c1,c2,...,angle=90) radial(c1,c2,center=(0.5,0.5)) conic(...): gradient positions are fractions of the part's box; palette("sunset") gives 5 colours
-Drawings (a portrait, a copy of a reference), in three layers as an artist works: 1 lines: curve(pts, w=2.5, taper=(0.15, 0.3)) | fill("#2a2a2a"), not pencil();
- 2 soft tone: a shape following the form, grey linear()/radial() fading to the paper, | blur(3); 3 light strokes on top for texture: | hatch(along=[...], tone=(0.05, 0.5))
- Check against a reference with --under (plume spec cli). | pencil() only for a loose sketch: a thin, wobbly graphite line (more: plume spec look)
+Pencil: | pencil() redraws a line as graphite; | hatch() shades a part with strokes; fill(..., pattern="streak") (more: plume spec look)
 Scene: canvas(w,h,bg=) light(at=,color=,power=,radius=) ambient(level) render(scale=,frames=,fps=,pixel=true,palette=) (pixel art; more: plume spec scene)
 Check: plume eval --json f.plume (per part: area, bbox; pieces if not 1; holes; visible if partly hidden; outside if off the canvas; text contrast; warnings)
  Look: plume eval --ascii f.plume (a text picture) or --preview --out f.png (400 px). Final: --out f.png|.svg|.gif|.apng
@@ -53,8 +51,7 @@ fill(paint, pattern=, color2=, scale=20, angle=0, seed=0, amount=1, opacity=): p
  linear(c1, c2, ..., angle=90 (0: left to right, 90: top to bottom), from=(x,y), to=(x,y), space=srgb|oklab, units=box|canvas)
  radial(c1, c2, ..., center=(0.5,0.5), r=0.5) conic(c1, ..., center=, angle=-90). A stop is a colour or (position, colour); box units are fractions 0..1 of the part's box
  pattern= noise grain stripes checker dots hatch cross waves wood marble cells paper brick scales streak: mixes the paint with color2 (default a lighter or darker shade); scale= feature size, angle= turns it
- streak: pencil graphite dragged along angle= (90: downward), clear between the streaks (color2 defaults to clear), scale=3. Hair: lock | fill(linear("#3a3a3a00", "#3a3a3aee",
-  angle=90), pattern="streak", angle=90): clear at the root, dense at the tips. A curving lock: split it into pieces, each with its own angle
+ streak: pencil graphite dragged along angle= (90: downward), clear between the streaks (color2 defaults to clear), scale=3; a gradient paint fades it
  mix(a,b,t=0.5) lighten(c,0.1) darken(c,0.1) saturate(c,x) hue(c,deg) alpha(c,a) gray(level)
  palette(name): sunset ocean forest pastel neon earth candy retro nordic autumn midnight mono spring desert (5 colours, dark to light or in harmony order)
 stroke(paint="#222", w=2, join=round|miter|bevel, cap=round|butt|square, dash=[on,off,...], align=center|inside|outside); stroke("none") removes it
@@ -62,14 +59,13 @@ shadow(dx=4, dy=6, blur=10, color=(0,0,0,0.35), spread=0, opacity=): up to 4, un
 inner(dx=0, dy=3, blur=6, color=): a shadow inside the fill. bevel(w=6, depth=1, angle=-135): a rounded raised rim lit from angle (or from the brightest light)
 blur(r) softens the whole part; grain(0.1) speckles it; opacity(a); blend(normal|multiply|screen|overlay|darken|lighten|add|soft_light|difference)
 z(n): drawing order (default 0, higher on top, equal z keeps script order). add keeps the first part's look. text(...) is a part: fill, stroke and shadow it like any other
-Pencil (a loose, sketchy look; for clean drawn lines use curve(pts, w=, taper=) | fill(...) instead):
- pencil(w=, taper=0.3|(start,end), wobble=, tone=0.85, grain=0.5, passes=1, seed=0) redraws a line, curve or "plume"-font text along its centreline (any other part
+Pencil: pencil(w=, taper=0.3|(start,end), wobble=, tone=0.85, grain=0.5, passes=1, seed=0) redraws a line, curve or "plume"-font text along its centreline (any other part
  round its outline) as graphite: it swells, tapers to points, strays a little and catches the paper's tooth. taper=(0, 1): a lash or hair flick; passes=2 goes over it twice
  hatch(angle=45, tone=0.5, fade=90, cross=false|deg, w=1, gap=, len=, grain=0.5, seed=0) shades a part with rows of strokes, clipped to it; tone from 0 to 1 (light tones: fewer,
  lighter strokes); tone=(a, b) fades from a to b toward fade= degrees (90: top to bottom, as linear()); cross=true adds a layer at right angles; hatch again for another
- hatch(along=[(x,y), ...]): the strokes run alongside this line instead of in straight rows, bending with it (a lock of hair: give its flow); angle= is then unused
- Graphite grey unless the part has its own fill. curve([(x,y), (x,y,"corner"), ...]) and spline() keep a "corner" point sharp (a collar tip); line(pts, taper=) tapers a plain line
- Paper: draw rect(W, H, anchor="top_left") | fill("#f4f0e6", pattern="paper", color2="#e6dfcf", scale=6) first. SVG output embeds pencil parts as pictures
+ hatch(along=[(x,y), ...]): the strokes run alongside this line instead of in straight rows, bending with it; angle= is then unused
+ Graphite grey unless the part has its own fill. curve([(x,y), (x,y,"corner"), ...]) and spline() keep a "corner" point sharp; line(pts, taper=) tapers a plain line
+ SVG output embeds pencil parts as pictures
 
 @scene
 canvas(w=800, h=600, bg=paint, scale=1): the drawing space in canvas units; scale= pixels per unit in the output; W and H hold the size
