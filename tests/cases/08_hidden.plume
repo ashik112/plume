@@ -1,0 +1,5 @@
+canvas(200, 200)
+small = circle(10, at=(50, 50)) | fill("red")
+big = rect(200, 200, anchor="top_left") | fill("navy")
+# check: warning ~ "part 'small' is hidden"
+# check: parts.small.visible < 0.01

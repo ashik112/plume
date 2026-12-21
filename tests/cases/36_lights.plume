@@ -1,0 +1,5 @@
+canvas(200, 200)
+light(at=(50, 50), power=1.2)
+light(kind="sun", dir=60)
+c = circle(20, at=(100, 100)) | cast()
+# check: lights == 2

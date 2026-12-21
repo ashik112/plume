@@ -1,0 +1,4 @@
+canvas(200, 100)
+l = line([(10, 50), (110, 50)], w=10, cap="butt")
+# check: parts.l.area ~ 1000 ±1e-6
+# check: parts.l.bbox_min.1 ~ 45 ±1e-9

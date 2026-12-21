@@ -1,0 +1,25 @@
+[package]
+name = "plume-codec-devtests"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Standalone: tests src/codec without building the main crate.
+[workspace]
+
+[lib]
+path = "lib.rs"
+
+# Tests run with overflow checks on so arithmetic bugs fail loudly.
+[profile.release]
+opt-level = 3
+debug-assertions = true
+overflow-checks = true
+
+# Speed measurements: same settings as the main crate's release build.
+[profile.perf]
+inherits = "release"
+debug-assertions = false
+overflow-checks = false
+lto = true
+codegen-units = 1

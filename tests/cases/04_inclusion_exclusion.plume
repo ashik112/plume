@@ -1,0 +1,12 @@
+canvas(300, 200)
+_a = rect(100, 100, at=(100, 100)) | rot(17)
+_b = blob(45, seed=4, at=(150, 110))
+_u = _a + _b
+_i = _a * _b
+_d = _a - _b
+_x = _a | xor(_b)
+e1 = area(_u) + area(_i) - area(_a) - area(_b)
+e2 = area(_a) - area(_i) - area(_d)
+e3 = area(_u) - area(_i) - area(_x)
+print("ok" if abs(e1) + abs(e2) + abs(e3) < 1e-6 * area(_u) else "bad " + str(e1) + " " + str(e2) + " " + str(e3))
+# check: log.0 == "line 11: ok"

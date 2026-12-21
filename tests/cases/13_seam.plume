@@ -1,0 +1,4 @@
+canvas(200, 100)
+a = rect(50, 50, anchor="top_left", at=(0, 0))
+b = rect(50, 50, anchor="top_left", at=(50.3, 0))
+# check: warning ~ "almost touch"

@@ -1,0 +1,5 @@
+canvas(100, 100)
+c = circle(10)
+# check: warning ~ "mostly off the canvas"
+# check: warning ~ "give it at=(x, y)"
+# check: parts.c.outside ~ 0.75 ±0.01

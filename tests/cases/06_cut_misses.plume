@@ -1,0 +1,4 @@
+canvas(200, 200)
+r = rect(50, 50, at=(50, 50)) | cut(circle(10, at=(150, 150)))
+# check: warning ~ "cut removed nothing"
+# check: parts.r.area == 2500

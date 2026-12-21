@@ -1,0 +1,2 @@
+c = circle(10, at=(900, 100))
+# check: warning ~ "no canvas()"

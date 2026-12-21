@@ -1,0 +1,5 @@
+canvas(300, 100, bg="white")
+t = text("Hi", size=40, at=(150, 50)) | fill("#222222")
+# check: no warning ~ "hard to read"
+# check: parts.t.contrast > 10
+# check: parts.t.text == "Hi"

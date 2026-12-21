@@ -1,0 +1,12 @@
+# A bouncing ball with a squash at the bottom and a shadow that grows as it lands.
+# plume eval --out bounce.gif examples/bounce.plume
+canvas(480, 360, bg=linear("#e0f2ff", "#ffffff"))
+render(frames=36, fps=30)
+_u = frame / frames
+_h = abs(sin(pi * _u))
+_y = 300 - 210 * _h
+_squash = 1 + 0.25 * max(0, 0.2 - _h) * 5
+floor = rect(W, 60, anchor="top_left", at=(0, 300)) | fill("#c7d9e8")
+shade = ellipse(46 - 18 * _h, 8 - 3 * _h, at=(240, 302)) | fill((0, 0, 0, 0.25 - 0.15 * _h)) | blur(4)
+ball = circle(40) | scale(_squash, 1 / _squash) | align(bottom=_y + 2, cx=240)
+  | fill(radial("#ffb3a1", "#ff5a36", "#c2341b", center=(0.35, 0.3), r=0.8))

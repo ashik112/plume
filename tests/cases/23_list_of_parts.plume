@@ -1,0 +1,4 @@
+canvas(100, 100)
+dots = [circle(5, at=(20 * i + 10, 50)) for i in range(4)]
+# check: parts.dots_3.bbox_min.0 ~ 65 ±1e-6
+# check: parts.dots_0.bbox_min.0 ~ 5 ±1e-6

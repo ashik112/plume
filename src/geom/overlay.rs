@@ -1,0 +1,682 @@
+//! Exact polygon booleans by overlay.
+//!
+//! Every input edge is snapped to an integer grid (about 2^26 steps across the whole input) and
+//! split wherever it meets another edge, until no two edges cross or touch except at shared
+//! endpoints (iterated snap rounding). Coincident edges are merged, keeping a signed count per
+//! operand. Each remaining edge then learns the winding number of every operand on both of its
+//! sides, by one exact integer ray cast; the fill rule and the operation decide whether each side
+//! is inside the result, and an edge with inside on exactly one side is kept, turned so the
+//! inside is on its left. The kept edges are finally linked into loops.
+//!
+//! All the predicates are exact (i128), so touching, overlapping and coincident inputs, the cases
+//! that break floating-point clippers, come out right: two boxes sharing an edge union into one
+//! contour, a cut that only grazes a face removes nothing, and so on.
+
+use super::{signed_area, v2, Contour, Region, V2};
+use std::collections::HashMap;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FillRule {
+    NonZero,
+    EvenOdd,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Op {
+    Union,
+    Difference,
+    Intersection,
+    Xor,
+}
+
+type P = (i64, i64);
+
+/// Maps between user coordinates and the doubled integer grid (doubled so that the midpoint of
+/// any grid edge is itself a grid point).
+struct Grid {
+    c: V2,
+    s: f64,
+}
+
+impl Grid {
+    fn new(contours: &[&[Contour]]) -> Grid {
+        let mut lo = v2(f64::INFINITY, f64::INFINITY);
+        let mut hi = v2(f64::NEG_INFINITY, f64::NEG_INFINITY);
+        for set in contours {
+            for c in set.iter() {
+                for p in c {
+                    if p.is_finite() {
+                        lo = v2(lo.x.min(p.x), lo.y.min(p.y));
+                        hi = v2(hi.x.max(p.x), hi.y.max(p.y));
+                    }
+                }
+            }
+        }
+        if !(lo.x <= hi.x) {
+            return Grid { c: v2(0.0, 0.0), s: 1.0 };
+        }
+        // Centre on a round number so that shapes at round coordinates snap exactly.
+        let c = v2(((lo.x + hi.x) / 2.0).round(), ((lo.y + hi.y) / 2.0).round());
+        let ext = (hi.x - c.x).abs().max((lo.x - c.x).abs()).max((hi.y - c.y).abs()).max((lo.y - c.y).abs());
+        // A power of two keeps grid coordinates exact in f64 both ways.
+        let mut s = 1.0f64;
+        if ext > 0.0 {
+            let e = ((1u64 << 26) as f64 / ext).log2().floor();
+            s = 2f64.powf(e.clamp(-60.0, 60.0));
+        }
+        Grid { c, s }
+    }
+    fn to_grid(&self, p: V2) -> P {
+        (((p.x - self.c.x) * self.s).round() as i64 * 2, ((p.y - self.c.y) * self.s).round() as i64 * 2)
+    }
+    fn from_grid(&self, p: P) -> V2 {
+        v2(p.0 as f64 / 2.0 / self.s + self.c.x, p.1 as f64 / 2.0 / self.s + self.c.y)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Seg {
+    a: P,
+    b: P,
+    w: [i32; 2],
+}
+
+fn orient(a: P, b: P, c: P) -> i128 {
+    (b.0 - a.0) as i128 * (c.1 - a.1) as i128 - (b.1 - a.1) as i128 * (c.0 - a.0) as i128
+}
+
+/// For `p` collinear with a-b: whether it lies strictly between them.
+fn strictly_between(a: P, b: P, p: P) -> bool {
+    if a.0 != b.0 {
+        a.0.min(b.0) < p.0 && p.0 < a.0.max(b.0)
+    } else {
+        a.1.min(b.1) < p.1 && p.1 < a.1.max(b.1)
+    }
+}
+
+/// n / d rounded to the nearest integer, halves away from zero; the result is a grid coordinate,
+/// made even so it stays on the doubled grid.
+fn round_div_even(n: i128, d: i128) -> i64 {
+    let (n, d) = if d < 0 { (-n, -d) } else { (n, d) };
+    // Round n/(2d) and double it: the doubled grid only holds even coordinates.
+    let q = if n >= 0 { (n + d) / (2 * d) } else { -((-n + d) / (2 * d)) };
+    (q * 2) as i64
+}
+
+fn bounds(s: &Seg) -> (i64, i64, i64, i64) {
+    (s.a.0.min(s.b.0), s.a.0.max(s.b.0), s.a.1.min(s.b.1), s.a.1.max(s.b.1))
+}
+
+/// Calls `f(i, j)` for every pair of segments whose boxes touch (sweep and prune over x).
+fn box_pairs(segs: &[Seg], mut f: impl FnMut(usize, usize)) {
+    let bb: Vec<(i64, i64, i64, i64)> = segs.iter().map(bounds).collect();
+    let mut order: Vec<usize> = (0..segs.len()).collect();
+    order.sort_unstable_by_key(|&i| bb[i].0);
+    let mut active: Vec<usize> = Vec::new();
+    for &i in &order {
+        let (x0, _, y0, y1) = bb[i];
+        active.retain(|&j| bb[j].1 >= x0);
+        for &j in &active {
+            if bb[j].3 >= y0 && bb[j].2 <= y1 {
+                f(i, j);
+            }
+        }
+        active.push(i);
+    }
+}
+
+/// Snap rounding (Hobby; Guibas and Marimont): every endpoint and every crossing, rounded to the
+/// grid, is a hot pixel (a 2 x 2 square of the doubled grid round an even point), and every
+/// segment is rerouted through the centres of all the hot pixels it touches, in order. The
+/// result has no proper crossings, so one pass suffices; what remains (a vertex lying on an edge,
+/// overlapping collinear edges) is cut exactly by `split_all`, which adds no new points.
+fn snap_round(segs: Vec<Seg>) -> Vec<Seg> {
+    let mut hot: Vec<P> = Vec::with_capacity(segs.len() * 2);
+    for s in &segs {
+        hot.push(s.a);
+        hot.push(s.b);
+    }
+    box_pairs(&segs, |i, j| {
+        let (a, b, c, d) = (segs[i].a, segs[i].b, segs[j].a, segs[j].b);
+        let d1 = orient(a, b, c);
+        let d2 = orient(a, b, d);
+        let d3 = orient(c, d, a);
+        let d4 = orient(c, d, b);
+        if ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)) {
+            let den = d1 - d2;
+            hot.push((c.0 + round_div_even((d.0 - c.0) as i128 * d1, den), c.1 + round_div_even((d.1 - c.1) as i128 * d1, den)));
+        }
+    });
+    hot.sort_unstable();
+    hot.dedup();
+    // Bucket the hot pixels on a coarse grid.
+    let (mut lo, mut hi) = ((i64::MAX, i64::MAX), (i64::MIN, i64::MIN));
+    for h in &hot {
+        lo = (lo.0.min(h.0), lo.1.min(h.1));
+        hi = (hi.0.max(h.0), hi.1.max(h.1));
+    }
+    let ext = (hi.0 - lo.0).max(hi.1 - lo.1).max(2);
+    let per_side = ((hot.len() as f64).sqrt().ceil() as i64).clamp(1, 2048);
+    let bs = (ext / per_side + 1).max(4);
+    let key = |p: (i64, i64)| ((p.0 - lo.0).div_euclid(bs), (p.1 - lo.1).div_euclid(bs));
+    let mut buckets: HashMap<(i64, i64), Vec<P>> = HashMap::with_capacity(hot.len());
+    for &h in &hot {
+        buckets.entry(key(h)).or_default().push(h);
+    }
+    let mut out = Vec::with_capacity(segs.len() + segs.len() / 2);
+    let mut found: Vec<(i128, P)> = Vec::new();
+    for s in &segs {
+        let (a, b) = (s.a, s.b);
+        let dx = (b.0 - a.0) as i128;
+        let dy = (b.1 - a.1) as i128;
+        let len2 = dx * dx + dy * dy;
+        let (x0, x1, y0, y1) = bounds(s);
+        let (k0, k1) = (key((x0 - 1, y0 - 1)), key((x1 + 1, y1 + 1)));
+        found.clear();
+        // Walk the buckets the segment's box covers; for a long slanted segment only those near
+        // the line hold anything it can touch.
+        for kx in k0.0..=k1.0 {
+            for ky in k0.1..=k1.1 {
+                if dx != 0 && dy != 0 && (k1.0 - k0.0) > 2 && (k1.1 - k0.1) > 2 {
+                    // Skip buckets the line cannot reach: all four corners on one side.
+                    let bx0 = lo.0 + kx * bs - 1;
+                    let by0 = lo.1 + ky * bs - 1;
+                    let (bx1, by1) = (bx0 + bs + 2, by0 + bs + 2);
+                    let o = [orient(a, b, (bx0, by0)), orient(a, b, (bx1, by0)), orient(a, b, (bx0, by1)), orient(a, b, (bx1, by1))];
+                    if o.iter().all(|&v| v > 0) || o.iter().all(|&v| v < 0) {
+                        continue;
+                    }
+                }
+                let Some(list) = buckets.get(&(kx, ky)) else { continue };
+                for &h in list {
+                    if h.0 + 1 < x0 || h.0 - 1 > x1 || h.1 + 1 < y0 || h.1 - 1 > y1 {
+                        continue;
+                    }
+                    let o = [orient(a, b, (h.0 - 1, h.1 - 1)), orient(a, b, (h.0 + 1, h.1 - 1)), orient(a, b, (h.0 - 1, h.1 + 1)), orient(a, b, (h.0 + 1, h.1 + 1))];
+                    if o.iter().all(|&v| v > 0) || o.iter().all(|&v| v < 0) {
+                        continue;
+                    }
+                    let t = if h == a {
+                        -1
+                    } else if h == b {
+                        len2 + 1
+                    } else {
+                        ((h.0 - a.0) as i128 * dx + (h.1 - a.1) as i128 * dy).clamp(0, len2)
+                    };
+                    found.push((t, h));
+                }
+            }
+        }
+        found.sort_unstable();
+        let mut prev = a;
+        for &(_, h) in found.iter() {
+            if h != prev {
+                out.push(Seg { a: prev, b: h, w: s.w });
+                prev = h;
+            }
+        }
+        if prev != b {
+            out.push(Seg { a: prev, b, w: s.w });
+        }
+    }
+    out
+}
+
+/// Splits every segment at every point where another one crosses or touches it, repeating until
+/// nothing changes (after `snap_round` this only cuts at existing vertices).
+fn split_all(mut segs: Vec<Seg>) -> Vec<Seg> {
+    for _ in 0..16 {
+        let n = segs.len();
+        let mut cuts: Vec<Vec<P>> = vec![Vec::new(); n];
+        let mut any = false;
+        box_pairs(&segs, |i, j| {
+            any |= intersect(&segs[i], &segs[j], i, j, &mut cuts);
+        });
+        if !any {
+            break;
+        }
+        let mut out = Vec::with_capacity(n + n / 4);
+        for (i, s) in segs.iter().enumerate() {
+            let c = &mut cuts[i];
+            if c.is_empty() {
+                out.push(*s);
+                continue;
+            }
+            let d = ((s.b.0 - s.a.0) as i128, (s.b.1 - s.a.1) as i128);
+            c.sort_unstable_by_key(|p| (p.0 - s.a.0) as i128 * d.0 + (p.1 - s.a.1) as i128 * d.1);
+            c.dedup();
+            let mut prev = s.a;
+            for &p in c.iter() {
+                if p != prev && p != s.b {
+                    out.push(Seg { a: prev, b: p, w: s.w });
+                    prev = p;
+                }
+            }
+            if prev != s.b {
+                out.push(Seg { a: prev, b: s.b, w: s.w });
+            }
+        }
+        segs = out;
+    }
+    segs
+}
+
+fn intersect(s: &Seg, t: &Seg, i: usize, j: usize, cuts: &mut [Vec<P>]) -> bool {
+    let (a, b, c, d) = (s.a, s.b, t.a, t.b);
+    let d1 = orient(a, b, c);
+    let d2 = orient(a, b, d);
+    let mut hit = false;
+    if d1 == 0 && d2 == 0 {
+        // Collinear: split each at the other's endpoints that fall inside it.
+        for (seg, idx, p) in [((a, b), i, c), ((a, b), i, d), ((c, d), j, a), ((c, d), j, b)] {
+            if strictly_between(seg.0, seg.1, p) {
+                cuts[idx].push(p);
+                hit = true;
+            }
+        }
+        return hit;
+    }
+    let d3 = orient(c, d, a);
+    let d4 = orient(c, d, b);
+    // An endpoint of one lying inside the other (a T-junction).
+    if d1 == 0 && strictly_between(a, b, c) {
+        cuts[i].push(c);
+        hit = true;
+    }
+    if d2 == 0 && strictly_between(a, b, d) {
+        cuts[i].push(d);
+        hit = true;
+    }
+    if d3 == 0 && strictly_between(c, d, a) {
+        cuts[j].push(a);
+        hit = true;
+    }
+    if d4 == 0 && strictly_between(c, d, b) {
+        cuts[j].push(b);
+        hit = true;
+    }
+    if ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)) {
+        // A proper crossing, at c + (d - c) * d1 / (d1 - d2), snapped to the grid.
+        let den = d1 - d2;
+        let mut p = (c.0 + round_div_even((d.0 - c.0) as i128 * d1, den), c.1 + round_div_even((d.1 - c.1) as i128 * d1, den));
+        // Hot pixels: a crossing that rounds into the cell next to an endpoint goes through that
+        // endpoint. Otherwise a shallow crossing near an end snaps just past it, makes a new
+        // crossing there, and the splitting creeps on forever.
+        let near = |e: P| (e.0 - p.0).abs().max((e.1 - p.1).abs());
+        if let Some(e) = [a, b, c, d].into_iter().filter(|&e| near(e) <= 2).min_by_key(|&e| near(e)) {
+            p = e;
+        }
+        if p != a && p != b {
+            cuts[i].push(p);
+            hit = true;
+        }
+        if p != c && p != d {
+            cuts[j].push(p);
+            hit = true;
+        }
+    }
+    hit
+}
+
+/// Merges coincident segments: one entry per undirected segment, stored from its lexicographically
+/// smaller end, with the signed count of each operand's edges along that direction.
+fn merge(segs: Vec<Seg>) -> Vec<Seg> {
+    let mut map: HashMap<(P, P), [i32; 2]> = HashMap::with_capacity(segs.len());
+    let mut order: Vec<(P, P)> = Vec::new();
+    for s in segs {
+        let (key, sign) = if s.a < s.b { ((s.a, s.b), 1) } else { ((s.b, s.a), -1) };
+        let e = map.entry(key).or_insert_with(|| {
+            order.push(key);
+            [0, 0]
+        });
+        e[0] += sign * s.w[0];
+        e[1] += sign * s.w[1];
+    }
+    order
+        .into_iter()
+        .filter_map(|k| {
+            let w = map[&k];
+            if w == [0, 0] {
+                None
+            } else {
+                Some(Seg { a: k.0, b: k.1, w })
+            }
+        })
+        .collect()
+}
+
+/// Horizontal bands over y, each listing the segments that span it, for the ray casts.
+struct Bands {
+    y0: i64,
+    h: i64,
+    lists: Vec<Vec<u32>>,
+}
+
+impl Bands {
+    fn new(segs: &[Seg]) -> Bands {
+        let (mut lo, mut hi) = (i64::MAX, i64::MIN);
+        for s in segs {
+            lo = lo.min(s.a.1.min(s.b.1));
+            hi = hi.max(s.a.1.max(s.b.1));
+        }
+        if segs.is_empty() {
+            return Bands { y0: 0, h: 1, lists: vec![Vec::new()] };
+        }
+        let nb = ((segs.len() as f64).sqrt() as usize).clamp(1, 4096);
+        let h = ((hi - lo) / nb as i64 + 1).max(1);
+        let mut lists = vec![Vec::new(); nb + 1];
+        for (k, s) in segs.iter().enumerate() {
+            if s.a.1 == s.b.1 {
+                continue; // a horizontal edge never crosses a horizontal ray
+            }
+            let b0 = ((s.a.1.min(s.b.1) - lo) / h) as usize;
+            let b1 = ((s.a.1.max(s.b.1) - lo) / h) as usize;
+            for b in b0..=b1.min(nb) {
+                lists[b].push(k as u32);
+            }
+        }
+        Bands { y0: lo, h, lists }
+    }
+    fn get(&self, y: i64) -> &[u32] {
+        let b = ((y - self.y0) / self.h).clamp(0, self.lists.len() as i64 - 1);
+        &self.lists[b as usize]
+    }
+}
+
+/// The winding numbers at `m` nudged up by an infinitesimal (and right by a smaller one), from a
+/// ray toward +x, skipping segment `skip` (the one `m` lies on).
+fn winding_at(segs: &[Seg], bands: &Bands, m: P, skip: usize) -> [i32; 2] {
+    let mut w = [0i32; 2];
+    for &k in bands.get(m.1) {
+        let k = k as usize;
+        if k == skip {
+            continue;
+        }
+        let s = &segs[k];
+        let (u, v) = (s.a, s.b);
+        if u.0.max(v.0) < m.0 {
+            continue;
+        }
+        if u.1 <= m.1 {
+            if v.1 > m.1 && orient(u, v, m) > 0 {
+                w[0] += s.w[0];
+                w[1] += s.w[1];
+            }
+        } else if v.1 <= m.1 && orient(u, v, m) < 0 {
+            w[0] -= s.w[0];
+            w[1] -= s.w[1];
+        }
+    }
+    w
+}
+
+/// Computes the overlay and returns clean contours. `inside` maps the operands' winding numbers
+/// to membership in the result.
+fn overlay(sets: &[&[Contour]], inside: impl Fn([i32; 2]) -> bool) -> Region {
+    let grid = Grid::new(sets);
+    let mut segs = Vec::new();
+    for (k, set) in sets.iter().enumerate() {
+        for c in set.iter() {
+            let pts: Vec<P> = c.iter().filter(|p| p.is_finite()).map(|&p| grid.to_grid(p)).collect();
+            let n = pts.len();
+            if n < 3 {
+                continue;
+            }
+            for i in 0..n {
+                let (a, b) = (pts[i], pts[(i + 1) % n]);
+                if a != b {
+                    let mut w = [0, 0];
+                    w[k] = 1;
+                    segs.push(Seg { a, b, w });
+                }
+            }
+        }
+    }
+    let segs = merge(split_all(snap_round(segs)));
+    let bands = Bands::new(&segs);
+
+    // Keep the edges with the inside on exactly one side, turned to have it on their left.
+    let mut kept: Vec<(P, P)> = Vec::new();
+    for (k, s) in segs.iter().enumerate() {
+        let m = ((s.a.0 + s.b.0) / 2, (s.a.1 + s.b.1) / 2);
+        let w = winding_at(&segs, &bands, m, k);
+        // `a < b`, so a non-vertical segment runs toward +x and the nudged point m + (0, e) is on
+        // its left; the ray from there crosses the segment itself only when it rises. A vertical
+        // segment runs toward +y, and skipping it gives the winding on its +x side, its right.
+        let (left, right) = if s.a.0 != s.b.0 {
+            let l = if s.b.1 > s.a.1 { [w[0] + s.w[0], w[1] + s.w[1]] } else { w };
+            (l, [l[0] - s.w[0], l[1] - s.w[1]])
+        } else {
+            ([w[0] + s.w[0], w[1] + s.w[1]], w)
+        };
+        let (li, ri) = (inside(left), inside(right));
+        if li && !ri {
+            kept.push((s.a, s.b));
+        } else if ri && !li {
+            kept.push((s.b, s.a));
+        }
+    }
+    Region { contours: link(&kept).into_iter().map(|l| l.into_iter().map(|p| grid.from_grid(p)).collect()).collect() }
+}
+
+/// Links directed edges into closed loops. At a vertex with several ways on, the loop takes the
+/// sharpest left turn, which keeps the inside on its left and splits pinches into separate loops.
+fn link(edges: &[(P, P)]) -> Vec<Vec<P>> {
+    let mut out_of: HashMap<P, Vec<usize>> = HashMap::with_capacity(edges.len());
+    for (i, e) in edges.iter().enumerate() {
+        out_of.entry(e.0).or_default().push(i);
+    }
+    let mut used = vec![false; edges.len()];
+    let mut loops = Vec::new();
+    for start in 0..edges.len() {
+        if used[start] {
+            continue;
+        }
+        let mut pts = Vec::new();
+        let mut cur = start;
+        loop {
+            used[cur] = true;
+            let (a, v) = edges[cur];
+            pts.push(a);
+            let din = ((v.0 - a.0) as f64, (v.1 - a.1) as f64);
+            let mut best: Option<usize> = None;
+            let mut best_turn = f64::NEG_INFINITY;
+            if let Some(cands) = out_of.get(&v) {
+                for &c in cands {
+                    if used[c] && c != start {
+                        continue;
+                    }
+                    let w = edges[c].1;
+                    let dout = ((w.0 - v.0) as f64, (w.1 - v.1) as f64);
+                    let turn = (din.0 * dout.1 - din.1 * dout.0).atan2(din.0 * dout.0 + din.1 * dout.1);
+                    // Going straight back is the last resort.
+                    let turn = if turn >= std::f64::consts::PI - 1e-12 { -10.0 } else { turn };
+                    if turn > best_turn {
+                        best_turn = turn;
+                        best = Some(c);
+                    }
+                }
+            }
+            match best {
+                Some(c) if c != start => cur = c,
+                _ => break,
+
+            }
+        }
+        let pts = drop_collinear(pts);
+        if pts.len() >= 3 {
+            loops.push(pts);
+        }
+    }
+    loops
+}
+
+/// Removes vertices where the loop runs straight on.
+fn drop_collinear(mut pts: Vec<P>) -> Vec<P> {
+    let mut changed = true;
+    while changed && pts.len() >= 3 {
+        changed = false;
+        let n = pts.len();
+        let mut keep = Vec::with_capacity(n);
+        for i in 0..n {
+            let (p, q, r) = (pts[(i + n - 1) % n], pts[i], pts[(i + 1) % n]);
+            let straight = orient(p, q, r) == 0 && ((q.0 - p.0) as i128 * (r.0 - q.0) as i128 + (q.1 - p.1) as i128 * (r.1 - q.1) as i128) >= 0;
+            if straight || q == p {
+                changed = true;
+            } else {
+                keep.push(q);
+            }
+        }
+        if keep.len() < 3 {
+            return Vec::new();
+        }
+        pts = keep;
+    }
+    pts
+}
+
+fn filled(rule: FillRule, w: i32) -> bool {
+    match rule {
+        FillRule::NonZero => w != 0,
+        FillRule::EvenOdd => w % 2 != 0,
+    }
+}
+
+/// Turns any contours (crossing, overlapping, either orientation) into a clean region.
+pub fn normalize(contours: &[Contour], rule: FillRule) -> Region {
+    let r = overlay(&[contours], |w| filled(rule, w[0]));
+    drop_specks(r)
+}
+
+/// The union of many regions (or loose contours) at once, by the nonzero rule.
+pub fn union_all(contours: &[Contour]) -> Region {
+    normalize(contours, FillRule::NonZero)
+}
+
+pub fn boolean(a: &Region, b: &Region, op: Op) -> Region {
+    let (ea, eb) = (a.is_empty(), b.is_empty());
+    let (ba, bb) = (a.bbox(), b.bbox());
+    let apart = ea || eb || ba.intersect(&bb).is_empty();
+    if apart {
+        // Nothing overlaps: no overlay needed.
+        return match op {
+            Op::Union | Op::Xor => Region { contours: a.contours.iter().chain(b.contours.iter()).cloned().collect() },
+            Op::Difference => a.clone(),
+            Op::Intersection => Region::empty(),
+        };
+    }
+    let r = overlay(&[&a.contours, &b.contours], |w| {
+        let (x, y) = (w[0] != 0, w[1] != 0);
+        match op {
+            Op::Union => x || y,
+            Op::Difference => x && !y,
+            Op::Intersection => x && y,
+            Op::Xor => x != y,
+        }
+    });
+    drop_specks(r)
+}
+
+/// Drops loops so small that they are snapping debris (far below anything visible).
+fn drop_specks(r: Region) -> Region {
+    let bb = r.bbox();
+    let tiny = (bb.w().max(bb.h()) * 1e-7).powi(2);
+    Region { contours: r.contours.into_iter().filter(|c| signed_area(c).abs() > tiny).collect() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sq(x: f64, y: f64, s: f64) -> Region {
+        Region::new(vec![vec![v2(x, y), v2(x + s, y), v2(x + s, y + s), v2(x, y + s)]])
+    }
+
+    #[test]
+    fn union_sharing_an_edge_is_one_contour() {
+        let r = sq(0.0, 0.0, 1.0).union(&sq(1.0, 0.0, 1.0));
+        assert_eq!(r.contours.len(), 1);
+        assert_eq!(r.contours[0].len(), 4);
+        assert!((r.area() - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn hole_and_counts() {
+        let r = sq(0.0, 0.0, 3.0).difference(&sq(1.0, 1.0, 1.0));
+        assert_eq!(r.contours.len(), 2);
+        assert!((r.area() - 8.0).abs() < 1e-9);
+        let neg = r.contours.iter().filter(|c| signed_area(c) < 0.0).count();
+        assert_eq!(neg, 1);
+    }
+
+    #[test]
+    fn identical_and_inside() {
+        let a = sq(0.0, 0.0, 2.0);
+        assert!((a.union(&a).area() - 4.0).abs() < 1e-9);
+        assert!(a.difference(&a).is_empty());
+        assert!((a.intersection(&a).area() - 4.0).abs() < 1e-9);
+        let b = sq(0.5, 0.5, 1.0);
+        assert!((a.intersection(&b).area() - 1.0).abs() < 1e-9);
+        assert!((b.difference(&a).area()).abs() < 1e-12);
+    }
+
+    #[test]
+    fn touching_at_a_corner() {
+        let r = sq(0.0, 0.0, 1.0).union(&sq(1.0, 1.0, 1.0));
+        assert!((r.area() - 2.0).abs() < 1e-9);
+        assert_eq!(r.contours.len(), 2);
+    }
+
+    #[test]
+    fn self_crossing_star_nonzero_and_evenodd() {
+        // A pentagram drawn in one stroke.
+        let pts: Vec<V2> = (0..5).map(|i| {
+            let a = (i as f64 * 144.0 - 90.0).to_radians();
+            v2(a.cos(), a.sin())
+        }).collect();
+        let nz = normalize(&[pts.clone()], FillRule::NonZero);
+        let eo = normalize(&[pts], FillRule::EvenOdd);
+        assert_eq!(nz.contours.len(), 1);
+        assert!(eo.area() < nz.area());
+        assert!(nz.area() > 0.0 && eo.area() > 0.0);
+    }
+
+    #[test]
+    fn inclusion_exclusion_random() {
+        let mut seed = 12345u64;
+        let mut rnd = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % 10_000) as f64 / 10_000.0
+        };
+        for _ in 0..200 {
+            let poly = |n: usize, rnd: &mut dyn FnMut() -> f64| {
+                let c = v2(rnd() * 4.0, rnd() * 4.0);
+                let mut pts: Vec<V2> = (0..n)
+                    .map(|i| {
+                        let a = i as f64 / n as f64 * std::f64::consts::TAU;
+                        let r = 0.5 + rnd() * 2.0;
+                        c + v2(a.cos(), a.sin()) * r
+                    })
+                    .collect();
+                if rnd() < 0.5 {
+                    pts.reverse();
+                }
+                normalize(&[pts], FillRule::NonZero)
+            };
+            let na = 3 + (rnd() * 12.0) as usize;
+            let a = poly(na, &mut rnd);
+            let nb = 3 + (rnd() * 12.0) as usize;
+            let b = poly(nb, &mut rnd);
+            let u = a.union(&b).area();
+            let i = a.intersection(&b).area();
+            let d = a.difference(&b).area();
+            let x = a.xor(&b).area();
+            let tol = 1e-6 * (a.area() + b.area());
+            assert!((a.area() + b.area() - u - i).abs() < tol, "A+B=U+I");
+            assert!((a.area() - i - d).abs() < tol, "A-I=D");
+            assert!((u - i - x).abs() < tol, "U-I=X");
+        }
+    }
+}

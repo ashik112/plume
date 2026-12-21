@@ -1,0 +1,4 @@
+canvas(200, 200)
+r = rect(100, 20, at=(100, 100)) | rot(90)
+# check: parts.r.bbox_min.0 ~ 90 ±1e-6
+# check: parts.r.bbox_min.1 ~ 50 ±1e-6

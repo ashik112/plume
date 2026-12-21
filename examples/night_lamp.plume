@@ -1,0 +1,20 @@
+# A desk at night: one warm lamp lights the scene, the cup and books cast soft shadows.
+canvas(1000, 640)
+wall = rect(W, 470, anchor="top_left") | fill("#56607a", pattern="paper", scale=60, amount=0.35)
+desk = rect(W, 170, anchor="top_left", at=(0, 470)) | fill("#7a5233", pattern="wood", color2="#5e3b22", scale=90, angle=90)
+edge = rect(W, 12, anchor="top_left", at=(0, 470)) | fill("#9a6a44")
+
+# The lamp: a base, an arm, a shade and a bulb that stays at full brightness.
+lamp_base = ellipse(70, 16, at=(260, 466)) | fill("#2b2f3a")
+lamp_arm = line([(260, 462), (300, 300), (380, 250)], w=10, cap="round") | fill("#2b2f3a")
+lamp_shade = poly([(340, 200), (440, 230), (470, 300), (330, 260)]) | round(6) | fill("#c9463d") | cast()
+bulb = circle(18, at=(420, 290)) | fill("#fff3c4") | unlit() | glow(30, "#ffd27a")
+
+# Things on the desk, all casting shadows.
+cup = rect(70, 90, r=[4, 4, 14, 14], anchor="bottom", at=(560, 472)) | fill("#e9e4da") | cast()
+cup_handle = ring(26, 16, at=(598, 420)) | cut(rect(30, 60, anchor="right", at=(598, 420))) | fill("#e9e4da") | cast()
+books = [rect(220, 34, r=3, anchor="bottom", at=(780, 472 - 34 * i)) | rot(-2 + 3 * i) | fill(c) | cast() for (i, c) in enumerate(["#2a9d8f", "#e9c46a", "#e76f51"])]
+
+light(at=(420, 300), color="#ffd9a0", power=1.6, radius=380, size=26, halo=0.25, shadow=0.7)
+ambient(0.18, color="#7f8fb8")
+render(vignette=0.4)

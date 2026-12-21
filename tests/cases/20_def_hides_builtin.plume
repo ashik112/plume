@@ -1,0 +1,5 @@
+canvas(100, 100)
+def circle(r) = square(r)
+c = circle(10) | move(50, 50)
+# check: warning ~ "hides the built-in circle()"
+# check: parts.c.area == 100

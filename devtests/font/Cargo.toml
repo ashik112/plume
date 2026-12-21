@@ -1,0 +1,21 @@
+# Stand-alone test bench for src/font (compiled here so it can be tested
+# while the main crate is in flux). `cargo test` runs the checks;
+# `cargo run --bin specimen` writes specimen.svg.
+[package]
+name = "plume-font-devtests"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[[bin]]
+name = "specimen"
+path = "specimen.rs"
+
+[profile.test]
+opt-level = 2
+
+# Keep this crate out of any workspace above it.
+[workspace]

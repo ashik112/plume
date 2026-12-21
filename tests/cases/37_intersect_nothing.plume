@@ -1,0 +1,4 @@
+canvas(200, 200)
+a = circle(10, at=(20, 20)) | intersect(circle(10, at=(80, 80)))
+# check: warning ~ "intersect leaves nothing"
+# check: warning ~ "is empty"

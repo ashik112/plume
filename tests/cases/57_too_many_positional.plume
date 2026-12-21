@@ -1,0 +1,2 @@
+x = rect(1, 2, 3, 4, 5)
+# check: error ~ "takes 2 positional arguments, got 5"

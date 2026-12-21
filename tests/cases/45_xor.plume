@@ -1,0 +1,4 @@
+canvas(300, 200)
+x = square(100, at=(100, 100)) | xor(square(100, at=(150, 100)))
+# check: parts.x.area ~ 10000 ±1e-6
+# check: parts.x.pieces == 2

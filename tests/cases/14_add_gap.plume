@@ -1,0 +1,4 @@
+canvas(200, 100)
+u = rect(50, 50, anchor="top_left") | add(rect(50, 50, anchor="top_left", at=(51, 0)))
+# check: warning ~ "add: the parts almost touch"
+# check: parts.u.pieces == 2

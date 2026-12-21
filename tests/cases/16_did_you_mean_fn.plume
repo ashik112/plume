@@ -1,0 +1,4 @@
+canvas(100, 100)
+c = circel(10)
+# check: error ~ "did you mean 'circle'"
+# check: error ~ "line 2 col 5"

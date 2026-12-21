@@ -1,0 +1,5 @@
+canvas(200, 200)
+c = circle(5, at=(0, -30)) | around(8) | move(100, 100)
+# check: parts.c.pieces == 8
+# check: parts.c.bbox_min.1 ~ 65 ±1e-6
+# check: parts.c.bbox_max.1 ~ 135 ±1e-6

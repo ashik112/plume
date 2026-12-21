@@ -1,0 +1,25 @@
+[package]
+name = "plume"
+version = "0.1.0"
+edition = "2021"
+description = "A 2D illustration engine for AI agents: a short script in, checked shapes and finished pictures out."
+license = "AGPL-3.0-or-later"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "plume"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.test]
+opt-level = 2

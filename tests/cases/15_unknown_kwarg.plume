@@ -1,0 +1,4 @@
+canvas(100, 100)
+c = circle(10, radius=5)
+# check: error ~ "radius"
+# check: error ~ "line 2"

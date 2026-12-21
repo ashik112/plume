@@ -1,0 +1,4 @@
+canvas(200, 100)
+l = line([(10, 50), (190, 50)], w=4, dash=[10, 10], cap="butt")
+# check: parts.l.pieces == 9
+# check: parts.l.area ~ 360 ±1e-6

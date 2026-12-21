@@ -1,0 +1,96 @@
+//! `plume spec`: the language on one screen, with topics for the rest.
+
+pub const TOPICS: [&str; 6] = ["look", "scene", "anim", "more", "cli", "all"];
+
+pub fn topic(t: &str) -> Option<&'static str> {
+    if t.is_empty() {
+        let end = SPEC.find("\n@").map(|i| i + 1).unwrap_or(SPEC.len());
+        return Some(&SPEC[..end]);
+    }
+    if t == "all" {
+        return Some(SPEC);
+    }
+    let key = format!("\n@{}\n", t);
+    let start = SPEC.find(&key)? + key.len();
+    let end = SPEC[start..].find("\n@").map(|i| start + i + 1).unwrap_or(SPEC.len());
+    Some(&SPEC[start..end])
+}
+
+pub const SPEC: &str = r##"Plume: 2D pictures from a script. Canvas units (pixels at scale 1); x right, y DOWN, origin top-left; angles in degrees, clockwise from 3 o'clock; # comments. More: plume spec look|scene|anim|more|cli|all
+name = shape(...) | op(...) | ...  (a line starting with | continues; _name: a helper, not drawn; parts draw in script order, later on top)
+ x = 5; def f(a, b=a*2) = expr; [e for i in range(n) if c]; a if c else b; points (x, y); W, H: the canvas size
+ + - * / // % ** sqrt sin cos tan (radians) atan2 abs floor ceil round min max len sum range linspace zip str int clamp lerp ease rand(i,seed=) noise(x,y) polar(r,deg,c=) radians degrees pi
+Shapes are centred on (0, 0); all take at=(x,y)|[points] (a copy at each), anchor=top_left|top|top_right|left|right|bottom_left|bottom|bottom_right, rot=deg
+ rect(w,h=w,r=radius|[tl,tr,br,bl]) square(s) circle(r) ellipse(rx,ry) ngon(n,r) star(n,r,ri=0.45*r) ring(r,ri) pie(r,start,end) arc(r,start,end,w=4)
+ poly([(x,y),...]) path("M10 10 C 20 0, 40 0, 50 10 Z") (SVG path data, kept where it is) line(pts,w=2,dash=[8,4]) curve(pts,w=2) (smooth, through pts)
+ blob(r,n=7,wobble=0.25,seed=0) heart(size) drop(r,h) text("Hi",size=40,font="plume"|"sans"|"serif"|"mono"|"f.ttf",width=wrap) image("f.png",w=)
+Ops: add(b,at=) cut(b,at=) intersect(b) xor(b) (or a+b a-b a*b) move(dx,dy) place(x,y,anchor=) align(left=|right=|cx=, top=|bottom=|cy=) on(base)
+ rot(deg) scale(s|sx,sy) skew(ax,ay) flip(x|y): about the part's own centre (origin=(x,y) for another point); mirror(x|y,at=0) reflects across x=at and adds
+ array(n,dx,dy) grid(nx,ny,dx,dy) around(n,center=(0,0)) (copies turned about a point) offset(d) round(r) (round corners) outline(w) smooth()
+ wobble(amp) wave(amp,len) bend(deg) taper(f) twist(deg) hull()
+Look: fill(colour|gradient,pattern=) stroke(colour,w=2,dash=,align=inside|center|outside) opacity(a) blend("multiply") z(n) (more: plume spec look)
+ shadow(dx=4,dy=6,blur=10,color=) glow(blur,color) inner(dy=3,blur=6) blur(r) bevel(w) grain(a). Colours: "#rrggbb", CSS names, (r,g,b) from 0 to 1, rgb(255,99,71), hsl(h,s,l)
+ linear(c1,c2,...,angle=90) radial(c1,c2,center=(0.5,0.5)) conic(...): gradient positions are fractions of the part's box; palette("sunset") gives 5 colours
+Scene: canvas(w,h,bg=) light(at=,color=,power=,radius=) ambient(level) render(scale=,frames=,fps=) (more: plume spec scene)
+Check: plume eval --json f.plume (per part: area, bbox; pieces if not 1; holes; visible if partly hidden; outside if off the canvas; text contrast; warnings)
+ Look: plume eval --ascii f.plume (a text picture) or --preview --out f.png (400 px). Final: --out f.png|.svg|.gif|.apng
+Pitfalls: shapes are centred: circle(20, at=(100,100)) is centred there; rect(200, 80, anchor="top_left", at=(10,10)) puts its corner there.
+ y grows DOWN: "above" means smaller y. Stand a part on another with | on(base) or | align(bottom=top(base)).
+ Later parts cover earlier ones: draw the background first. rot and scale turn about the part's centre, but around() turns about (0,0): build at the origin, then move.
+ A part used only to cut or to build another must be named _name, or it is drawn too. A part has one fill: keep differently coloured pieces as separate parts.
+Example (a sticker):
+ canvas(400, 400, bg="#f4efe6")
+ _c = (200, 200)
+ badge = star(12, 150, 128, at=_c) | round(6) | fill(linear("#ffb347", "#ff6f3c")) | shadow(dy=8, blur=18)
+ rim = circle(108, at=_c) | fill("none") | stroke("white", w=6, dash=[2, 10])
+ label = text("FRESH", size=64, weight=0.14, at=_c) | fill("white")
+
+@look
+fill(paint, pattern=, color2=, scale=20, angle=0, seed=0, amount=1, opacity=): paint is a colour or a gradient; fill("none") leaves only the stroke
+ linear(c1, c2, ..., angle=90 (0: left to right, 90: top to bottom), from=(x,y), to=(x,y), space=srgb|oklab, units=box|canvas)
+ radial(c1, c2, ..., center=(0.5,0.5), r=0.5) conic(c1, ..., center=, angle=-90). A stop is a colour or (position, colour); box units are fractions 0..1 of the part's box
+ pattern= noise grain stripes checker dots hatch cross waves wood marble cells paper brick scales: mixes the paint with color2 (default a lighter or darker shade); scale= feature size, angle= turns it
+ mix(a,b,t=0.5) lighten(c,0.1) darken(c,0.1) saturate(c,x) hue(c,deg) alpha(c,a) gray(level)
+ palette(name): sunset ocean forest pastel neon earth candy retro nordic autumn midnight mono spring desert (5 colours, dark to light or in harmony order)
+stroke(paint="#222", w=2, join=round|miter|bevel, cap=round|butt|square, dash=[on,off,...], align=center|inside|outside); stroke("none") removes it
+shadow(dx=4, dy=6, blur=10, color=(0,0,0,0.35), spread=0, opacity=): up to 4, under the part. glow(blur=12, color=the fill, spread=0)
+inner(dx=0, dy=3, blur=6, color=): a shadow inside the fill. bevel(w=6, depth=1, angle=-135): a rounded raised rim lit from angle (or from the brightest light)
+blur(r) softens the whole part; grain(0.1) speckles it; opacity(a); blend(normal|multiply|screen|overlay|darken|lighten|add|soft_light|difference)
+z(n): drawing order (default 0, higher on top, equal z keeps script order). add keeps the first part's look. text(...) is a part: fill, stroke and shadow it like any other
+
+@scene
+canvas(w=800, h=600, bg=paint, scale=1): the drawing space in canvas units; scale= pixels per unit in the output; W and H hold the size
+background(paint): the same as bg=. With no background the picture is white (render(transparent=true) leaves it clear)
+light(kind=point|spot|sun, at=(x,y)|[points], color=, power=1, radius=250 (where it fades to half), size=12 (bigger: softer shadows; a sun's size is degrees), halo=0 (a visible glow), shadow=0.8 (how dark shadows get), fade=radius (shadows fade out over this distance behind their caster; 0: never), dir=deg (spot, sun), angle=50 (spot cone))
+ With any light the whole picture is lit: ambient(level=0.25, color=) is the light everywhere; | cast() makes a part cast shadows; | unlit() keeps a part at full colour (lamps, screens, neon)
+render(scale=, frames=1, fps=24, vignette=0..1, grain=0..1, transparent=false, seed=, threads=)
+
+@anim
+render(frames=48, fps=24) reruns the script for each frame with t (seconds), frame (0..frames-1), frames and fps set (a still has t=0)
+ e.g. | rot(360 * t), | move(0, 20 * sin(2 * pi * t)), | opacity(ease(t)), at=(lerp(50, 350, frame / (frames - 1)), 200)
+ --out f.gif loops (256 colours); f.apng full colour; f.png writes f_0000.png f_0001.png ...; f.svg one SVG per frame
+ each frame is a full render: try --preview --frames 4 first
+
+@more
+Curves: spline(pts,n=8,closed=false) passes through pts; bezier(pts,segs=24) one Bézier through control points; resample(pts,n=24) even spacing; arc_pts(r,start,end,n=16,c=) circle_pts(n,r,c=,start=-90)
+Points: polar(r,deg,c=(0,0)) dist(a,b) angle(a,b) mid(a,b,t=0.5) shift(p|pts,dx,dy) rotate(p|pts,deg,c=). Lists are not vectors: write (p[0] + dx, p[1] + dy)
+Text: text(s, size=40, font="plume", weight=0.1, align=center|left|right, width= (wraps at spaces), tracking=0, line_height=1.2, anchor=, at=, rot=); "\n" breaks lines
+ font: "plume" (built in, the same on every machine; weight= is its stroke in em), "sans" "serif" "mono" "sans-bold" (system fonts), or a .ttf path (weight= thickens it)
+ text is centred on its layout box (cap height to descender), so lines with and without descenders line up
+Warps: wobble(amp=2, scale=30, seed=0) hand-drawn edges; wave(amp, len, axis=y, phase=0); bend(deg, axis=x); taper(factor, axis=y); twist(deg); smooth(passes=2) rounds corners
+ round(r, corners=all|convex|concave); offset(d, join=round|miter|bevel): grow or shrink; outline(w, align=center|inside|outside): the ring along the edge
+Copies: around(n, center=(0,0), angle=360) for petals, rays and teeth; array(n, dx, dy); grid(nx, ny, dx, dy); at=[points] on any shape; union([parts]) one part from a list
+Queries: area(p) bbox(p) center(p) width(p) height(p) left(p) right(p) top(p) bottom(p) pieces(p) holes(p) gap(a,b) contains(p,(x,y)); print(...) writes to "log"
+Lists: a list of parts assigned to a name draws as name_0, name_1, ...; | op on a list applies to each; enumerate reversed sorted any all; no dicts or slices: [xs[i] for i in range(0, len(xs), 2)]
+
+@cli
+plume eval [--json|--full] [--out f.png|.svg|.gif|.apng]... [--preview] [--ascii[=COLS]] [--scale S] [--frames N] [--fps F] [--set name=value]... [script|-]
+plume eval [options] --out-dir DIR [--ext png|svg|gif|apng]... [--variant "a=1;b=2"]... a.plume b.plume ...   plume render --out f.png script   plume spec [topic]   plume mcp   plume version
+ --json: {"ok","elapsed_ms","canvas","parts":{name:{area,bbox_min,bbox_max}}} to 4 digits; a part adds pieces if not 1, holes if any, visible (0..1) if partly hidden,
+  outside (0..1) if partly off the canvas, text and contrast for text; then lights, warnings, log, written. Error: {"ok":false,"error":"line L col C: ..."}
+ --full: every field, exact (verts, perimeter, fill, eval_ms). --preview: 400 px on the long side. --ascii: a text picture, one letter per part, top part wins
+ --set w=2 (or "w=2;c=\"red\""): the value, any expression, replaces the script's first top-level w = ...; an unknown name is an error
+ Batch: several scripts, --out-dir, --ext or --variant run each script (and each variant, on top of --set) in one process, writing DIR/<stem>.<ext>
+  (DIR/<stem>_<k>.<ext> for variant k; --ext defaults to png) and one JSON line each with "script" (and "set") first. A failing one does not stop the rest; any failure exits 1
+ plume mcp: an MCP server on stdio with the tools spec, eval and render (render shows the picture)
+"##;

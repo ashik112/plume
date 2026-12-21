@@ -1,0 +1,5 @@
+# set: wdth=3
+canvas(100, 100)
+width_ = 10
+r = rect(10, 10, at=(50, 50))
+# check: error ~ "wdth"

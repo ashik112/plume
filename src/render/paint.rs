@@ -1,0 +1,191 @@
+//! Evaluating paints at a point: gradients, procedural patterns and images.
+
+use crate::color::{rgba, Rgba};
+use crate::geom::{v2, V2};
+use crate::noise;
+use crate::scene::{Paint, PaintKind, PatternKind, Space};
+
+/// Premultiplied RGBA in sRGB space.
+pub type Px = [f32; 4];
+
+pub fn premul(c: Rgba) -> Px {
+    let a = c.a.clamp(0.0, 1.0) as f32;
+    [c.r as f32 * a, c.g as f32 * a, c.b as f32 * a, a]
+}
+
+fn stop_color(stops: &[(f64, Rgba)], t: f64, space: Space) -> Rgba {
+    if stops.is_empty() {
+        return crate::color::CLEAR;
+    }
+    if t <= stops[0].0 {
+        return stops[0].1;
+    }
+    for w in stops.windows(2) {
+        let ((t0, c0), (t1, c1)) = (w[0], w[1]);
+        if t <= t1 {
+            let u = if t1 > t0 { (t - t0) / (t1 - t0) } else { 1.0 };
+            return match space {
+                Space::Oklab => c0.mix_oklab(c1, u),
+                Space::Srgb => c0.lerp(c1, u),
+            };
+        }
+    }
+    stops[stops.len() - 1].1
+}
+
+/// A step from 0 to 1 at `edge`, smoothed over a footprint `fw` (anti-aliasing for patterns).
+fn aa_step(edge: f64, x: f64, fw: f64) -> f64 {
+    let fw = fw.max(1e-6);
+    ((x - edge) / fw + 0.5).clamp(0.0, 1.0)
+}
+
+/// 1 inside the band |x - c| < half of a periodic pattern, anti-aliased.
+fn band(x: f64, half: f64, fw: f64) -> f64 {
+    let f = x - x.floor();
+    let d = (f - 0.5).abs();
+    1.0 - aa_step(half, d, fw)
+}
+
+/// The pattern's mixing amount (0 = first paint, 1 = second) at pattern-space point u, where one
+/// pixel spans `fw` pattern units.
+fn pattern_value(kind: PatternKind, u: V2, fw: f64, seed: u64) -> f64 {
+    match kind {
+        PatternKind::Noise => (0.5 + 0.9 * noise::fbm(u.x, u.y, seed, 5)).clamp(0.0, 1.0),
+        PatternKind::Grain => noise::hash01((u.x * 20.0).floor() as i64, (u.y * 20.0).floor() as i64, seed),
+        PatternKind::Stripes => band(u.x, 0.25, fw),
+        PatternKind::Checker => {
+            let a = aa_step(0.5, u.x - u.x.floor(), fw);
+            let b = aa_step(0.5, u.y - u.y.floor(), fw);
+            a + b - 2.0 * a * b
+        }
+        PatternKind::Dots => {
+            let c = v2(u.x - u.x.floor() - 0.5, u.y - u.y.floor() - 0.5);
+            1.0 - aa_step(0.3, c.len(), fw)
+        }
+        PatternKind::Hatch => band((u.x + u.y) * std::f64::consts::FRAC_1_SQRT_2, 0.1, fw),
+        PatternKind::Cross => {
+            let a = band(u.x, 0.08, fw);
+            let b = band(u.y, 0.08, fw);
+            a.max(b)
+        }
+        PatternKind::Waves => band(u.y + 0.25 * (u.x * std::f64::consts::TAU).sin(), 0.2, fw),
+        PatternKind::Wood => {
+            // Growth rings run along x, bent by slow noise; fine fibres are noise stretched along x.
+            let warp = noise::fbm(u.x * 0.3, u.y * 1.1, seed, 4) * 1.3;
+            let v = (u.y + warp) * 4.0;
+            let f = v - v.floor();
+            let ring = (0.5 + 0.5 * (std::f64::consts::TAU * v).cos()).powi(6);
+            let fibre = 0.5 + noise::fbm(u.x * 0.7, u.y * 28.0, seed ^ 0x9e37, 3);
+            let w = (0.55 * ring + 0.25 * f + 0.25 * fibre).clamp(0.0, 1.0);
+            // Rings closer than a pixel fade to their average instead of aliasing.
+            let fade = (fw * 6.0).clamp(0.0, 1.0);
+            w + (0.42 - w) * fade
+        }
+        PatternKind::Marble => {
+            let n = noise::fbm(u.x * 0.55, u.y * 0.55, seed, 5);
+            let v = ((u.x + u.y * 0.35) * 1.7 + n * 4.0).sin();
+            let vein = (1.0 - v.abs()).powi(10);
+            let cloud = 0.18 * (0.5 + noise::fbm(u.x * 1.3, u.y * 1.3, seed ^ 0x51, 3));
+            (vein + cloud).clamp(0.0, 1.0)
+        }
+        PatternKind::Cells => {
+            let (f1, f2, _) = noise::worley(u.x, u.y, seed);
+            1.0 - aa_step(0.06, f2 - f1, fw * 2.0)
+        }
+        PatternKind::Paper => (0.5 + noise::fbm(u.x * 3.0, u.y * 3.0, seed, 6) * 0.8 + (noise::hash01((u.x * 60.0) as i64, (u.y * 60.0) as i64, seed) - 0.5) * 0.3).clamp(0.0, 1.0),
+        PatternKind::Brick => {
+            // Bricks 2 x 1; mortar on whole rows, and every other row shifted half a brick.
+            let row = u.y.floor();
+            let x = u.x * 0.5 + if (row as i64).rem_euclid(2) == 0 { 0.0 } else { 0.5 };
+            let mortar_h = 1.0 - band(u.y, 0.44, fw);
+            let mortar_v = 1.0 - band(x, 0.47, fw * 0.5);
+            mortar_h.max(mortar_v)
+        }
+        PatternKind::Scales => {
+            // Overlapping discs in rows half a unit apart, each row shifted half a disc, upper
+            // rows on top: every scale shows its lower half, outlined and shaded toward the rim.
+            let j0 = (u.y * 2.0).floor() as i64 - 1;
+            for j in j0..=j0 + 2 {
+                let cy = j as f64 * 0.5;
+                let off = if j.rem_euclid(2) == 0 { 0.0 } else { 0.5 };
+                let cx = (u.x - off).round() + off;
+                let r = v2(u.x - cx, u.y - cy).len();
+                if r <= 0.5 + 1e-9 {
+                    let rim = aa_step(0.43, r, fw);
+                    return (rim * 0.9 + (r / 0.5).powi(2) * 0.35).min(1.0);
+                }
+            }
+            0.0
+        }
+    }
+}
+
+/// Samples a paint at canvas point `p`; `px` is the size of one pixel in canvas units.
+pub fn eval(paint: &Paint, p: V2, px: f64) -> Rgba {
+    let q = paint.inv.apply(p);
+    match &paint.kind {
+        PaintKind::Solid(c) => *c,
+        PaintKind::Linear { stops, p0, p1 } => {
+            let d = *p1 - *p0;
+            let dd = d.dot(d);
+            let t = if dd > 0.0 { (q - *p0).dot(d) / dd } else { 0.0 };
+            stop_color(stops, t, paint.space)
+        }
+        PaintKind::Radial { stops, c, r } => {
+            let t = if *r > 0.0 { q.dist(*c) / r } else { 0.0 };
+            stop_color(stops, t, paint.space)
+        }
+        PaintKind::Conic { stops, c, angle } => {
+            let d = q - *c;
+            let a = (d.y.atan2(d.x).to_degrees() - angle).rem_euclid(360.0);
+            stop_color(stops, a / 360.0, paint.space)
+        }
+        PaintKind::Pattern { kind, a, b, scale, angle, seed, amount } => {
+            let u = q.rot(-angle) * (1.0 / scale);
+            // How many pattern units one pixel covers, including the paint's own scaling.
+            let k = paint.inv.max_scale();
+            let fw = px * k / scale;
+            let m = pattern_value(*kind, u, fw, *seed) * amount;
+            let ca = eval(a, p, px);
+            if m <= 0.0 {
+                return ca;
+            }
+            let cb = eval(b, p, px);
+            ca.lerp(cb, m)
+        }
+        PaintKind::Image { img, min, size } => {
+            let u = (q.x - min.x) / size.x * img.w as f64 - 0.5;
+            let v = (q.y - min.y) / size.y * img.h as f64 - 0.5;
+            sample(img, u, v)
+        }
+    }
+}
+
+/// Bilinear image sample at pixel coordinates (centres at integers), clamped at the edges.
+fn sample(img: &crate::scene::Image, u: f64, v: f64) -> Rgba {
+    let (w, h) = (img.w as i64, img.h as i64);
+    if w == 0 || h == 0 {
+        return crate::color::CLEAR;
+    }
+    let x0 = u.floor();
+    let y0 = v.floor();
+    let (fx, fy) = (u - x0, v - y0);
+    let get = |x: i64, y: i64| -> [f64; 4] {
+        let x = x.clamp(0, w - 1);
+        let y = y.clamp(0, h - 1);
+        let i = ((y * w + x) * 4) as usize;
+        let a = img.rgba[i + 3] as f64 / 255.0;
+        // Interpolate premultiplied so transparent pixels do not bleed colour.
+        [img.rgba[i] as f64 / 255.0 * a, img.rgba[i + 1] as f64 / 255.0 * a, img.rgba[i + 2] as f64 / 255.0 * a, a]
+    };
+    let (x0, y0) = (x0 as i64, y0 as i64);
+    let (a, b, c, d) = (get(x0, y0), get(x0 + 1, y0), get(x0, y0 + 1), get(x0 + 1, y0 + 1));
+    let mut o = [0.0; 4];
+    for i in 0..4 {
+        o[i] = (a[i] * (1.0 - fx) + b[i] * fx) * (1.0 - fy) + (c[i] * (1.0 - fx) + d[i] * fx) * fy;
+    }
+    if o[3] <= 1e-9 {
+        return crate::color::CLEAR;
+    }
+    rgba(o[0] / o[3], o[1] / o[3], o[2] / o[3], o[3])
+}

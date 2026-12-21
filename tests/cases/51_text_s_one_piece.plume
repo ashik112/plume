@@ -1,0 +1,5 @@
+canvas(300, 300)
+t = text("S", size=200, at=(150, 150))
+g = text("&", size=200, at=(150, 150), font="plume") | move(0, 0) | opacity(0.5)
+# check: parts.t.pieces == 1
+# check: parts.t.holes == 0

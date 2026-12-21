@@ -1,0 +1,20 @@
+# Sunset over layered hills and a lake: gradients, glow, waves and soft blending.
+canvas(1200, 700)
+_p = palette("sunset")
+sky = rect(W, H, anchor="top_left") | fill(linear("#1d1340", "#7b2d5b", "#f08a4b", "#ffd9a0", angle=90, space="oklab"))
+sun = circle(90, at=(W * 0.62, 400)) | fill(radial("#fff6d8", "#ffd166")) | glow(60, "#ffb04d")
+
+# Hills: a sine-edged band per layer, darker and nearer toward the bottom.
+def hill(y, amp, len, ph, col) = rect(W + 200, H - y + 100, anchor="top_left", at=(-100, y)) | wave(amp, len, phase=ph) | fill(col)
+far = hill(430, 28, 520, 40, "#8c3b6b") | opacity(0.9)
+mid = hill(470, 36, 700, 160, "#5a2350")
+near = hill(520, 22, 380, 300, "#2d1b4e")
+
+# The lake, with streaks of reflected sun.
+lake = rect(W, 130, anchor="top_left", at=(0, 570)) | fill(linear("#3b2a5e", "#1a1233"))
+glints = [rect(150 - 16 * i, 3, r=1.5, at=(W * 0.62 + 18 * sin(i * 1.7), 590 + 14 * i)) | fill("#ffcf7a") | opacity(0.85 - 0.08 * i) | blur(1) for i in range(8)]
+
+# Birds: two arcs each.
+def bird(x, y, s) = line([(x - s, y - s * 0.3), (x - s * 0.4, y - s * 0.5), (x, y)], w=2.5) + line([(x, y), (x + s * 0.4, y - s * 0.5), (x + s, y - s * 0.3)], w=2.5)
+birds = [bird(310, 210, 18) | fill("#2d1b4e"), bird(360, 240, 12) | fill("#2d1b4e"), bird(270, 250, 10) | fill("#2d1b4e")]
+render(vignette=0.35)

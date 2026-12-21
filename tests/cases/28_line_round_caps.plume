@@ -1,0 +1,4 @@
+canvas(200, 100)
+l = line([(10, 50), (110, 50)], w=10)
+# check: parts.l.area ~ 1078.5 ±0.5%
+# check: parts.l.bbox_min.0 ~ 5 ±1e-6

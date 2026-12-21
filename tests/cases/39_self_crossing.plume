@@ -1,0 +1,5 @@
+canvas(200, 200)
+b = poly([(50, 50), (150, 150), (150, 50), (50, 150)])
+# check: warning ~ "crosses itself"
+# check: parts.b.pieces == 2
+# check: parts.b.area ~ 5000 ±1e-6

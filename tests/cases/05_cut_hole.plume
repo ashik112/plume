@@ -1,0 +1,6 @@
+canvas(200, 200)
+d = rect(100, 100, at=(100, 100)) | cut(circle(20, at=(100, 100)))
+# check: parts.d.holes == 1
+# check: parts.d.pieces == 1
+# check: parts.d.area ~ 8746.95 ±0.5
+# check: no warnings

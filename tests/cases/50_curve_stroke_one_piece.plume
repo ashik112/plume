@@ -1,0 +1,4 @@
+canvas(200, 100)
+c = curve([(10, 10), (60, 90), (100, 20), (140, 85), (190, 10)], w=8)
+# check: parts.c.pieces == 1
+# check: parts.c.holes == 0

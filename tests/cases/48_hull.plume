@@ -1,0 +1,4 @@
+canvas(200, 100)
+h = (circle(10, at=(50, 50)) + circle(10, at=(150, 50))) | hull()
+# check: parts.h.pieces == 1
+# check: parts.h.area ~ 2314 ±0.5%

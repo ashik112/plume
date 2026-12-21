@@ -1,0 +1,4 @@
+canvas(200, 200)
+hole = circle(10, at=(50, 50))
+r = rect(60, 60, at=(50, 50)) | cut(hole)
+# check: warning ~ "'hole' is drawn and also used to"

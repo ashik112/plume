@@ -1,0 +1,4 @@
+xs = [i * i for i in range(6) if i % 2 == 1]
+pairs = [(a, b) for a in range(3) for b in range(a)]
+print(xs, len(pairs))
+# check: log.0 == "line 3: (1, 9, 25) 3"

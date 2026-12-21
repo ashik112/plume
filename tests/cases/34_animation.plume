@@ -1,0 +1,5 @@
+canvas(300, 100)
+render(frames=10, fps=10)
+c = circle(10, at=(100 + 100 * t, 50))
+# check: parts.c.bbox_min.0 ~ 90 ±1e-6
+# check: frames == 10

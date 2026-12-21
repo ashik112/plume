@@ -1,0 +1,7 @@
+# Every pattern on one sheet, labelled.
+canvas(1000, 760, bg="#f7f4ee")
+_kinds = ["noise", "grain", "stripes", "checker", "dots", "hatch", "cross", "waves", "wood", "marble", "cells", "paper", "brick", "scales"]
+_cols = palette("retro") + palette("candy") + palette("ocean")
+def tile(i) = rect(200, 140, r=14, anchor="top_left", at=(40 + (i % 4) * 235, 40 + (i // 4) * 180))
+tiles = [tile(i) | fill(_cols[i], pattern=_kinds[i], scale=18) | shadow(dy=3, blur=8, color=(0, 0, 0, 0.18)) for i in range(len(_kinds))]
+labels = [text(_kinds[i], size=20, weight=0.12, anchor="top_left", at=(44 + (i % 4) * 235, 186 + (i // 4) * 180)) | fill("#333") for i in range(len(_kinds))]

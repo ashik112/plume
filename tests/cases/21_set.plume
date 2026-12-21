@@ -1,0 +1,5 @@
+# set: w=30
+canvas(100, 100)
+w = 10
+r = rect(w, w, at=(50, 50))
+# check: parts.r.area ~ 900 ±1e-6

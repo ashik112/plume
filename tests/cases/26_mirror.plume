@@ -1,0 +1,5 @@
+canvas(200, 200)
+k = poly([(100, 50), (150, 100), (100, 150)]) | mirror("x", at=100)
+# check: parts.k.area ~ 5000 ±1e-6
+# check: parts.k.pieces == 1
+# check: parts.k.bbox_min.0 ~ 50 ±1e-9

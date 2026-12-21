@@ -1,0 +1,9 @@
+canvas(200, 200)
+r = rect(100, 50, at=(100, 100))
+# check: parts.r.area == 5000
+# check: parts.r.bbox_min.0 == 50
+# check: parts.r.bbox_min.1 == 75
+# check: parts.r.bbox_max.0 == 150
+# check: parts.r.pieces == 1
+# check: parts.r.holes == 0
+# check: no warnings

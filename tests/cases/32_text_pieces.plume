@@ -1,0 +1,6 @@
+canvas(300, 100)
+t = text("HI", at=(100, 50))
+o = text("O", at=(200, 50))
+# check: parts.t.pieces == 2
+# check: parts.t.holes == 0
+# check: parts.o.holes == 1

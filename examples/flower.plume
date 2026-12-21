@@ -1,0 +1,11 @@
+# A flower: petals copied around the centre, a curved stem, leaves and a soft wobble.
+canvas(600, 800, bg=linear("#fdf6ec", "#f3e3cf"))
+_c = (300, 300)
+stem = curve([(300, 330), (285, 500), (320, 640), (300, 790)], w=14) | fill("#5b8c3a")
+leaf_l = drop(40, 150, rot=-55, at=(232, 540)) | wobble(3, seed=2) | fill(linear("#9cc462", "#4f7a2a")) | stroke("#3d5f20", w=2)
+leaf_r = drop(34, 130, rot=50, at=(372, 600)) | wobble(3, seed=5) | fill(linear("#9cc462", "#4f7a2a")) | stroke("#3d5f20", w=2)
+# One petal is drawn above the origin and copied around it, then the flower is moved into place.
+_petal = ellipse(46, 110, at=(0, -105))
+petals = _petal | around(9) | wobble(4, scale=40, seed=1) | move(300, 300)
+  | fill(radial("#fff3f6", "#ff8fab", "#e0456d", center=(0.5, 0.5), r=0.55)) | stroke("#c13a5c", w=2) | shadow(dy=6, blur=16, color=(0.5, 0.1, 0.2, 0.25))
+heart = circle(58, at=_c) | fill("#ffc93c", pattern="dots", color2="#e09b00", scale=14) | bevel(10, depth=0.6)

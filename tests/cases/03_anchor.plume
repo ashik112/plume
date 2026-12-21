@@ -1,0 +1,7 @@
+canvas(200, 200)
+r = rect(40, 20, anchor="top_left", at=(10, 10))
+s = rect(40, 20, anchor="bottom_right", at=(190, 190))
+# check: parts.r.bbox_min.0 ~ 10 ±1e-9
+# check: parts.r.bbox_max.1 ~ 30 ±1e-9
+# check: parts.s.bbox_min.0 ~ 150 ±1e-9
+# check: parts.s.bbox_max.1 ~ 190 ±1e-9

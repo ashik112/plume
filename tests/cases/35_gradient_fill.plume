@@ -1,0 +1,4 @@
+canvas(200, 200)
+r = rect(100, 100, at=(100, 100)) | fill(linear("red", "blue", angle=45))
+q = circle(30, at=(100, 100)) | fill(radial("white", "gold"))
+# check: no warnings

@@ -1,0 +1,3 @@
+p = (10, 20)
+q = p + 5
+# check: error ~ "lists are not vectors"

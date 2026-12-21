@@ -1,0 +1,11 @@
+# A gig poster: big type, a wrapped paragraph, halftone dots and a starburst.
+canvas(800, 1100, bg="#f2e8d5")
+_ink = "#1d1b26"
+_hot = "#e03a62"
+burst = star(24, 330, 270, at=(400, 420)) | fill(_hot, pattern="dots", color2="#ffd166", scale=16, angle=45)
+disc = circle(230, at=(400, 420)) | fill(_ink)
+grooves = [ring(r, r - 2, at=(400, 420)) | fill((1, 1, 1, 0.08)) for r in range(80, 225, 12)]
+label = circle(74, at=(400, 420)) | fill("#ffd166") | cut(circle(8, at=(400, 420)))
+title = text("NIGHT\nSIGNALS", size=118, weight=0.17, line_height=0.95, at=(400, 830)) | fill(_ink)
+date = text("FRI 14 MARCH  ·  DOORS 8PM", size=30, weight=0.12, at=(400, 975)) | fill(_hot)
+blurb = text("Three bands, one long night of noise, synths and light. Bring friends; leave the phone in your pocket.", size=22, width=560, at=(400, 1040)) | fill(_ink)

@@ -1,0 +1,4 @@
+canvas(200, 200)
+g = square(10) | grid(3, 2, 20, 20) | move(50, 50)
+# check: parts.g.pieces == 6
+# check: parts.g.area ~ 600 ±1e-6
