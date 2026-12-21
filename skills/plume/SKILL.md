@@ -101,7 +101,7 @@ shapes. See `plume spec look` and `examples/pencil.plume`.
 - Lashes and hair flicks are short curves with `pencil(taper=(0.05, 0.95))`: wide at the root,
   pointed at the tip. Give each lash its own length, angle and `seed=`. Even spacing looks
   mechanical; longer lashes toward the outer corner look natural.
-- Shade with `shape | hatch(angle=60, tone=0.5)`, not with flat grey parts. To make it dark at
+- Hatch with `shape | hatch(angle=60, tone=0.5)`. To make it dark at
   hair tips and light at the roots, use one call such as `hatch(tone=(0.1, 0.9), fade=90)`:
   `fade=` is the direction the tone runs in. Add a second `hatch()` or `cross=true` for deeper
   shadow. Run the strokes along the form, for example along a lock of hair.
