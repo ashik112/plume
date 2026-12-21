@@ -332,7 +332,7 @@ fn trace_over(r: &RefPic, pic: &[u8], pw: usize, ph: usize, s: f64) -> Result<Tr
         let (mp, mr) = (tot_p / cnt as f64, tot_r / cnt as f64);
         let rel = if mr > 1e-6 { (mp - mr) / mr * 100.0 } else { 0.0 };
         notes.push(format!(
-            "--under: overall the picture holds {}% {} graphite than the reference; the cells off most are in {} (red: too dark, blue: too light)",
+            "under: overall the picture holds {}% {} graphite than the reference; the cells off most are in {} (red: too dark, blue: too light)",
             rel.abs().round(),
             if rel >= 0.0 { "more" } else { "less" },
             "the .diff.png"
@@ -344,13 +344,13 @@ fn trace_over(r: &RefPic, pic: &[u8], pw: usize, ph: usize, s: f64) -> Result<Tr
             if !list.is_empty() {
                 any = true;
                 let items: Vec<String> = list.iter().take(6).map(|c| format!("{} (by {} points of 100)", area(c.1, c.2), (c.0.abs() * 100.0).round())).collect();
-                notes.push(format!("--under: {} than the reference at {}", word, items.join("; ")));
+                notes.push(format!("under: {} than the reference at {}", word, items.join("; ")));
             }
         }
         if any {
-            notes.push("--under: look at each of those areas with --zoom x,y,w before changing it".into());
+            notes.push("under: a line a few units off shows here too; look at each area in the .under.png or with --zoom x,y,w before changing its shading".into());
         } else {
-            notes.push("--under: no area is off by more than 5 points of 100 in tone; use --zoom x,y,w to judge small shapes".into());
+            notes.push("under: no area is off by more than 5 points of 100 in tone; use --zoom x,y,w to judge small shapes".into());
         }
     }
     Ok(Traced { over, diff, notes, ppaper, rpaper })
@@ -574,6 +574,7 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
     // Outputs.
     let mut written: Vec<String> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
+    let mut under_notes: Vec<String> = Vec::new();
     let mut image = None;
     // Pixel art's SVG is made from the rendered grid too.
     let under = match &job.under {
@@ -792,7 +793,7 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
             };
             imgs.push(("under.png", pw, ph, tr.over));
             imgs.push(("diff.png", pw, ph, tr.diff));
-            notes.extend(tr.notes);
+            under_notes = tr.notes;
             (ppaper, rpaper) = (tr.ppaper, tr.rpaper);
         } else if zoom.is_some() {
             let lums: Vec<f64> = pic.chunks_exact(4).map(lum_of).collect();
@@ -932,6 +933,14 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
     }
     for w in &written {
         text.push_str(&format!("wrote {}\n", w));
+    }
+    // The comparison with the reference: a guide to where to look, not warnings to clear (two
+    // drawings never match pixel for pixel, so it never goes quiet).
+    for n in &under_notes {
+        text.push_str(&format!("{}\n", n));
+    }
+    if !under_notes.is_empty() {
+        j.set("under", Json::Arr(under_notes.iter().map(|w| Json::str(w.clone())).collect()));
     }
     Outcome { ok: true, json: j, text, warnings: scene.warnings.clone(), ascii, image, written }
 }

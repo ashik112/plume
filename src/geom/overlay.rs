@@ -695,7 +695,12 @@ pub fn union_all(contours: &[Contour]) -> Region {
         let pairs: Vec<&[Region]> = parts.chunks(2).collect();
         parts = par_map(&pairs, |p| if p.len() == 2 { union_pair(&p[0], &p[1]) } else { p[0].clone() });
     }
-    parts.pop().unwrap_or_else(Region::empty)
+    // Groups snap their edges separately, so where pieces of two groups just touch, a sliver of
+    // a hole can be left between them that one overlay would have closed. Every input piece is
+    // solid, so any hole far below a pixel is such a sliver: fill it.
+    let r = parts.pop().unwrap_or_else(Region::empty);
+    let tiny = r.bbox().area() * 1e-6;
+    Region { contours: r.contours.into_iter().filter(|c| signed_area(c) > 0.0 || signed_area(c).abs() > tiny).collect() }
 }
 
 /// The union of two clean regions, where only the loops near the other region take part in the

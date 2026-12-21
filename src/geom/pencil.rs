@@ -209,6 +209,10 @@ pub struct PencilOpts {
     pub width: f64,
     /// Fractions of the length over which the start and the end taper to a point.
     pub taper: (f64, f64),
+    /// The longest a taper may run, canvas units (None: the fractions as given). The default
+    /// taper uses it, so a long line thins only near its ends, as a pencil line does, instead of
+    /// fading over a third of its length.
+    pub taper_max: Option<f64>,
     /// How far the centreline strays, canvas units.
     pub wobble: f64,
     pub tone: f64,
@@ -237,12 +241,18 @@ pub fn pencil_marks(paths: &[(Vec<V2>, bool)], o: &PencilOpts) -> Vec<Mark> {
                 out.push(Mark { pts: p, w: vec![w], tone });
                 continue;
             }
+            // A closed loop's two ends overlap by `over`: with the default taper they thin only
+            // across that overlap, so they cross-fade and the outline keeps its weight all round.
+            let mut cap = o.taper_max;
             if *closed && p.len() >= 3 {
                 let n = p.len();
                 let s0 = (rnd(seed, 2) * n as f64) as usize % n;
                 p.rotate_left(s0);
                 let per: f64 = (0..n).map(|i| p[i].dist(p[(i + 1) % n])).sum();
                 let mut over = (0.03 * per + w).min(0.2 * per);
+                if cap.is_some() {
+                    cap = Some(over);
+                }
                 p.push(p[0]);
                 for i in 0..n {
                     let (a, b) = (p[i], p[(i + 1) % n]);
@@ -268,6 +278,10 @@ pub fn pencil_marks(paths: &[(Vec<V2>, bool)], o: &PencilOpts) -> Vec<Mark> {
                 s[i] = s[i - 1] + p[i].dist(p[i - 1]);
             }
             let len = s[n - 1].max(1e-9);
+            let taper = match cap {
+                Some(c) => ((o.taper.0 * len).min(c) / len, (o.taper.1 * len).min(c) / len),
+                None => o.taper,
+            };
             let lam = (6.0 * w).max(18.0);
             let lam_w = (4.0 * w).max(10.0);
             // A second pass lies a little to one side.
@@ -280,7 +294,7 @@ pub fn pencil_marks(paths: &[(Vec<V2>, bool)], o: &PencilOpts) -> Vec<Mark> {
                 let off = o.wobble * 1.8 * noise::fbm(s[i] / lam, 0.37 * k as f64, seed, 2) + side;
                 pts.push(p[i] + nrm * off);
                 let jitter = 1.0 + 0.3 * noise::fbm(s[i] / lam_w + 31.7, 5.1, seed ^ 0x55, 2);
-                ws.push(w * pressure(s[i] / len, o.taper.0, o.taper.1) * jitter.max(0.2));
+                ws.push(w * pressure(s[i] / len, taper.0, taper.1) * jitter.max(0.2));
             }
             out.push(Mark { pts, w: ws, tone });
         }
@@ -834,7 +848,7 @@ mod tests {
 
     #[test]
     fn pencil_marks_follow_the_path() {
-        let o = PencilOpts { width: 2.0, taper: (0.3, 0.3), wobble: 0.5, tone: 0.8, seed: 3, passes: 1 };
+        let o = PencilOpts { width: 2.0, taper: (0.3, 0.3), taper_max: None, wobble: 0.5, tone: 0.8, seed: 3, passes: 1 };
         let m = pencil_marks(&[(vec![v2(0.0, 0.0), v2(50.0, 0.0)], false)], &o);
         assert_eq!(m.len(), 1);
         assert!(m[0].pts.iter().all(|p| p.y.abs() < 2.0 && p.x > -0.5 && p.x < 50.5));
@@ -843,6 +857,28 @@ mod tests {
         assert!(m[0].w[m[0].w.len() / 2] > 1.2);
         // The same seed draws the same stroke.
         assert_eq!(m, pencil_marks(&[(vec![v2(0.0, 0.0), v2(50.0, 0.0)], false)], &o));
+    }
+
+    #[test]
+    fn the_default_taper_thins_only_the_ends() {
+        // A long line: thin only within six widths of each end, full weight everywhere else.
+        let o = PencilOpts { width: 2.0, taper: (0.3, 0.3), taper_max: Some(12.0), wobble: 0.0, tone: 0.8, seed: 3, passes: 1 };
+        let m = &pencil_marks(&[(vec![v2(0.0, 0.0), v2(400.0, 0.0)], false)], &o)[0];
+        assert!(m.w[0] < 0.1 && *m.w.last().unwrap() < 0.1, "still pointed at the ends");
+        for (p, w) in m.pts.iter().zip(&m.w) {
+            if p.x > 14.0 && p.x < 386.0 {
+                assert!(*w > 1.3, "thin at x {}: {}", p.x, w);
+            }
+        }
+        // A closed outline: its ends cross-fade over the overlap, so it has no faint gap. The
+        // widest coverage within each tenth of the way round stays near full width.
+        let circle: Vec<V2> = (0..72).map(|i| v2(50.0, 0.0).rot(i as f64 * 5.0)).collect();
+        let m = &pencil_marks(&[(circle, true)], &o)[0];
+        for k in 0..36 {
+            let (a0, a1) = (k as f64 * 10.0 - 180.0, k as f64 * 10.0 - 170.0);
+            let best = m.pts.iter().zip(&m.w).filter(|(p, _)| { let a = p.y.atan2(p.x).to_degrees(); a >= a0 && a < a1 }).map(|(_, w)| *w).fold(0.0, f64::max);
+            assert!(best > 1.3, "faint at {} degrees: {}", a0, best);
+        }
     }
 
     #[test]

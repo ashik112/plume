@@ -46,7 +46,9 @@ fn tracing_picture_shows_both() {
     assert!(blue[2] > 200 && blue[0] < 120, "{:?}", blue);
     assert!(red[0] > 200 && red[2] < 200, "{:?}", red);
     assert!(same.iter().all(|&c| c > 225), "{:?}", same);
-    assert!(r.warnings.iter().any(|w| w.contains("lighter than the reference")), "{:?}", r.warnings);
+    // The comparison is a report line, not a warning to clear.
+    assert!(r.text.contains("lighter than the reference"), "{}", r.text);
+    assert!(!r.warnings.iter().any(|w| w.contains("reference")), "{:?}", r.warnings);
     // The picture itself is untouched.
     let (w, _, plain) = decode_png(&std::fs::read(&pic).unwrap()).unwrap();
     let i = (50 * w as usize + 25) * 4;

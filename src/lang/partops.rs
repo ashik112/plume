@@ -801,7 +801,11 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
                 Some(w) => positive_size!(a, "w", w)?,
                 None => spine.as_ref().map(|s| s.width).unwrap_or(1.5),
             };
-            let taper = taper_arg(a)?.or(spine.as_ref().and_then(|s| s.taper)).unwrap_or((0.3, 0.3));
+            let given = taper_arg(a)?.or(spine.as_ref().and_then(|s| s.taper));
+            let taper = given.unwrap_or((0.3, 0.3));
+            // The default thins each end over at most six widths, so a long line keeps its
+            // weight; a taper you give is used as given.
+            let taper_max = if given.is_none() { Some((6.0 * w).max(6.0)) } else { None };
             let wobble = a.num_or(None, "wobble", (0.25 * w).clamp(0.3, 1.5))?;
             if !(0.0..=1000.0).contains(&wobble) {
                 return Err(format!("pencil: wobble= is how far the line strays, from 0 to 1000 canvas units, not {}", fmt_num(wobble)));
@@ -827,7 +831,7 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             if paths.len() * passes as usize > MAX_MARKS {
                 return Err(format!("pencil: {} strokes ({} paths x {} passes); at most {}: draw fewer lines or pencil them in groups", paths.len() * passes as usize, paths.len(), passes, MAX_MARKS));
             }
-            let o = PencilOpts { width: w, taper, wobble, tone, seed: (seed * 1000.0) as i64 as u64, passes: passes as usize };
+            let o = PencilOpts { width: w, taper, taper_max, wobble, tone, seed: (seed * 1000.0) as i64 as u64, passes: passes as usize };
             let marks = pencil::pencil_marks(&paths, &o);
             if marks.is_empty() {
                 it.warn("pencil: the part is empty: nothing to draw");
@@ -1162,6 +1166,15 @@ pub fn boolean(it: &mut Interp, op: &str, a: &Rc<Part>, tools: &[Rc<Part>], at: 
     out.reshape(reg);
     out.src = None;
     if op == "add" {
+        // A pencil part draws only its strokes, and a plain part only its fill: mixing them in
+        // one add would silently lose the other kind.
+        if a.sketch.is_some() && tools.iter().any(|tp| tp.sketch.is_none() && !tp.region.is_empty()) {
+            it.warn("add: a pencil part draws only its pencil strokes, so the plain shape added to it will not show; draw that shape as a part of its own");
+        } else if a.sketch.is_none() && tools.iter().any(|tp| tp.sketch.is_some()) {
+            it.warn("add: the added part's pencil strokes are lost (this part is plain, so only its fill shows); draw the pencil part as a part of its own");
+        } else if at.is_some() && tools.iter().any(|tp| tp.sketch.is_some()) {
+            it.warn("add(at=) copies only the shape of a pencil part, not its strokes; pencil the copies as their own part");
+        }
         // Pencil marks of added pencil parts come along.
         for tp in tools.iter().filter(|_| at.is_none()) {
             if let (Some(s), Some(ts)) = (&mut out.sketch, &tp.sketch) {
