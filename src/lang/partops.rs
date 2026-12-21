@@ -17,7 +17,7 @@ use std::sync::Arc;
 pub const PART_OPS: &[&str] = &[
     "add", "cut", "intersect", "xor", "clip", "move", "place", "align", "on", "rot", "scale", "skew", "flip", "mirror", "array", "grid",
     "around", "offset", "round", "round_corners", "outline", "smooth", "wobble", "wave", "bend", "taper", "twist", "hull", "fill",
-    "stroke", "opacity", "blend", "shadow", "glow", "inner", "blur", "bevel", "grain", "z", "cast", "unlit", "pencil", "hatch",
+    "stroke", "opacity", "blend", "shadow", "glow", "inner", "blur", "feather", "bevel", "grain", "z", "cast", "unlit", "pencil", "hatch",
 ];
 
 /// The ink line() and text() start with.
@@ -1035,6 +1035,14 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
         "blur" => (|| {
             let mut p = (*part0(a)?).clone();
             p.style.blur = a.req_num(Some(1), "r")?.clamp(0.0, 500.0);
+            done(p)
+        })(),
+        "feather" => (|| {
+            let mut p = (*part0(a)?).clone();
+            p.style.feather = a.req_num(Some(1), "r")?.clamp(0.0, 500.0);
+            if p.sketch.as_ref().is_some_and(|s| !s.clip) {
+                it.warn("feather softens the edge of an area (a fill or a hatch); a pencil line has no area to soften, so it is left as it is");
+            }
             done(p)
         })(),
         "bevel" => (|| {

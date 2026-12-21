@@ -232,7 +232,7 @@ pub fn svg(scene: &Scene, notes: &mut Vec<String>) -> String {
             let _ = write!(attrs, " filter=\"{}\"", f);
         }
         let _ = write!(body, "<g{}>", attrs);
-        let needs_raster = st.fill.as_ref().is_some_and(|f| !vector_paint(f)) || st.stroke.as_ref().is_some_and(|s| !vector_paint(&s.paint)) || st.bevel.is_some() || st.inner.is_some() || st.grain > 0.0 || part.sketch.is_some();
+        let needs_raster = st.fill.as_ref().is_some_and(|f| !vector_paint(f)) || st.stroke.as_ref().is_some_and(|s| !vector_paint(&s.paint)) || st.bevel.is_some() || st.inner.is_some() || st.grain > 0.0 || st.feather > 0.0 || part.sketch.is_some();
         if needs_raster {
             if let Some((b64, r)) = raster_part(scene, part, raster_scale) {
                 let _ = write!(body, "<image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"data:image/png;base64,{}\"/>", n(r.min.x), n(r.min.y), n(r.w()), n(r.h()), b64);

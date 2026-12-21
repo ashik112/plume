@@ -123,3 +123,24 @@ fn too_many_strokes_are_refused() {
         assert!(!r.ok && r.text.contains(want), "{} -> {}", src, r.text);
     }
 }
+
+#[test]
+fn feather_fades_the_edge_and_keeps_the_texture() {
+    // A solid square: nothing at its outline, full strength well inside, and a ramp between.
+    let plain = draw("s = rect(80, 80, at=(50, 50)) | fill(\"black\")");
+    let soft = draw("s = rect(80, 80, at=(50, 50)) | fill(\"black\") | feather(12)");
+    assert!(ink(&plain, 11, 50) > 0.95);
+    assert!(ink(&soft, 11, 50) < 0.15, "edge {}", ink(&soft, 11, 50));
+    assert!(ink(&soft, 17, 50) > 0.2 && ink(&soft, 17, 50) < 0.9, "ramp {}", ink(&soft, 17, 50));
+    assert!(ink(&soft, 50, 50) > 0.95 && ink(&soft, 30, 50) > 0.95);
+    // It does not grow past the outline, as a blur would.
+    assert_eq!(ink(&soft, 8, 50), 0.0);
+    // A streak fill keeps its streaks inside: neighbouring rows still differ as much as unfeathered.
+    let rough = |img: &(u32, u32, Vec<u8>)| (30..70).map(|y| (ink(img, 50, y) - ink(img, 50, y + 1)).abs()).sum::<f64>();
+    let a = draw("s = rect(80, 80, at=(50, 50)) | fill(\"black\", pattern=\"streak\")");
+    let b = draw("s = rect(80, 80, at=(50, 50)) | fill(\"black\", pattern=\"streak\") | feather(12)");
+    assert!(rough(&b) > 0.9 * rough(&a), "texture kept: {} vs {}", rough(&b), rough(&a));
+    // A hatched area fades toward its edge too.
+    let h = draw("h = rect(80, 80, at=(50, 50)) | hatch(tone=0.8, cross=true) | feather(15)");
+    assert!(ink_in(&h, 11, 20, 15, 80) < 0.4 * ink_in(&h, 45, 20, 49, 80));
+}

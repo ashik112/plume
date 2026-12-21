@@ -32,7 +32,7 @@ pub const NAMES: &[&str] = &[
     "array", "grid", "around", "offset", "round_corners", "outline", "smooth", "wobble", "wave", "bend", "taper", "twist",
     "hull",
     // look
-    "fill", "stroke", "opacity", "blend", "shadow", "glow", "inner", "blur", "bevel", "grain", "z", "cast", "unlit",
+    "fill", "stroke", "opacity", "blend", "shadow", "glow", "inner", "blur", "feather", "bevel", "grain", "z", "cast", "unlit",
     // pencil
     "pencil", "hatch",
 ];

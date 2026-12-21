@@ -216,6 +216,8 @@ pub struct Style {
     pub glow: Option<Shadow>,
     pub inner: Option<Shadow>,
     pub blur: f64,
+    /// How far in from its outline the fill fades out, canvas units (0: a sharp edge).
+    pub feather: f64,
     pub bevel: Option<Bevel>,
     pub grain: f64,
     pub z: f64,
@@ -236,6 +238,7 @@ impl Default for Style {
             glow: None,
             inner: None,
             blur: 0.0,
+            feather: 0.0,
             bevel: None,
             grain: 0.0,
             z: 0.0,
@@ -271,6 +274,7 @@ impl Style {
             s.spread *= k;
         }
         self.blur *= k;
+        self.feather *= k;
         if let Some(b) = &mut self.bevel {
             b.width *= k;
         }

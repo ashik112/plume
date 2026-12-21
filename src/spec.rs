@@ -57,7 +57,7 @@ fill(paint, pattern=, color2=, scale=20, angle=0, seed=0, amount=1, opacity=): p
 stroke(paint="#222", w=2, join=round|miter|bevel, cap=round|butt|square, dash=[on,off,...], align=center|inside|outside); stroke("none") removes it
 shadow(dx=4, dy=6, blur=10, color=(0,0,0,0.35), spread=0, opacity=): up to 4, under the part. glow(blur=12, color=the fill, spread=0)
 inner(dx=0, dy=3, blur=6, color=): a shadow inside the fill. bevel(w=6, depth=1, angle=-135): a rounded raised rim lit from angle (or from the brightest light)
-blur(r) softens the whole part; grain(0.1) speckles it; opacity(a); blend(normal|multiply|screen|overlay|darken|lighten|add|soft_light|difference)
+blur(r) softens the whole part; feather(r) fades a fill or hatch out over r units inside its outline (shading with no hard edge; the texture stays sharp); grain(0.1) speckles it; opacity(a); blend(normal|multiply|screen|overlay|darken|lighten|add|soft_light|difference)
 z(n): drawing order (default 0, higher on top, equal z keeps script order). add keeps the first part's look. text(...) is a part: fill, stroke and shadow it like any other
 Pencil: pencil(w=, taper=(start,end) (default: each end thins over at most 6 widths; a closed outline keeps its weight), wobble=, tone=0.85, grain=0.5, passes=1, seed=0) redraws a line, curve or "plume"-font text along its centreline (any other part
  round its outline) as graphite: it swells, tapers to points, strays a little and catches the paper's tooth. taper=(0, 1): a lash or hair flick; passes=2 goes over it twice

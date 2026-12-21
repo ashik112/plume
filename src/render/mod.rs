@@ -248,6 +248,25 @@ fn sketch_mask(part: &Part, sk: &crate::scene::Sketch, scale: f64, clip: IRect, 
     out
 }
 
+/// Fades a fill out toward the outline of its area: the mask times a ramp from nothing on the
+/// outline to full strength `r` pixels inside, so a patch of shading has no hard edge while the
+/// paint, pattern or hatching inside stays sharp (blur() would smear them too). Measured on the
+/// area itself, so it fades where the area ends, not where the canvas does.
+fn feather(m: &mut Mask, region: &Region, scale: f64, r: f64) {
+    let sigma = r / 2.0;
+    let pad = (sigma * 3.0).ceil() as i32 + 1;
+    let inside = fx::blur_mask(&rasterize(region, scale, m.r.grow(pad)), sigma);
+    let w = m.r.w();
+    for (k, a) in m.a.iter_mut().enumerate() {
+        if *a <= 0.0 {
+            continue;
+        }
+        // The blurred area is a half on its outline and near 1 two sigmas in.
+        let f = ((inside.get(m.r.x0 + (k % w) as i32, m.r.y0 + (k / w) as i32) - 0.5) * 2.0).clamp(0.0, 1.0);
+        *a *= f * f * (3.0 - 2.0 * f);
+    }
+}
+
 fn silhouette(pm: &PartMasks) -> Option<Mask> {
     match (&pm.fill, &pm.stroke) {
         (Some(f), Some(s)) => {
@@ -291,7 +310,10 @@ fn draw_part(cv: &mut Canvas, part: &Part, settings: &Settings, scale: f64, ligh
     // Patterns smooth their edges over a pixel; pixel art keeps them hard.
     let px_size = if hard { 1e-6 } else { 1.0 / scale };
     if let (Some(fill), Some(fm)) = (&st.fill, &pm.fill) {
-        let fm = fm.reframe(lr);
+        let mut fm = fm.reframe(lr);
+        if st.feather > 0.0 && !hard && part.sketch.as_ref().is_none_or(|s| s.clip) {
+            feather(&mut fm, &part.region, scale, st.feather * scale);
+        }
         let solid = fill.as_solid().map(premul);
         fx::par_rows(&mut layer, lw, threads, |y0, rows| {
             for (k, out) in rows.iter_mut().enumerate() {
