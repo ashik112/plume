@@ -35,7 +35,13 @@ Desktop, `claude_desktop_config.json`):
 }
 ```
 
-**Codex** (`~/.codex/config.toml`):
+**Codex** (the CLI, the IDE extension and the desktop app all read the same settings):
+
+```sh
+codex mcp add plume -- plume mcp
+```
+
+or add it to `~/.codex/config.toml` by hand:
 
 ```toml
 [mcp_servers.plume]

@@ -37,9 +37,10 @@ fi
 
 cat <<EOF
 
-To use Plume from an MCP client (Claude Code, Claude Desktop, ...):
-  claude mcp add --scope user plume -- $bin/plume mcp
-or add to the client's config:
+Connect it to your agent:
+  Claude Code:  claude mcp add --scope user plume -- $bin/plume mcp
+  Codex:        codex mcp add plume -- $bin/plume mcp
+Other clients (Claude Desktop, Cursor, ...), in the client's config:
   { "mcpServers": { "plume": { "command": "$bin/plume", "args": ["mcp"] } } }
 More clients: docs/MCP.md
 EOF

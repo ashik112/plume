@@ -32,9 +32,10 @@ if (-not (($userPath -split ";") -contains $Dest)) {
 
 $exeJson = $exe.Replace("\", "\\")
 Write-Host ""
-Write-Host "To use Plume from an MCP client (Claude Code, Claude Desktop, ...):"
-Write-Host "  claude mcp add --scope user plume -- `"$exe`" mcp"
-Write-Host "or add to the client's config:"
+Write-Host "Connect it to your agent:"
+Write-Host "  Claude Code:  claude mcp add --scope user plume -- `"$exe`" mcp"
+Write-Host "  Codex:        codex mcp add plume -- `"$exe`" mcp"
+Write-Host "Other clients (Claude Desktop, Cursor, ...), in the client's config:"
 Write-Host "  { `"mcpServers`": { `"plume`": { `"command`": `"$exeJson`", `"args`": [`"mcp`"] } } }"
 Write-Host ""
 $skill = Join-Path $env:USERPROFILE ".claude\skills\plume"
