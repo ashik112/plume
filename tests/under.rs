@@ -55,3 +55,32 @@ fn tracing_picture_shows_both() {
     let r = go(src, vec![d.join("pic.svg")], Some(format!("{}@5,0", reference.display())));
     assert!(!r.ok && r.text.contains("--under needs --out"), "{}", r.text);
 }
+
+#[test]
+fn zoom_shows_the_window_big() {
+    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("zoom");
+    std::fs::create_dir_all(&d).unwrap();
+    let reference = d.join("ref.png");
+    let r = go("canvas(100, 100, bg=\"white\")\nbar = rect(20, 100, anchor=\"top_left\", at=(10, 0)) | fill(\"black\")", vec![reference.clone()], None);
+    assert!(r.ok, "{}", r.text);
+    // A dot at (70, 70), seen through a 20 x 10 window from (60, 65): the dot fills the middle.
+    let src = "canvas(100, 100, bg=\"white\")\ndot = circle(3, at=(70, 70)) | fill(\"black\")";
+    let pic = d.join("pic.png");
+    let zjob = |under: Option<String>| Job { src: src.into(), base_dir: PathBuf::from("."), outs: vec![pic.clone()], under, zoom: Some("60,65,20,10".into()), ..Default::default() };
+    let r = run(&zjob(None), &Rc::new(RefCell::new(Assets::default())));
+    assert!(r.ok, "{}", r.text);
+    let (w, h, px) = decode_png(&std::fs::read(d.join("pic.zoom.png")).unwrap()).unwrap();
+    assert_eq!((w, h), (480, 240), "the window's long side becomes 480 px");
+    let at = |x: u32, y: u32| px[((y * w + x) * 4) as usize];
+    assert!(at(240, 120) < 60, "the dot, in the middle");
+    assert!(at(20, 20) > 230, "paper around it");
+    // With a reference: three panels side by side, the reference first.
+    let r = run(&zjob(Some(format!("{}@0,0", reference.display()))), &Rc::new(RefCell::new(Assets::default())));
+    assert!(r.ok, "{}", r.text);
+    let (w, h, _) = decode_png(&std::fs::read(d.join("pic.zoom.png")).unwrap()).unwrap();
+    assert_eq!((w, h), (480 * 3 + 16, 240));
+    let mut bad = zjob(None);
+    bad.zoom = Some("1,2".into());
+    let r = run(&bad, &Rc::new(RefCell::new(Assets::default())));
+    assert!(!r.ok && r.text.contains("--zoom"), "{}", r.text);
+}

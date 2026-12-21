@@ -16,7 +16,8 @@
   picture's marks in red over the reference in grey, so a line that misses shows as red beside
   grey. It also writes `NAME.diff.png` (red where the picture is darker than the reference, blue
   where lighter) and warns about the areas off most. The picture itself never includes the
-  reference.
+  reference. `--zoom x,y,w[,h]` writes `NAME.zoom.png`, that window enlarged. With `--under` it
+  shows three panels side by side: the reference, the picture and both together.
 - **Corners and tapers:** a point written `(x, y, "corner")` in `curve()` or `spline()` stays
   sharp while the rest stays smooth. `line()` and `curve()` take `taper=`.
 - **Pixel art:** `render(pixel=true|N, palette=, dither=)` renders on a grid of art pixels with

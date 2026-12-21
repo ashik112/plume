@@ -30,6 +30,9 @@ pub struct Job {
     /// A reference picture to trace over: `FILE[@x,y[,w]]`. Each .png output gets a
     /// `<name>.under.png` beside it, the picture's marks in red over the reference in grey.
     pub under: Option<String>,
+    /// A window to see up close: `x,y,w[,h]` in canvas units. Each .png output gets a
+    /// `<name>.zoom.png` beside it: the window enlarged, with the reference beside it under --under.
+    pub zoom: Option<String>,
 }
 
 /// Where `--under` puts the reference: its top-left at canvas (x, y), w canvas units wide.
@@ -65,26 +68,179 @@ fn parse_under(s: &str, base: &Path) -> Result<Under, String> {
     Ok(Under { file, x, y, w })
 }
 
-/// What `--under` makes: the tracing picture, the darkness-difference picture, and the areas
-/// that differ most, as sentences for the report.
+/// `--zoom x,y,w[,h]`: a window of the canvas, its top-left at (x, y), w by h canvas units.
+struct Zoom {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+fn parse_zoom(s: &str) -> Result<Zoom, String> {
+    let n: Vec<f64> = s.split(',').map(|v| v.trim().parse::<f64>()).collect::<Result<_, _>>().map_err(|_| format!("--zoom {}: give x,y,w or x,y,w,h (canvas units)", s))?;
+    let (x, y, w, h) = match n.as_slice() {
+        [x, y, w] => (*x, *y, *w, *w),
+        [x, y, w, h] => (*x, *y, *w, *h),
+        _ => return Err(format!("--zoom {}: give x,y,w or x,y,w,h (canvas units)", s)),
+    };
+    if !(x.is_finite() && y.is_finite() && w.is_finite() && h.is_finite()) || w <= 0.0 || h <= 0.0 {
+        return Err(format!("--zoom {}: x and y must be finite, w and h above 0", s));
+    }
+    Ok(Zoom { x, y, w, h })
+}
+
+/// What `--under` makes: the tracing picture, the darkness-difference picture, the areas that
+/// differ most, as sentences for the report, and the two papers' lightness.
 struct Traced {
     over: Vec<u8>,
     diff: Vec<u8>,
     notes: Vec<String>,
+    ppaper: f64,
+    rpaper: f64,
 }
 
-/// How dark each pixel is against its paper, 0 (paper) to 1 (black). The paper is the most
-/// common lightness among the pixels that count, so a tinted paper or a grey photo of white
-/// paper is 0.
-fn darkness(lums: &[f64], counts: &[bool]) -> Vec<f32> {
+/// Lightness, 0 (black) to 1 (white), over white.
+fn lum_of(p: &[u8]) -> f64 {
+    let a = p[3] as f64 / 255.0;
+    let l = (0.299 * p[0] as f64 + 0.587 * p[1] as f64 + 0.114 * p[2] as f64) / 255.0;
+    l * a + (1.0 - a)
+}
+
+fn to8(v: f64) -> u8 {
+    (v * 255.0).round().clamp(0.0, 255.0) as u8
+}
+
+/// The paper's lightness: the most common lightness among the pixels that count, so a tinted
+/// paper or a grey photo of white paper is not taken for graphite.
+fn paper_of(lums: &[f64], counts: &[bool]) -> f64 {
     let mut hist = [0usize; 64];
     for (l, c) in lums.iter().zip(counts) {
         if *c {
             hist[((l * 63.0).round() as usize).min(63)] += 1;
         }
     }
-    let paper = (hist.iter().enumerate().max_by_key(|(_, n)| **n).map(|(i, _)| i).unwrap_or(63) as f64 / 63.0).max(0.3);
+    (hist.iter().enumerate().max_by_key(|(_, n)| **n).map(|(i, _)| i).unwrap_or(63) as f64 / 63.0).max(0.3)
+}
+
+/// How dark each pixel is against the paper, 0 (paper) to 1 (black).
+fn darkness(lums: &[f64], paper: f64) -> Vec<f32> {
     lums.iter().map(|l| ((paper - l) / paper).clamp(0.0, 1.0) as f32).collect()
+}
+
+/// The reference as lightness, and where it sits: its top-left at canvas (x, y), k of its pixels
+/// per canvas unit.
+struct RefPic {
+    w: usize,
+    h: usize,
+    lum: Vec<f64>,
+    k: f64,
+    x: f64,
+    y: f64,
+}
+
+fn load_ref(u: &Under) -> Result<RefPic, String> {
+    let bytes = std::fs::read(&u.file).map_err(|e| format!("--under: cannot read {}: {}", u.file.display(), e))?;
+    let (w, h, rgba) = crate::codec::png::decode_png(&bytes).map_err(|e| format!("--under: {}: {}", u.file.display(), e))?;
+    let (w, h) = (w as usize, h as usize);
+    if w == 0 || h == 0 {
+        return Err(format!("--under: {} is empty", u.file.display()));
+    }
+    Ok(RefPic { w, h, lum: rgba.chunks_exact(4).map(lum_of).collect(), k: w as f64 / u.w.unwrap_or(w as f64), x: u.x, y: u.y })
+}
+
+impl RefPic {
+    /// The reference's lightness at a canvas point, smooth between its pixels; None off it.
+    fn at(&self, cx: f64, cy: f64) -> Option<f64> {
+        let (rx, ry) = ((cx - self.x) * self.k - 0.5, (cy - self.y) * self.k - 0.5);
+        if rx < -0.5 || ry < -0.5 || rx > self.w as f64 - 0.5 || ry > self.h as f64 - 0.5 {
+            return None;
+        }
+        let (x0, y0) = (rx.max(0.0).floor() as usize, ry.max(0.0).floor() as usize);
+        let (x0, y0) = (x0.min(self.w - 1), y0.min(self.h - 1));
+        let (x1, y1) = ((x0 + 1).min(self.w - 1), (y0 + 1).min(self.h - 1));
+        let (fx, fy) = ((rx - x0 as f64).clamp(0.0, 1.0), (ry - y0 as f64).clamp(0.0, 1.0));
+        let l = |x: usize, y: usize| self.lum[y * self.w + x];
+        Some((l(x0, y0) * (1.0 - fx) + l(x1, y0) * fx) * (1.0 - fy) + (l(x0, y1) * (1.0 - fx) + l(x1, y1) * fx) * fy)
+    }
+}
+
+/// The tracing look: the reference (darkness `rd`) faded to grey, and the picture's marks
+/// (darkness `pd`) over it in red. Lines are strong whatever their darkness (what stands out
+/// from its surroundings), shading pale; multiplied, so the grey still shows under the red.
+fn tint(pd: &[f32], rd: &[f32], w: usize, h: usize, s: f64) -> Vec<u8> {
+    let mut near = pd.to_vec();
+    crate::render::fx::blur_buf(&mut near, w, h, 2.0 * s);
+    let mut out = vec![0u8; w * h * 4];
+    let red = [0.92, 0.1, 0.1];
+    for i in 0..w * h {
+        let g = 1.0 - 0.55 * rd[i] as f64;
+        let line = ((pd[i] - near[i]).max(0.0) as f64 * 4.0).min(1.0);
+        let m = line.max(pd[i] as f64 * 0.45).min(1.0);
+        for ch in 0..3 {
+            out[i * 4 + ch] = to8(g * (1.0 - m + red[ch] * m));
+        }
+        out[i * 4 + 3] = 255;
+    }
+    out
+}
+
+/// The window, big enough to see detail in: the reference, the picture, and both in the
+/// tracing look, side by side (only the picture when there is no reference). The scene is
+/// moved so the window's corner is at the origin and rendered at the window's size only.
+fn zoom_view(scene: &Scene, z: &Zoom, ppaper: f64, r: Option<(&RefPic, f64)>) -> (usize, usize, Vec<u8>) {
+    let k = (480.0 / z.w.max(z.h)).min(64.0);
+    let mut zs = scene.clone();
+    let m = crate::geom::Affine::translate(-z.x, -z.y);
+    for (_, p) in zs.parts.iter_mut() {
+        p.transform(&m);
+    }
+    for l in zs.lights.iter_mut() {
+        l.pos = m.apply(l.pos);
+    }
+    zs.settings.width = z.w;
+    zs.settings.height = z.h;
+    let (w, h) = render::pixel_size(&zs.settings, k);
+    let pic = render::rgba8(&render::render(&zs, k), false, true);
+    let Some((r, rpaper)) = r else { return (w, h, pic) };
+    let n = w * h;
+    let plum: Vec<f64> = pic.chunks_exact(4).map(lum_of).collect();
+    let mut rlum = vec![1.0f64; n];
+    let mut has = vec![false; n];
+    for py in 0..h {
+        for px in 0..w {
+            if let Some(l) = r.at(z.x + (px as f64 + 0.5) / k, z.y + (py as f64 + 0.5) / k) {
+                rlum[py * w + px] = l;
+                has[py * w + px] = true;
+            }
+        }
+    }
+    let over = tint(&darkness(&plum, ppaper), &darkness(&rlum, rpaper), w, h, k);
+    let gap = 8;
+    let tw = w * 3 + gap * 2;
+    let mut out = vec![0u8; tw * h * 4];
+    for y in 0..h {
+        for x in 0..tw {
+            let (panel, px) = (x / (w + gap), x % (w + gap));
+            let i = y * w + px;
+            let c = if px >= w {
+                [136, 136, 136]
+            } else if panel == 0 {
+                if has[i] {
+                    [to8(rlum[i]); 3]
+                } else {
+                    [217, 217, 217]
+                }
+            } else if panel == 1 {
+                [pic[i * 4], pic[i * 4 + 1], pic[i * 4 + 2]]
+            } else {
+                [over[i * 4], over[i * 4 + 1], over[i * 4 + 2]]
+            };
+            let o = (y * tw + x) * 4;
+            out[o..o + 3].copy_from_slice(&c);
+            out[o + 3] = 255;
+        }
+    }
+    (tw, h, out)
 }
 
 /// Compares the picture with the reference under it (`s` pixels per canvas unit):
@@ -93,62 +249,42 @@ fn darkness(lums: &[f64], counts: &[bool]) -> Vec<f32> {
 /// - the difference picture: both softened a little (tone, not exact lines), red where the
 ///   picture is darker than the reference, blue where it is lighter, white where they match;
 /// - the cells of a grid where they differ most.
-fn trace_over(u: &Under, pic: &[u8], pw: usize, ph: usize, s: f64) -> Result<Traced, String> {
-    let bytes = std::fs::read(&u.file).map_err(|e| format!("--under: cannot read {}: {}", u.file.display(), e))?;
-    let (rw, rh, rgba) = crate::codec::png::decode_png(&bytes).map_err(|e| format!("--under: {}: {}", u.file.display(), e))?;
-    let (rw, rh) = (rw as usize, rh as usize);
-    let k = rw as f64 / u.w.unwrap_or(rw as f64); // reference pixels per canvas unit
-    let lum = |p: &[u8]| -> f64 {
-        let a = p[3] as f64 / 255.0;
-        let l = (0.299 * p[0] as f64 + 0.587 * p[1] as f64 + 0.114 * p[2] as f64) / 255.0;
-        l * a + (1.0 - a) // over white
-    };
+fn trace_over(r: &RefPic, pic: &[u8], pw: usize, ph: usize, s: f64) -> Result<Traced, String> {
     let n = pw * ph;
-    let mut plum = vec![1.0f64; n];
+    let plum: Vec<f64> = pic.chunks_exact(4).map(lum_of).collect();
     let mut rlum = vec![1.0f64; n];
     let mut has_ref = vec![false; n];
     for py in 0..ph {
         for px in 0..pw {
-            let i = py * pw + px;
-            plum[i] = lum(&pic[i * 4..i * 4 + 4]);
-            let (cx, cy) = ((px as f64 + 0.5) / s, (py as f64 + 0.5) / s);
-            let (rx, ry) = ((cx - u.x) * k, (cy - u.y) * k);
-            if rx >= 0.0 && ry >= 0.0 && (rx as usize) < rw && (ry as usize) < rh {
-                let j = (ry as usize * rw + rx as usize) * 4;
-                rlum[i] = lum(&rgba[j..j + 4]);
-                has_ref[i] = true;
+            if let Some(l) = r.at((px as f64 + 0.5) / s, (py as f64 + 0.5) / s) {
+                rlum[py * pw + px] = l;
+                has_ref[py * pw + px] = true;
             }
         }
     }
     if !has_ref.iter().any(|&h| h) {
-        return Err(format!("--under: the reference ({} x {} pixels at {}, {}) misses the canvas; check @x,y", rw, rh, fmt(u.x), fmt(u.y)));
+        return Err(format!("--under: the reference ({} x {} pixels at {}, {}) misses the canvas; check @x,y", r.w, r.h, fmt(r.x), fmt(r.y)));
     }
-    let all = vec![true; n];
-    let pd = darkness(&plum, &all);
-    let rd = darkness(&rlum, &has_ref);
+    let ppaper = paper_of(&plum, &vec![true; n]);
+    let rpaper = paper_of(&rlum, &has_ref);
+    let pd = darkness(&plum, ppaper);
+    let rd = darkness(&rlum, rpaper);
     let blurred = |d: &[f32], sigma: f64| {
         let mut b = d.to_vec();
         crate::render::fx::blur_buf(&mut b, pw, ph, sigma);
         b
     };
-    // Lines: what stands out from its surroundings, so a faint pencil line is as red as a dark one.
-    let pd_near = blurred(&pd, 2.0 * s);
+    let over = tint(&pd, &rd, pw, ph, s);
     // Tone: both softened over a few canvas units.
     let (pt, rt) = (blurred(&pd, 3.0 * s), blurred(&rd, 3.0 * s));
-    let mut over = vec![0u8; n * 4];
     let mut diff = vec![0u8; n * 4];
     let put = |buf: &mut Vec<u8>, i: usize, c: [f64; 3]| {
         for ch in 0..3 {
-            buf[i * 4 + ch] = (c[ch] * 255.0).round().clamp(0.0, 255.0) as u8;
+            buf[i * 4 + ch] = to8(c[ch]);
         }
         buf[i * 4 + 3] = 255;
     };
     for i in 0..n {
-        let g = 1.0 - 0.55 * rd[i] as f64; // the reference, faded
-        let line = ((pd[i] - pd_near[i]).max(0.0) as f64 * 4.0).min(1.0);
-        let m = (line.max(pd[i] as f64 * 0.45)).min(1.0);
-        let red = (0.92, 0.1, 0.1);
-        put(&mut over, i, [g * (1.0 - m + red.0 * m), g * (1.0 - m + red.1 * m), g * (1.0 - m + red.2 * m)]);
         let base = 1.0 - 0.18 * rd[i] as f64; // a faint copy of the reference, to see where you are
         if !has_ref[i] {
             put(&mut diff, i, [0.85, 0.85, 0.85]);
@@ -209,7 +345,7 @@ fn trace_over(u: &Under, pic: &[u8], pw: usize, ph: usize, s: f64) -> Result<Tra
             }
         }
     }
-    Ok(Traced { over, diff, notes })
+    Ok(Traced { over, diff, notes, ppaper, rpaper })
 }
 
 /// Frame `f` of a run as the script sees it: its animation, and its frame, frame count and fps
@@ -444,6 +580,21 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
         }
         None => None,
     };
+    let zoom = match &job.zoom {
+        Some(s) => {
+            if !job.outs.iter().any(|p| ext(p) == "png") {
+                return fail("--zoom needs --out NAME.png: it writes NAME.zoom.png beside it".into(), t0);
+            }
+            if pixel.is_some() {
+                return fail("--zoom is for drawings; pixel art shows every pixel already (raise render(scale=) to see it bigger)".into(), t0);
+            }
+            match parse_zoom(s) {
+                Ok(z) => Some(z),
+                Err(e) => return fail(e, t0),
+            }
+        }
+        None => None,
+    };
     let needs_raster = job.keep_image || job.outs.iter().any(|p| ext(p) != "svg") || (pixel.is_some() && !job.outs.is_empty());
     let animated = frames > 1 && job.outs.iter().any(|p| matches!(ext(p).as_str(), "gif" | "apng" | "png" | "svg"));
     if animated && pw * ph * 4 * frames > MAX_FRAME_BYTES && job.outs.iter().any(|p| matches!(ext(p).as_str(), "gif" | "apng")) {
@@ -614,23 +765,44 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
             return fail(m, t0);
         }
     }
-    // Tracing pictures, beside each PNG: frame 0 over the reference.
-    if let (Some(u), Some(pic)) = (&under, &rgba0) {
-        let s = pw as f64 / scene.settings.width.max(1e-9);
-        let tr = match trace_over(u, pic, pw, ph, s) {
-            Ok(t) => t,
-            Err(e) => return fail(e, t0),
+    // Tracing pictures and the zoomed window, beside each PNG: frame 0 against the reference.
+    if let (true, Some(pic)) = (under.is_some() || zoom.is_some(), &rgba0) {
+        let refpic = match &under {
+            Some(u) => match load_ref(u) {
+                Ok(r) => Some(r),
+                Err(e) => return fail(e, t0),
+            },
+            None => None,
         };
+        let mut imgs: Vec<(&str, usize, usize, Vec<u8>)> = Vec::new();
+        let (mut ppaper, mut rpaper) = (1.0, 1.0);
+        if let Some(r) = &refpic {
+            let s = pw as f64 / scene.settings.width.max(1e-9);
+            let tr = match trace_over(r, pic, pw, ph, s) {
+                Ok(t) => t,
+                Err(e) => return fail(e, t0),
+            };
+            imgs.push(("under.png", pw, ph, tr.over));
+            imgs.push(("diff.png", pw, ph, tr.diff));
+            notes.extend(tr.notes);
+            (ppaper, rpaper) = (tr.ppaper, tr.rpaper);
+        } else if zoom.is_some() {
+            let lums: Vec<f64> = pic.chunks_exact(4).map(lum_of).collect();
+            ppaper = paper_of(&lums, &vec![true; lums.len()]);
+        }
+        if let Some(z) = &zoom {
+            let (w, h, img) = zoom_view(&scene, z, ppaper, refpic.as_ref().map(|r| (r, rpaper)));
+            imgs.push(("zoom.png", w, h, img));
+        }
         for p in job.outs.iter().filter(|p| ext(p) == "png") {
-            for (suffix, img) in [("under.png", &tr.over), ("diff.png", &tr.diff)] {
+            for (suffix, w, h, img) in &imgs {
                 let up = p.with_extension(suffix);
-                if let Err(e) = write(&up, &crate::codec::png::encode_png(pw as u32, ph as u32, img, false)) {
+                if let Err(e) = write(&up, &crate::codec::png::encode_png(*w as u32, *h as u32, img, false)) {
                     return fail(e, t0);
                 }
                 written.push(up.display().to_string());
             }
         }
-        notes.extend(tr.notes);
     }
     if job.keep_image {
         image = match (&sheet, sheet_rgba) {

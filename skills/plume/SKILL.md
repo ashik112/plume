@@ -144,6 +144,13 @@ lines are too faint. A red and blue pair round an eye means the lid or iris is t
 shape. Keep the style of the reference, not your own idea of the subject. Aim for a mostly white
 diff.
 
+The whole picture is too small to judge an eye or an ear. Add `--zoom x,y,w[,h]` to also write
+`picture.zoom.png`: that window of the canvas, enlarged, as three panels side by side (the
+reference, your picture, and both in red over grey). Zoom into each eye, each ear and the
+collar, and make them match the reference's shapes: the iris's real outline and how much of it the
+lid hides, the lid's thickness, and how the hair passes in front of the ear. The tone warnings
+average big areas, so a wrong eye can pass them; the zoom shows it.
+
 ## Pixel art
 
 Add `render(pixel=true, scale=8)` to draw one art pixel per canvas unit with hard edges, scaled

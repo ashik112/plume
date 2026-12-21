@@ -113,6 +113,8 @@ plume eval [options] --out-dir DIR [--ext png|svg|gif|apng]... [--variant "a=1;b
  --under ref.png@x,y,w: copying a reference? Each --out NAME.png also writes NAME.under.png: your marks in red over the reference in grey, so a line that misses
   shows as red beside grey; and NAME.diff.png: red where your picture is darker than the reference, blue where lighter, white where the tone matches, plus
   warnings naming the areas off most. The reference's top-left sits at canvas (x, y), w units wide (default: 1 unit per pixel). Never part of the picture itself
+ --zoom x,y,w[,h]: see small things up close (an eye, an ear). Each --out NAME.png also writes NAME.zoom.png: the window from canvas (x, y), w by h units, about 480 px
+  on its long side; with --under, three panels: the reference, your picture, and both (red over grey). A tone warning averages big areas; zoom to judge detail
  Batch: several scripts, --out-dir, --ext or --variant run each script (and each variant, on top of --set) in one process, writing DIR/<stem>.<ext>
   (DIR/<stem>_<k>.<ext> for variant k; --ext defaults to png) and one JSON line each with "script" (and "set") first. A failing one does not stop the rest; any failure exits 1
  plume mcp: an MCP server on stdio with the tools spec, eval and render (render shows the picture)
