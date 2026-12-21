@@ -22,7 +22,7 @@ name = shape(...) | op(...) | ...  (a line starting with | continues; _name: a h
  + - * / // % ** sqrt sin cos tan (radians) atan2 abs floor ceil round min max len sum range linspace zip str int clamp lerp ease rand(i,seed=) noise(x,y) polar(r,deg,c=) radians degrees pi
 Shapes are centred on (0, 0); all take at=(x,y)|[points] (a copy at each), anchor=top_left|top|top_right|left|right|bottom_left|bottom|bottom_right, rot=deg
  rect(w,h=w,r=radius|[tl,tr,br,bl]) square(s) circle(r) ellipse(rx,ry) ngon(n,r) star(n,r,ri=0.45*r) ring(r,ri) pie(r,start,end) arc(r,start,end,w=4) (pie and arc: at= is the circle's centre)
- poly([(x,y),...]) path("M10 10 C 20 0, 40 0, 50 10 Z") (SVG path data, kept where it is) line(pts,w=2,dash=[8,4],taper=) curve(pts,w=2) (smooth, through pts; a point (x,y,"corner") stays sharp)
+ poly([(x,y),...]) path("M10 10 C 20 0, 40 0, 50 10 Z") (SVG path data, kept where it is) line(pts,w=2,dash=[8,4],taper=) curve(pts,w=2) (smooth, through pts, rounding off between them: to follow a line closely, a point every 10-20 units; a point (x,y,"corner") stays sharp)
  blob(r,n=7,wobble=0.25,seed=0) heart(size) drop(r,h) text("Hi",size=40,font="plume"|"sans"|"serif"|"mono"|"f.ttf",width=wrap) image("f.png",w=)
 Ops: add(b,at=) cut(b,at=) intersect(b) xor(b) (or a+b a-b a*b) move(dx,dy) place(x,y,anchor=) align(left=|right=|cx=, top=|bottom=|cy=) on(base)
  rot(deg) scale(s|sx,sy) skew(ax,ay) flip(x|y): about the part's own centre (origin=(x,y) for another point); mirror(x|y,at=0) reflects across x=at and adds
@@ -110,9 +110,9 @@ plume eval [options] --out-dir DIR [--ext png|svg|gif|apng]... [--variant "a=1;b
  --set w=2 (or "w=2;c=\"red\""): the value, any expression, replaces the script's first top-level w = ...; an unknown name is an error
  --under ref.png@x,y,w: copying a reference? Each --out NAME.png also writes NAME.under.png: your marks in red over the reference in grey, so a line that misses
   shows as red beside grey; and NAME.diff.png: red where your picture is darker than the reference, blue where lighter, white where the tone matches, plus
-  warnings naming the areas off most. The reference's top-left sits at canvas (x, y), w units wide (default: 1 unit per pixel). Never part of the picture itself
+  an "under:" report naming the areas off most (a guide, not warnings to clear). The reference's top-left sits at canvas (x, y), w units wide (default: 1 unit per pixel). Never part of the picture itself
  --zoom x,y,w[,h]: see small things up close (an eye, an ear). Each --out NAME.png also writes NAME.zoom.png: the window from canvas (x, y), w by h units, about 480 px
-  on its long side; with --under, three panels: the reference, your picture, and both (red over grey). A tone warning averages big areas; zoom to judge detail
+  on its long side; with --under, three panels: the reference, your picture, and both (red over grey). The under: report averages big areas; zoom to judge detail
  Batch: several scripts, --out-dir, --ext or --variant run each script (and each variant, on top of --set) in one process, writing DIR/<stem>.<ext>
   (DIR/<stem>_<k>.<ext> for variant k; --ext defaults to png) and one JSON line each with "script" (and "set") first. A failing one does not stop the rest; any failure exits 1
  plume mcp: an MCP server on stdio with the tools spec, eval and render (render shows the picture)
