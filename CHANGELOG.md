@@ -15,8 +15,9 @@
 - **Tracing preview:** `--under ref.png@x,y[,w]` writes `NAME.under.png` beside each PNG: the
   picture's marks in red over the reference in grey, so a line that misses shows as red beside
   grey. It also writes `NAME.diff.png` (red where the picture is darker than the reference, blue
-  where lighter) and warns about the areas off most. The picture itself never includes the
-  reference. `--zoom x,y,w[,h]` writes `NAME.zoom.png`, that window enlarged. With `--under` it
+  where lighter), and reports the areas off most in tone and the line parts lying farthest from
+  the reference's lines: how many units off on average, and where the worst stretch is. The
+  picture itself never includes the reference. `--zoom x,y,w[,h]` writes `NAME.zoom.png`, that window enlarged. With `--under` it
   shows three panels side by side: the reference, the picture and both together.
 - **Pencil streaks:** `fill(..., pattern="streak", angle=)` fills a shape with graphite dragged
   along a direction, with the paper showing between the streaks. Fade it with a gradient for

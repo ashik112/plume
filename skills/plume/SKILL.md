@@ -100,6 +100,7 @@ this to explore a few options, then choose one.
   `examples/pixel_hero.plume`.
 - Copying a reference: `plume eval --out p.png --under ref.png@x,y[,w] p.plume` also writes
   `p.under.png` (your marks in red over the reference in grey) and `p.diff.png` (red where yours
-  is darker, blue where lighter). `--zoom x,y,w[,h]` writes `p.zoom.png`, that window enlarged
-  beside the reference. Details: `plume spec cli`. `curve()` rounds off between its points, so
-  to follow a line closely give it a point every 10 to 20 units along it.
+  is darker, blue where lighter), and reports the line parts lying farthest from the reference's
+  lines, by how many units and where. `--zoom x,y,w[,h]` writes `p.zoom.png`, that window
+  enlarged beside the reference. Details: `plume spec cli`. `curve()` rounds off between its
+  points, so to follow a line closely give it a point every 10 to 20 units along it.

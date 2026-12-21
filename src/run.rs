@@ -356,6 +356,152 @@ fn trace_over(r: &RefPic, pic: &[u8], pw: usize, ph: usize, s: f64) -> Result<Tr
     Ok(Traced { over, diff, notes, ppaper, rpaper })
 }
 
+/// How far each line of the picture lies from the reference's lines, in canvas units: the shape
+/// check that tone cannot give (a jaw drawn 6 units wide of the reference's is the same grey).
+/// The reference's lines are its pixels clearly darker than their surroundings; a line part is a
+/// pencil line or a part thin enough to be a stroke. Each is measured along its length to the
+/// nearest reference line, so a part that follows some other line nearby reads as close.
+fn line_offsets(r: &RefPic, scene: &Scene, rpaper: f64) -> Vec<String> {
+    const FAR: f32 = 40.0;
+    let (cw, ch) = (scene.settings.width, scene.settings.height);
+    // One cell per canvas unit, coarser for a huge canvas.
+    let c = (cw.max(ch) / 1200.0).max(1.0);
+    let (w, h) = ((cw / c).ceil().max(1.0) as usize, (ch / c).ceil().max(1.0) as usize);
+    let mut dark = vec![0.0f32; w * h];
+    let mut known = vec![false; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            if let Some(l) = r.at((x as f64 + 0.5) * c, (y as f64 + 0.5) * c) {
+                dark[y * w + x] = ((rpaper - l) / rpaper.max(1e-9)).clamp(0.0, 1.0) as f32;
+                known[y * w + x] = true;
+            }
+        }
+    }
+    let mut soft = dark.clone();
+    crate::render::fx::blur_buf(&mut soft, w, h, 2.0 / c);
+    // Distance to the nearest line cell: two chamfer passes.
+    let mut dist: Vec<f32> = (0..w * h).map(|i| if dark[i] > 0.25 && dark[i] - soft[i] > 0.12 { 0.0 } else { FAR }).collect();
+    let d2 = std::f32::consts::SQRT_2;
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x;
+            let mut v = dist[i];
+            if x > 0 { v = v.min(dist[i - 1] + 1.0); }
+            if y > 0 {
+                v = v.min(dist[i - w] + 1.0);
+                if x > 0 { v = v.min(dist[i - w - 1] + d2); }
+                if x + 1 < w { v = v.min(dist[i - w + 1] + d2); }
+            }
+            dist[i] = v;
+        }
+    }
+    for y in (0..h).rev() {
+        for x in (0..w).rev() {
+            let i = y * w + x;
+            let mut v = dist[i];
+            if x + 1 < w { v = v.min(dist[i + 1] + 1.0); }
+            if y + 1 < h {
+                v = v.min(dist[i + w] + 1.0);
+                if x + 1 < w { v = v.min(dist[i + w + 1] + d2); }
+                if x > 0 { v = v.min(dist[i + w - 1] + d2); }
+            }
+            dist[i] = v;
+        }
+    }
+    let at = |p: crate::geom::V2| -> Option<f32> {
+        let (x, y) = ((p.x / c).floor(), (p.y / c).floor());
+        if x < 0.0 || y < 0.0 || x >= w as f64 || y >= h as f64 {
+            return None;
+        }
+        let i = y as usize * w + x as usize;
+        known[i].then(|| dist[i] * c as f32)
+    };
+    // Points every unit along a polyline.
+    let along = |pts: &[crate::geom::V2], out: &mut Vec<crate::geom::V2>| {
+        for s in pts.windows(2) {
+            let n = (s[0].dist(s[1]).ceil() as usize).clamp(1, 10_000);
+            for k in 0..n {
+                out.push(s[0] + (s[1] - s[0]) * (k as f64 / n as f64));
+            }
+        }
+    };
+    let mut rows: Vec<(String, f32, f32, crate::geom::V2)> = Vec::new();
+    let mut lines = 0;
+    for (name, part) in &scene.parts {
+        if name.starts_with('_') {
+            continue;
+        }
+        let mut pts = Vec::new();
+        let mut half = 0.0f32;
+        match &part.sketch {
+            Some(sk) if sk.clip => continue,
+            Some(sk) => sk.marks.iter().for_each(|m| along(&m.pts, &mut pts)),
+            None => {
+                let (area, per) = (part.region.area(), part.region.contours.iter().map(|k| (0..k.len()).map(|i| k[i].dist(k[(i + 1) % k.len()])).sum::<f64>()).sum::<f64>());
+                if per <= 0.0 || area / per > 2.5 {
+                    continue;
+                }
+                half = (area / per) as f32;
+                for k in &part.region.contours {
+                    let mut closed = k.clone();
+                    if let Some(f) = k.first() {
+                        closed.push(*f);
+                    }
+                    along(&closed, &mut pts);
+                }
+            }
+        }
+        let ds: Vec<(f32, crate::geom::V2)> = pts.iter().filter_map(|p| at(*p).map(|d| ((d - half).max(0.0), *p))).collect();
+        if ds.len() < 4 {
+            continue;
+        }
+        lines += 1;
+        let mut sorted: Vec<f32> = ds.iter().map(|d| d.0).collect();
+        sorted.sort_by(f32::total_cmp);
+        let mid = sorted[sorted.len() / 2];
+        // The worst stretch about 9 units long, so one crossing or gap does not count.
+        let k = 9.min(ds.len());
+        let (mut worst, mut where_) = (0.0f32, ds[0].1);
+        for win in ds.windows(k) {
+            let m = win.iter().map(|d| d.0).sum::<f32>() / k as f32;
+            if m > worst {
+                worst = m;
+                where_ = win[k / 2].1;
+            }
+        }
+        if mid > 3.0 || worst > 8.0 {
+            rows.push((name.to_string(), mid, worst, where_));
+        }
+    }
+    if lines == 0 {
+        return Vec::new();
+    }
+    rows.sort_by(|a, b| b.2.total_cmp(&a.2));
+    let mut notes = Vec::new();
+    if rows.is_empty() {
+        notes.push(format!("under: lines: all {} line parts lie within 3 units of the reference's lines", lines));
+    } else {
+        let items: Vec<String> = rows
+            .iter()
+            .take(8)
+            .map(|(n, m, wst, p)| {
+                if *m >= FAR - 1.0 {
+                    format!("{} (no reference line within {} units)", n, FAR)
+                } else {
+                    format!("{} {} on average, {} near ({}, {})", n, m.round(), wst.round(), fmt(p.x.round()), fmt(p.y.round()))
+                }
+            })
+            .collect();
+        notes.push(format!(
+            "under: lines: {} of {} line parts lie within 3 units of the reference's lines; off most (units from the nearest reference line): {}",
+            lines - rows.len(),
+            lines,
+            items.join("; ")
+        ));
+    }
+    notes
+}
+
 /// Frame `f` of a run as the script sees it: its animation, and its frame, frame count and fps
 /// within that animation (the whole run when there are no animations).
 fn frame_ctx(anims: &[Anim], f: usize, frames: usize, fps: f64) -> (Rc<str>, usize, usize, f64) {
@@ -794,6 +940,7 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
             imgs.push(("under.png", pw, ph, tr.over));
             imgs.push(("diff.png", pw, ph, tr.diff));
             under_notes = tr.notes;
+            under_notes.extend(line_offsets(r, &scene, tr.rpaper));
             (ppaper, rpaper) = (tr.ppaper, tr.rpaper);
         } else if zoom.is_some() {
             let lums: Vec<f64> = pic.chunks_exact(4).map(lum_of).collect();

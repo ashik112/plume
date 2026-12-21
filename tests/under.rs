@@ -86,3 +86,24 @@ fn zoom_shows_the_window_big() {
     let r = run(&bad, &Rc::new(RefCell::new(Assets::default())));
     assert!(!r.ok && r.text.contains("--zoom"), "{}", r.text);
 }
+
+#[test]
+fn lines_off_the_reference_are_named_with_how_far() {
+    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lines");
+    std::fs::create_dir_all(&d).unwrap();
+    // The reference: two thin pencil-dark lines, at x = 30 and along y = 80.
+    let reference = d.join("ref.png");
+    let r = go("canvas(120, 120, bg=\"white\")\na = line([(30, 10), (30, 110)], w=2) | fill(\"#333\")\nb = line([(10, 80), (110, 80)], w=2) | fill(\"#333\")", vec![reference.clone()], None);
+    assert!(r.ok, "{}", r.text);
+    // The picture: one line on the reference's (pencilled), one 12 units off the other.
+    let src = "canvas(120, 120, bg=\"white\")\non_it = curve([(30, 10), (30, 60), (30, 110)]) | pencil(w=2)\noff_it = line([(10, 92), (110, 92)], w=2) | fill(\"#333\")";
+    let r = go(src, vec![d.join("pic.png")], Some(format!("{}@0,0", reference.display())));
+    assert!(r.ok, "{}", r.text);
+    let line = r.text.lines().find(|l| l.starts_with("under: lines")).unwrap_or_else(|| panic!("{}", r.text));
+    assert!(line.contains("1 of 2 line parts"), "{}", line);
+    // 12 units off, less where it crosses the reference's other line.
+    let n: f64 = line.split("off_it ").nth(1).and_then(|s| s.split(' ').next()).and_then(|s| s.parse().ok()).unwrap_or(0.0);
+    assert!((9.0..=13.0).contains(&n), "{}", line);
+    assert!(line.contains("12 near ("), "the worst stretch, 12 off: {}", line);
+    assert!(!line.contains("on_it"), "{}", line);
+}
