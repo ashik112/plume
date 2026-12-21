@@ -68,6 +68,10 @@ An error looks like `line L col C: message; did you mean ...`. Fix it at that po
   sharper PNG.
 - Animation: add `render(frames=48, fps=24)` and drive the motion with `t` (seconds) or
   `frame / frames`. Check single frames with `--frames 4` before rendering the full GIF.
+- Game sprites: `canvas(64, 64)` and `render(scale=2, sheet=true, anims=[("idle", 4, 6), ("walk", 8, 12)])`,
+  then `--out hero.png` writes the sheet and `hero.json`. Branch the pose on `anim`; `frame`, `frames`
+  and `t` count within the current animation. Keep jumps as poses: the game moves the sprite. See
+  `examples/hero.plume`.
 
 ## Variants and batches
 

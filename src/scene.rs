@@ -358,6 +358,18 @@ pub struct Settings {
     pub transparent: bool,
     pub threads: usize,
     pub canvas_set: bool,
+    /// Write .png outputs as one sprite sheet: Some(columns), Some(0) for automatic columns.
+    pub sheet: Option<usize>,
+    /// Named animations, played one after another; their frames add up to `frames`.
+    pub anims: Vec<Anim>,
+}
+
+/// One named animation of a sprite: `frames` frames at its own fps (None: the render fps).
+#[derive(Clone, Debug)]
+pub struct Anim {
+    pub name: String,
+    pub frames: usize,
+    pub fps: Option<f64>,
 }
 
 impl Default for Settings {
@@ -377,6 +389,8 @@ impl Default for Settings {
             transparent: false,
             threads: 0,
             canvas_set: false,
+            sheet: None,
+            anims: Vec::new(),
         }
     }
 }

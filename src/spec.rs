@@ -63,13 +63,18 @@ canvas(w=800, h=600, bg=paint, scale=1): the drawing space in canvas units; scal
 background(paint): the same as bg=. With no background the picture is white (render(transparent=true) leaves it clear)
 light(kind=point|spot|sun, at=(x,y)|[points], color=, power=1, radius=250 (where it fades to half), size=12 (bigger: softer shadows; a sun's size is degrees), halo=0 (a visible glow), shadow=0.8 (how dark shadows get), fade=radius (shadows fade out over this distance behind their caster; 0: never), dir=deg (spot, sun), angle=50 (spot cone))
  With any light the whole picture is lit: ambient(level=0.25, color=) is the light everywhere; | cast() makes a part cast shadows; | unlit() keeps a part at full colour (lamps, screens, neon)
-render(scale=, frames=1, fps=24, vignette=0..1, grain=0..1, transparent=false, seed=, threads=)
+render(scale=, frames=1, fps=24, vignette=0..1, grain=0..1, transparent=false, seed=, threads=, sheet=false|columns, anims=[("idle", 4), ("walk", 8, 12)])
 
 @anim
 render(frames=48, fps=24) reruns the script for each frame with t (seconds), frame (0..frames-1), frames and fps set (a still has t=0)
  e.g. | rot(360 * t), | move(0, 20 * sin(2 * pi * t)), | opacity(ease(t)), at=(lerp(50, 350, frame / (frames - 1)), 200)
  --out f.gif loops (256 colours); f.apng full colour; f.png writes f_0000.png f_0001.png ...; f.svg one SVG per frame
  each frame is a full render: try --preview --frames 4 first
+Sprites: render(sheet=true) writes --out f.png as one sprite sheet plus f.json (TexturePacker/Aseprite JSON hash: frames with x, y, w, h and duration,
+ meta.frameTags, PixiJS animations, meta.grid with columns, rows and cell size); with no background the sheet is transparent. sheet=N: N columns
+ anims=[("idle", 4), ("walk", 8, 12)]: named animations in turn (frames name, count, optional fps); each starts a new sheet row. Inside one,
+ anim is its name and frame, frames, fps and t count within it: e.g. _step = sin(2 * pi * frame / frames) if anim == "walk" else 0
+ Frames are named <anim>_<k> (<file stem>_<k> without anims). A game sprite: canvas(64, 64), render(scale=2, sheet=true, anims=...), draw it centred
 
 @more
 Curves: spline(pts,n=8,closed=false) passes through pts; bezier(pts,segs=24) one Bézier through control points; resample(pts,n=24) even spacing; arc_pts(r,start,end,n=16,c=) circle_pts(n,r,c=,start=-90)
@@ -84,7 +89,7 @@ Queries: area(p) bbox(p) center(p) width(p) height(p) left(p) right(p) top(p) bo
 Lists: a list of parts assigned to a name draws as name_0, name_1, ...; | op on a list applies to each; enumerate reversed sorted any all; no dicts or slices: [xs[i] for i in range(0, len(xs), 2)]
 
 @cli
-plume eval [--json|--full] [--out f.png|.svg|.gif|.apng]... [--preview] [--ascii[=COLS]] [--scale S] [--frames N] [--fps F] [--set name=value]... [script|-]
+plume eval [--json|--full] [--out f.png|.svg|.gif|.apng]... [--preview] [--ascii[=COLS]] [--scale S] [--frames N] [--fps F] [--sheet] [--set name=value]... [script|-]
 plume eval [options] --out-dir DIR [--ext png|svg|gif|apng]... [--variant "a=1;b=2"]... a.plume b.plume ...   plume render --out f.png script   plume spec [topic]   plume mcp   plume version
  --json: {"ok","elapsed_ms","canvas","parts":{name:{area,bbox_min,bbox_max}}} to 4 digits; a part adds pieces if not 1, holes if any, visible (0..1) if partly hidden,
   outside (0..1) if partly off the canvas, text and contrast for text; then lights, warnings, log, written. Error: {"ok":false,"error":"line L col C: ..."}

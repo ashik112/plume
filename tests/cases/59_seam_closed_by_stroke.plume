@@ -1,0 +1,5 @@
+# Outlines that overlap close the gap between the fills.
+canvas(100, 100)
+a = rect(20, 20, at=(39.8, 50)) | fill("red") | stroke("black", w=1.2)
+b = rect(20, 20, at=(60.2, 50)) | fill("blue") | stroke("black", w=1.2)
+# check: no warning ~ "almost touch"

@@ -36,6 +36,23 @@ fn silhouette(part: &Part, tol: f64) -> Region {
     }
 }
 
+/// Whether the sliver between nearly touching parts `i` and `j` (i drawn first) still shows: an
+/// opaque part drawn after `i` fills it, so only what lies under both can show through.
+fn seam_shows(scene: &Scene, sils: &[Region], i: usize, j: usize, lim: f64, tol: f64) -> bool {
+    use crate::geom::stroke::{offset, Join};
+    let (a, b) = (&sils[i], &sils[j]);
+    let mut rest = offset(a, lim, Join::Round, tol).intersection(&offset(b, lim, Join::Round, tol)).difference(&a.union(b));
+    for k in (i + 1..sils.len()).filter(|&k| k != j) {
+        if rest.is_empty() {
+            break;
+        }
+        if hiding(&scene.parts[k].1) > 0.99 && !rest.bbox().intersect(&sils[k].bbox()).is_empty() {
+            rest = rest.difference(&sils[k]);
+        }
+    }
+    rest.area() > 0.02
+}
+
 /// How strongly a part hides what is under it (0 to 1).
 fn hiding(part: &Part) -> f64 {
     let st = &part.style;
@@ -215,20 +232,22 @@ pub fn check(scene: &mut Scene) -> Vec<PartReport> {
     }
 
     // Hairline seams: parts that nearly touch but leave a sliver of background between them.
+    // Outlines count (a stroke that closes the gap closes the seam), and so do parts drawn later
+    // that cover the sliver.
     let lim = 0.75;
     let mut pairs = 0;
     'outer: for i in 0..n {
         for j in i + 1..n {
-            let (a, b) = (&scene.parts[i].1, &scene.parts[j].1);
-            if a.region.is_empty() || b.region.is_empty() || a.region.bbox().gap(&b.region.bbox()) > lim {
+            let (a, b) = (&sils[i], &sils[j]);
+            if a.is_empty() || b.is_empty() || a.bbox().gap(&b.bbox()) > lim {
                 continue;
             }
             pairs += 1;
             if pairs > 4000 {
                 break 'outer;
             }
-            if let Some(g) = measure::boundary_gap(&a.region, &b.region, lim) {
-                if g > 1e-6 && a.region.intersection(&b.region).is_empty() {
+            if let Some(g) = measure::boundary_gap(a, b, lim) {
+                if g > 1e-6 && a.intersection(b).is_empty() && seam_shows(scene, &sils, i, j, lim, tol) {
                     warnings.push(format!(
                         "parts '{}' and '{}' almost touch (gap {}): a hairline of background shows between them; overlap them or move one away",
                         scene.parts[i].0,

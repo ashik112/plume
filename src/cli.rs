@@ -27,6 +27,7 @@ struct Opts {
     frames: Option<usize>,
     fps: Option<f64>,
     ascii: Option<usize>,
+    sheet: bool,
     scripts: Vec<String>,
 }
 
@@ -44,6 +45,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
         frames: None,
         fps: None,
         ascii: None,
+        sheet: false,
         scripts: Vec::new(),
     };
     let mut i = 0;
@@ -76,6 +78,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
             "--variant" => o.variants.push(val(&mut i)?),
             "--set" => o.sets.push(val(&mut i)?),
             "--preview" => o.preview = true,
+            "--sheet" => o.sheet = true,
             "--scale" => o.scale = Some(val(&mut i)?.parse::<f64>().ok().filter(|s| *s > 0.0 && *s <= 16.0).ok_or("--scale takes a number above 0, at most 16")?),
             "--frames" => o.frames = Some(val(&mut i)?.parse::<usize>().ok().filter(|f| (1..=10_000).contains(f)).ok_or("--frames takes a whole number from 1 to 10000")?),
             "--fps" => o.fps = Some(val(&mut i)?.parse::<f64>().ok().filter(|f| *f >= 0.1 && *f <= 120.0).ok_or("--fps takes a number from 0.1 to 120")?),
@@ -89,7 +92,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
                 return Err("--size is not an option: set the canvas with canvas(w, h) and the pixel density with --scale".into());
             }
             s if s.starts_with('-') && s != "-" => {
-                let flags = ["--json", "--full", "--out", "--out-dir", "--ext", "--variant", "--set", "--preview", "--scale", "--frames", "--fps", "--ascii"];
+                let flags = ["--json", "--full", "--out", "--out-dir", "--ext", "--variant", "--set", "--preview", "--sheet", "--scale", "--frames", "--fps", "--ascii"];
                 let hint = crate::lang::value::closest(s, flags.iter().copied()).map(|h| format!("; did you mean {}?", h)).unwrap_or_default();
                 return Err(format!("unknown option {}{}", s, hint));
             }
@@ -194,6 +197,7 @@ fn eval(o: Opts) -> i32 {
             full: o.full,
             ascii: o.ascii,
             keep_image: false,
+            sheet: o.sheet,
         };
         let out = run::run(&job, &assets);
         if o.json {
@@ -244,7 +248,7 @@ fn eval(o: Opts) -> i32 {
                     outs.push(d.join(name));
                 }
             }
-            let job = Job { src: src.clone(), base_dir: dir.clone(), sets, outs, preview: o.preview, scale: o.scale, frames: o.frames, fps: o.fps, full: o.full, ascii: o.ascii, keep_image: false };
+            let job = Job { src: src.clone(), base_dir: dir.clone(), sets, outs, preview: o.preview, scale: o.scale, frames: o.frames, fps: o.fps, full: o.full, ascii: o.ascii, keep_image: false, sheet: o.sheet };
             let out = run::run(&job, &assets);
             failed |= !out.ok;
             let mut j = Json::obj();

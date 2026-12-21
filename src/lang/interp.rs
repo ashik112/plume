@@ -25,11 +25,13 @@ pub struct RunOpts {
     pub base_dir: PathBuf,
     /// Largest allowed error when curves become straight edges, in canvas units.
     pub tol: f64,
+    /// The animation this frame belongs to (render(anims=)); "" when there are none.
+    pub anim: Rc<str>,
 }
 
 impl Default for RunOpts {
     fn default() -> RunOpts {
-        RunOpts { t: 0.0, frame: 0, frames: 1, fps: 24.0, base_dir: PathBuf::from("."), tol: 0.05 }
+        RunOpts { t: 0.0, frame: 0, frames: 1, fps: 24.0, base_dir: PathBuf::from("."), tol: 0.05, anim: "".into() }
     }
 }
 
@@ -230,6 +232,7 @@ impl Interp {
         ] {
             it.globals.insert(k.into(), Value::Num(v));
         }
+        it.globals.insert("anim".into(), Value::Str(o.anim.clone()));
         it
     }
 

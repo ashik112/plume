@@ -28,6 +28,8 @@ wrote sticker.png
 
 ![sunset](docs/gallery/sunset.png)
 ![patterns](docs/gallery/patterns.png)
+![dragon](docs/gallery/dragon.png)
+![hero sprite sheet: idle, walk and jump](docs/gallery/hero.png)
 
 Every picture above is one of the scripts in [`examples/`](examples), rendered by Plume with no
 touch-ups.
@@ -76,6 +78,7 @@ plume eval --ascii f.plume    # plus a text picture of the layout
 plume eval --preview --out p.png f.plume   # a quick 400 px look
 plume eval --out f.png --out f.svg f.plume  # the finished picture
 plume eval --out f.gif f.plume              # an animation (render(frames=48) in the script)
+plume eval --out hero.png hero.plume        # a sprite sheet plus hero.json (render(sheet=true) in the script)
 plume eval --set w=3 --set 'c="red"' f.plume # override the script's first w = ... and c = ...
 plume eval --out-dir out --ext png --ext svg --variant n=3 --variant n=5 a.plume b.plume
                               # batch: each script and variant, one JSON line each
@@ -141,6 +144,10 @@ for example `~/.claude/skills/plume/`.
   random functions with seeds.
 - **Animation:** `render(frames=48, fps=24)` runs the script once per frame with `t` set to the
   time in seconds.
+- **Game sprites:** `render(sheet=true, anims=[("idle", 4), ("walk", 8, 12)])` writes every frame
+  into one transparent PNG plus a JSON file in the TexturePacker/Aseprite format that Phaser, PixiJS
+  and most engine importers read: frame positions, durations, tags and a grid for Godot or Unity.
+  Each frame knows its animation (`anim`) and its frame within it.
 
 ## How it works
 

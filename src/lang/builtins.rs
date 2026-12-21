@@ -64,6 +64,42 @@ fn list_arg(a: &mut Args, idx: usize, name: &'static str) -> Result<Rc<Vec<Value
     }
 }
 
+/// `anims=[("idle", 4), ("walk", 8, 12)]`: a name, a frame count and an optional fps each.
+fn parse_anims(v: &Value) -> Result<Vec<crate::scene::Anim>, String> {
+    const SHAPE: &str = "render: anims= is a list like [(\"idle\", 4), (\"walk\", 8, 12)]: a name, a frame count and an optional fps each";
+    let items = match v {
+        Value::List(l) if !l.is_empty() => l.clone(),
+        _ => return Err(SHAPE.into()),
+    };
+    let mut out: Vec<crate::scene::Anim> = Vec::new();
+    for it in items.iter() {
+        let f = match it {
+            Value::List(f) if (2..=3).contains(&f.len()) => f.clone(),
+            _ => return Err(format!("{}; got {}", SHAPE, it.show())),
+        };
+        let name = match &f[0] {
+            Value::Str(s) if !s.trim().is_empty() => s.to_string(),
+            other => return Err(format!("render: an animation's name is a string, not {}", other.show())),
+        };
+        if out.iter().any(|a| a.name == name) {
+            return Err(format!("render: two animations are called '{}'", name));
+        }
+        let n = match f[1].num() {
+            Some(n) if n >= 1.0 && n == n.trunc() => n as usize,
+            _ => return Err(format!("render: animation '{}' needs a whole number of frames, at least 1, not {}", name, f[1].show())),
+        };
+        let fps = match f.get(2) {
+            None => None,
+            Some(x) => match x.num() {
+                Some(r) if (0.1..=120.0).contains(&r) => Some(r),
+                _ => return Err(format!("render: animation '{}' has fps {}; it must be from 0.1 to 120", name, x.show())),
+            },
+        };
+        out.push(crate::scene::Anim { name, frames: n, fps });
+    }
+    Ok(out)
+}
+
 /// The numbers of a call like min(a, b, c) or min([a, b, c]).
 fn varnums(a: &mut Args) -> Result<Vec<f64>, String> {
     let vals: Vec<Value> = if a.npos() == 1 {
@@ -637,6 +673,35 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             s.seed = a.num_or(None, "seed", s.seed as f64)?.max(0.0) as u64;
             s.transparent = a.bool_or(None, "transparent", s.transparent)?;
             s.threads = a.num_or(None, "threads", s.threads as f64)?.clamp(0.0, 256.0) as usize;
+            match a.get(None, "sheet")? {
+                None => {}
+                Some(Value::Bool(b)) => s.sheet = if b { Some(0) } else { None },
+                Some(v) => match v.num() {
+                    Some(c) if c >= 1.0 && c <= 1000.0 && c == c.trunc() => s.sheet = Some(c as usize),
+                    _ => return Err(format!("render: sheet= is true, false or a column count from 1 to 1000, not {}", v.show())),
+                },
+            }
+            if let Some(v) = a.get(None, "anims")? {
+                s.anims = parse_anims(&v)?;
+                let total: usize = s.anims.iter().map(|x| x.frames).sum();
+                if total > 10_000 {
+                    return Err(format!("render: the anims add up to {} frames; at most 10000", total));
+                }
+                if let Some(f) = a.num(None, "frames")? {
+                    if f as usize != total {
+                        return Err(format!("render: frames={} but the anims add up to {}; leave frames= out, the anims set it", fmt_num(f), total));
+                    }
+                }
+                s.frames = total;
+                // The first pass runs before the animations are known: from here on it sees frame 0
+                // of the first one, as the real frame 0 will.
+                if it.opts.anim.is_empty() {
+                    let (name, n, fps) = (s.anims[0].name.clone(), s.anims[0].frames, s.anims[0].fps.unwrap_or(s.fps));
+                    it.set_global("anim", Value::Str(name.as_str().into()));
+                    it.set_global("frames", Value::Num(n as f64));
+                    it.set_global("fps", Value::Num(fps));
+                }
+            }
             Ok(Value::Nothing)
         })(),
 

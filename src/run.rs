@@ -5,7 +5,7 @@ use crate::check::{self, fmt, fmt_pt, PartReport};
 use crate::json::Json;
 use crate::lang::{self, Assets, RunOpts};
 use crate::render;
-use crate::scene::Scene;
+use crate::scene::{Anim, Scene};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -23,8 +23,122 @@ pub struct Job {
     pub fps: Option<f64>,
     pub full: bool,
     pub ascii: Option<usize>,
-    /// Keep frame 0 as RGBA (for the MCP server to show).
+    /// Keep frame 0 as RGBA (for the MCP server to show); with a sprite sheet, the sheet.
     pub keep_image: bool,
+    /// Write .png outputs as a sprite sheet even if the script does not ask for one.
+    pub sheet: bool,
+}
+
+/// Frame `f` of a run as the script sees it: its animation, and its frame, frame count and fps
+/// within that animation (the whole run when there are no animations).
+fn frame_ctx(anims: &[Anim], f: usize, frames: usize, fps: f64) -> (Rc<str>, usize, usize, f64) {
+    let mut start = 0;
+    for a in anims {
+        if f < start + a.frames {
+            return (a.name.as_str().into(), f - start, a.frames, a.fps.unwrap_or(fps));
+        }
+        start += a.frames;
+    }
+    ("".into(), f, frames, fps)
+}
+
+/// Where each frame goes in a sprite sheet: every animation starts a new row.
+struct SheetLayout {
+    cols: usize,
+    rows: usize,
+    cells: Vec<(usize, usize)>,
+}
+
+fn sheet_layout(anims: &[Anim], frames: usize, cols: usize, cell_w: usize) -> SheetLayout {
+    let groups: Vec<usize> = if anims.is_empty() { vec![frames] } else { anims.iter().map(|a| a.frames).collect() };
+    let longest = groups.iter().copied().max().unwrap_or(1);
+    // Automatic columns: the longest animation on one row, wrapped at about 4096 pixels.
+    let cols = if cols > 0 { cols } else { longest.min((4096 / cell_w.max(1)).max(1)) };
+    let mut cells = Vec::with_capacity(frames);
+    let mut row = 0;
+    for n in groups {
+        for k in 0..n {
+            cells.push((k % cols, row + k / cols));
+        }
+        row += n.div_ceil(cols);
+    }
+    SheetLayout { cols, rows: row.max(1), cells }
+}
+
+fn compose_sheet(l: &SheetLayout, pw: usize, ph: usize, frames: &[&[u8]]) -> Vec<u8> {
+    let sw = l.cols * pw;
+    let mut out = vec![0u8; sw * l.rows * ph * 4];
+    for (fr, &(c, r)) in frames.iter().zip(&l.cells) {
+        for y in 0..ph {
+            let d = ((r * ph + y) * sw + c * pw) * 4;
+            out[d..d + pw * 4].copy_from_slice(&fr[y * pw * 4..(y + 1) * pw * 4]);
+        }
+    }
+    out
+}
+
+/// The sheet's frame data in the TexturePacker / Aseprite JSON-hash form that Phaser, PixiJS and
+/// most engine importers read, with per-frame durations, frame tags and PixiJS animations.
+fn sheet_json(l: &SheetLayout, pw: usize, ph: usize, groups: &[(String, usize, usize, f64)], image: &str) -> Json {
+    let rect = |x: usize, y: usize| {
+        let mut r = Json::obj();
+        r.set("x", Json::Num(x as f64));
+        r.set("y", Json::Num(y as f64));
+        r.set("w", Json::Num(pw as f64));
+        r.set("h", Json::Num(ph as f64));
+        r
+    };
+    let size = |w: usize, h: usize| {
+        let mut s = Json::obj();
+        s.set("w", Json::Num(w as f64));
+        s.set("h", Json::Num(h as f64));
+        s
+    };
+    let mut frames = Json::obj();
+    let mut animations = Json::obj();
+    let mut tags = Vec::new();
+    for (name, from, n, fps) in groups {
+        let mut names = Vec::new();
+        for k in 0..*n {
+            let (c, r) = l.cells[from + k];
+            let mut f = Json::obj();
+            f.set("frame", rect(c * pw, r * ph));
+            f.set("rotated", Json::Bool(false));
+            f.set("trimmed", Json::Bool(false));
+            f.set("spriteSourceSize", rect(0, 0));
+            f.set("sourceSize", size(pw, ph));
+            f.set("duration", Json::Num((1000.0 / fps).round()));
+            let id = format!("{}_{}", name, k);
+            frames.set(&id, f);
+            names.push(Json::str(id));
+        }
+        animations.set(name, Json::Arr(names));
+        let mut t = Json::obj();
+        t.set("name", Json::str(name.clone()));
+        t.set("from", Json::Num(*from as f64));
+        t.set("to", Json::Num((from + n - 1) as f64));
+        t.set("direction", Json::str("forward"));
+        tags.push(t);
+    }
+    let mut grid = Json::obj();
+    grid.set("columns", Json::Num(l.cols as f64));
+    grid.set("rows", Json::Num(l.rows as f64));
+    grid.set("cellWidth", Json::Num(pw as f64));
+    grid.set("cellHeight", Json::Num(ph as f64));
+    let mut meta = Json::obj();
+    meta.set("app", Json::str("plume"));
+    meta.set("version", Json::str(crate::cli::VERSION));
+    meta.set("image", Json::str(image));
+    meta.set("format", Json::str("RGBA8888"));
+    meta.set("size", size(l.cols * pw, l.rows * ph));
+    meta.set("scale", Json::str("1"));
+    meta.set("frameTags", Json::Arr(tags));
+    meta.set("grid", grid);
+    let mut j = Json::obj();
+    j.set("frames", frames);
+    j.set("animations", animations);
+    j.set("meta", meta);
+    j
 }
 
 pub struct Outcome {
@@ -81,14 +195,22 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
     if let Err(e) = lang::apply_sets(&mut stmts, &job.sets) {
         return fail(e.to_string(), t0);
     }
-    let opts = |t: f64, frame: usize, frames: usize, fps: f64, tol: f64| RunOpts { t, frame, frames, fps, base_dir: job.base_dir.clone(), tol };
+    let base = |tol: f64| RunOpts { base_dir: job.base_dir.clone(), tol, ..Default::default() };
     let eval = |o: RunOpts| lang::eval_frame(&stmts, o, assets.clone());
-    let mut scene = match eval(opts(0.0, 0, job.frames.unwrap_or(1), job.fps.unwrap_or(24.0), 0.05)) {
+    let mut scene = match eval(RunOpts { frames: job.frames.unwrap_or(1), fps: job.fps.unwrap_or(24.0), ..base(0.05) }) {
         Ok(s) => s,
         Err(e) => return fail(e.to_string(), t0),
     };
+    let anims = scene.settings.anims.clone();
+    if !anims.is_empty() && job.frames.is_some() {
+        return fail("--frames does not go with render(anims=), which sets the frame count; for a quick look use --preview".into(), t0);
+    }
     let frames = job.frames.unwrap_or(scene.settings.frames).max(1);
     let fps = job.fps.unwrap_or(scene.settings.fps);
+    let frame_opts = |f: usize, tol: f64| {
+        let (anim, frame, n, fps) = frame_ctx(&anims, f, frames, fps);
+        RunOpts { t: frame as f64 / fps, frame, frames: n, fps, anim, ..base(tol) }
+    };
     let mut scale = job.scale.unwrap_or(scene.settings.scale);
     if job.preview {
         scale = scale.min(400.0 / scene.settings.width.max(scene.settings.height));
@@ -98,9 +220,9 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
         return fail(format!("the picture would be {} x {} pixels; at most 16384 on a side and 100 million in all (lower canvas size or scale)", pw, ph), t0);
     }
     let tol = if scale > 4.0 { 0.2 / scale } else { 0.05 };
-    // Re-run frame 0 when the script needs the real frame count or a finer tolerance.
-    if frames != job.frames.unwrap_or(1) || tol != 0.05 {
-        scene = match eval(opts(0.0, 0, frames, fps, tol)) {
+    // Re-run frame 0 when the script needs the real frame count, its animation or a finer tolerance.
+    if frames != job.frames.unwrap_or(1) || tol != 0.05 || !anims.is_empty() {
+        scene = match eval(frame_opts(0, tol)) {
             Ok(s) => s,
             Err(e) => return fail(e.to_string(), t0),
         };
@@ -123,7 +245,18 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
             return fail(format!("cannot write {}: outputs are .png, .svg, .gif or .apng", p.display()), t0);
         }
     }
-    let transparent = scene.settings.transparent;
+    // A sprite sheet: every frame in one PNG, plus a JSON file of where each frame is.
+    let sheet_cols = if job.sheet { Some(scene.settings.sheet.unwrap_or(0)) } else { scene.settings.sheet };
+    let sheet = sheet_cols.filter(|_| job.outs.iter().any(|p| ext(p) == "png")).map(|c| sheet_layout(&anims, frames, c, pw));
+    if let Some(l) = &sheet {
+        let (sw, sh) = (l.cols * pw, l.rows * ph);
+        if sw > 16384 || sh > 16384 || sw * sh > 100_000_000 || pw * ph * 4 * frames > MAX_FRAME_BYTES {
+            return fail(format!("the sprite sheet would be {} x {} pixels ({} columns, {} rows of {} x {}); at most 16384 on a side and 100 million in all: set render(sheet=columns), use fewer frames or a smaller scale", sw, sh, l.cols, l.rows, pw, ph), t0);
+        }
+    }
+    // Sprites need clear pixels around them: a sheet with no background is transparent.
+    let transparent = scene.settings.transparent || (sheet.is_some() && scene.settings.background.is_none());
+    scene.settings.transparent = transparent;
     let mut rgba0: Option<Vec<u8>> = None;
     if needs_raster {
         let cv = render::render(&scene, scale);
@@ -133,14 +266,17 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
     let mut scenes: Vec<Scene> = Vec::new();
     if animated {
         for f in 0..frames {
-            let sc = if f == 0 {
+            let mut sc = if f == 0 {
                 scene.clone()
             } else {
-                match eval(opts(f as f64 / fps, f, frames, fps, tol)) {
+                let o = frame_opts(f, tol);
+                let at = if o.anim.is_empty() { format!("frame {}", f) } else { format!("frame {} ({} frame {})", f, o.anim, o.frame) };
+                match eval(o) {
                     Ok(s) => s,
-                    Err(e) => return fail(format!("frame {}: {}", f, e), t0),
+                    Err(e) => return fail(format!("{}: {}", at, e), t0),
                 }
             };
+            sc.settings.transparent = transparent;
             if job.outs.iter().any(|p| ext(p) != "svg") {
                 let rgba = if f == 0 { rgba0.clone().unwrap_or_default() } else { render::to_rgba8(&render::render(&sc, scale), transparent) };
                 all_frames.push(rgba);
@@ -148,6 +284,10 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
             scenes.push(sc);
         }
     }
+    let sheet_rgba = sheet.as_ref().map(|l| {
+        let fr: Vec<&[u8]> = if animated { all_frames.iter().map(|f| f.as_slice()).collect() } else { vec![rgba0.as_deref().unwrap_or(&[])] };
+        compose_sheet(l, pw, ph, &fr)
+    });
     for p in &job.outs {
         if let Some(dir) = p.parent() {
             if !dir.as_os_str().is_empty() && !dir.exists() {
@@ -159,6 +299,29 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
         let e = ext(p);
         let res: Result<(), String> = (|| {
             match e.as_str() {
+                "png" if sheet.is_some() => {
+                    let l = sheet.as_ref().unwrap();
+                    let (sw, sh) = (l.cols * pw, l.rows * ph);
+                    write(p, &crate::codec::png::encode_png(sw as u32, sh as u32, sheet_rgba.as_deref().unwrap_or(&[]), true))?;
+                    written.push(p.display().to_string());
+                    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "sprite".into());
+                    let groups: Vec<(String, usize, usize, f64)> = if anims.is_empty() {
+                        vec![(stem, 0, frames, fps)]
+                    } else {
+                        let mut from = 0;
+                        anims
+                            .iter()
+                            .map(|a| {
+                                from += a.frames;
+                                (a.name.clone(), from - a.frames, a.frames, a.fps.unwrap_or(fps))
+                            })
+                            .collect()
+                    };
+                    let image = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                    let jp = p.with_extension("json");
+                    write(&jp, sheet_json(l, pw, ph, &groups, &image).dump().as_bytes())?;
+                    written.push(jp.display().to_string());
+                }
                 "png" if animated => {
                     for (f, fr) in all_frames.iter().enumerate() {
                         let fp = numbered(p, f);
@@ -203,7 +366,10 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
         }
     }
     if job.keep_image {
-        image = rgba0.map(|r| (pw as u32, ph as u32, r));
+        image = match (&sheet, sheet_rgba) {
+            (Some(l), Some(s)) => Some(((l.cols * pw) as u32, (l.rows * ph) as u32, s)),
+            _ => rgba0.map(|r| (pw as u32, ph as u32, r)),
+        };
     }
     notes.dedup();
     for n in notes {
@@ -233,6 +399,31 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
         j.set("frames", Json::Num(frames as f64));
         j.set("fps", Json::Num(fps));
     }
+    if !anims.is_empty() {
+        j.set(
+            "anims",
+            Json::Arr(
+                anims
+                    .iter()
+                    .map(|a| {
+                        let mut o = Json::obj();
+                        o.set("name", Json::str(a.name.clone()));
+                        o.set("frames", Json::Num(a.frames as f64));
+                        o.set("fps", Json::Num(a.fps.unwrap_or(fps)));
+                        o
+                    })
+                    .collect(),
+            ),
+        );
+    }
+    if let Some(l) = &sheet {
+        let mut o = Json::obj();
+        o.set("columns", Json::Num(l.cols as f64));
+        o.set("rows", Json::Num(l.rows as f64));
+        o.set("cell", Json::Arr(vec![Json::Num(pw as f64), Json::Num(ph as f64)]));
+        o.set("size", Json::Arr(vec![Json::Num((l.cols * pw) as f64), Json::Num((l.rows * ph) as f64)]));
+        j.set("sheet", o);
+    }
     if !scene.warnings.is_empty() {
         j.set("warnings", Json::Arr(scene.warnings.iter().map(|w| Json::str(w.clone())).collect()));
     }
@@ -255,6 +446,13 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
         if scene.lights.is_empty() { String::new() } else { format!(", {} light{}", scene.lights.len(), if scene.lights.len() == 1 { "" } else { "s" }) },
         if frames > 1 { format!(", {} frames at {} fps", frames, fmt(fps)) } else { String::new() }
     );
+    if !anims.is_empty() {
+        let list: Vec<String> = anims.iter().map(|a| format!("{} {}{}", a.name, a.frames, a.fps.map(|f| format!(" at {} fps", fmt(f))).unwrap_or_default())).collect();
+        text.push_str(&format!("anims: {}\n", list.join(", ")));
+    }
+    if let Some(l) = &sheet {
+        text.push_str(&format!("sheet: {} x {} cells of {} x {} px ({} x {})\n", l.cols, l.rows, pw, ph, l.cols * pw, l.rows * ph));
+    }
     for r in &reports {
         text.push_str(&part_line(r));
         text.push('\n');

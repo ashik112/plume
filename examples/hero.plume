@@ -1,0 +1,66 @@
+# A game sprite: a little adventurer with idle, walk and jump on one sprite sheet.
+#   plume eval --out hero.png hero.plume   ->  hero.png (the sheet) and hero.json (frames, tags, durations)
+canvas(64, 64)
+render(scale=2, sheet=true, anims=[("idle", 4, 6), ("walk", 8, 12), ("jump", 6, 10)])
+
+# Where we are in the cycle, and the pose for this frame: body bob (up is negative),
+# leg and arm swing in degrees from straight down (positive swings forward). The jump is only the pose:
+# the game moves the sprite up and down.
+_p = 2 * pi * frame / frames
+_walk = anim == "walk"
+_jump = anim == "jump"
+_dy = [3, -2, -3, -3, -2, 2][frame] if _jump else (-1.5 * (1 - abs(sin(_p))) if _walk else 0.4 * (1 - cos(_p)))
+_leg_f = [12, 25, 38, 38, 18, 14][frame] if _jump else (30 * sin(_p) if _walk else 0)
+_leg_b = [-12, -22, -32, -32, -14, -12][frame] if _jump else (-30 * sin(_p) if _walk else 0)
+_leg_l = [9, 12, 10, 10, 12, 9.5][frame] if _jump else 11
+_arm_f = [-30, -75, -60, 35, 60, -20][frame] if _jump else (-28 * sin(_p) if _walk else 6 + 4 * sin(_p))
+_arm_b = [-40, -85, -70, 25, 50, -30][frame] if _jump else (28 * sin(_p) if _walk else -30 - 4 * sin(_p))
+_flap = [0, 4, 6, 6, -3, 0][frame] if _jump else (2.2 * sin(2 * _p) if _walk else 0.8 * sin(_p))
+
+_ink = "#23202e"
+_skin = "#ffd2a8"
+_cloth = "#3d7dd8"
+_cloth_b = "#2c5fb0"
+_pants = "#34406a"
+_pants_b = "#262f50"
+_boot = "#7a4524"
+_hair = "#6b3d1f"
+_cape = "#e0453a"
+
+# A limb: a capsule from a joint, `a` degrees from straight down, `l` long, `w` wide.
+def tip(at, a, l) = (at[0] + sin(radians(a)) * l, at[1] + cos(radians(a)) * l)
+def limb(at, a, l, w) = rect(w, l + w, r=w / 2, rot=-a, at=mid(at, tip(at, a, l)))
+def boot(at, a, l) = rect(9, 5, r=[1.5, 2.5, 2.5, 1.5], rot=-a * 0.4, at=(tip(at, a, l)[0] + 1.6, tip(at, a, l)[1] + 1))
+
+_hip_f = (34.5, 44 + _dy)
+_hip_b = (29.5, 44 + _dy)
+_sh_f = (35, 32.5 + _dy)
+_sh_b = (27.5, 32.5 + _dy)
+
+shadow = ellipse(13 * (1 + _dy / 40), 2.4, at=(32, 59.5)) | fill((0.1, 0.08, 0.2, 0.25))
+
+cape = poly([(31, 29 + _dy), (24, 31 + _dy), (17 - _flap, 46 + _dy - _flap * 0.6), (22 - _flap * 0.5, 48 + _dy), (30, 43 + _dy)]) | round(2.5)
+  | fill(_cape) | stroke(_ink, w=1.2)
+
+# The far side: arm, leg and boot, a shade darker.
+arm_b = limb(_sh_b, _arm_b, 8.5, 5) | fill(_cloth_b) | stroke(_ink, w=1.2)
+hand_b = circle(2.6, at=tip(_sh_b, _arm_b, 9)) | fill("#e8b88c") | stroke(_ink, w=1.2)
+leg_b = limb(_hip_b, _leg_b, _leg_l, 6) | fill(_pants_b) | stroke(_ink, w=1.2)
+boot_b = boot(_hip_b, _leg_b, _leg_l) | fill("#5e351b") | stroke(_ink, w=1.2)
+
+# The near side and the body.
+leg_f = limb(_hip_f, _leg_f, _leg_l, 6) | fill(_pants) | stroke(_ink, w=1.2)
+boot_f = boot(_hip_f, _leg_f, _leg_l) | fill(_boot) | stroke(_ink, w=1.2)
+body = rect(17, 16, r=[6, 6, 4, 4], at=(32, 37.5 + _dy)) | fill(_cloth) | stroke(_ink, w=1.2)
+belt = rect(17, 3, at=(32, 42 + _dy)) | fill(_hair)
+buckle = rect(3, 3.4, r=0.6, at=(38.8, 42 + _dy)) | fill("#f2c14e")
+
+head = circle(11.5, at=(33.5, 21 + _dy)) | fill(_skin) | stroke(_ink, w=1.2)
+hair = circle(12.6, at=(32.5, 20 + _dy)) - circle(11.4, at=(38, 25.5 + _dy)) + poly([(36, 9 + _dy), (44, 13 + _dy), (40, 15 + _dy)])
+  | round(1) | fill(_hair) | stroke(_ink, w=1.2)
+eye = ellipse(1.5, 2.4, at=(39.5, 21.5 + _dy)) | fill(_ink)
+glint = circle(0.6, at=(39.9, 20.6 + _dy)) | fill("white")
+blush = ellipse(2.2, 1.2, at=(40.5, 26 + _dy)) | fill("#ff8a8a") | opacity(0.6)
+
+arm_f = limb(_sh_f, _arm_f, 8.5, 5) | fill(_cloth) | stroke(_ink, w=1.2)
+hand_f = circle(2.6, at=tip(_sh_f, _arm_f, 9)) | fill(_skin) | stroke(_ink, w=1.2)

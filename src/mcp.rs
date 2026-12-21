@@ -38,7 +38,7 @@ fn tools() -> Json {
             "render",
             "Run a Plume script, write the picture and show it. `preview` renders 400 px on the long side. `show` is the width of the image sent back (default 512, 0 for none).",
             schema(
-                r#""script":{"type":"string"},"out":{"type":"string","description":".png .svg .gif or .apng"},"preview":{"type":"boolean"},"scale":{"type":"number"},"frames":{"type":"integer"},"show":{"type":"integer"},"cwd":{"type":"string"}"#,
+                r#""script":{"type":"string"},"out":{"type":"string","description":".png .svg .gif or .apng"},"preview":{"type":"boolean"},"scale":{"type":"number"},"frames":{"type":"integer"},"sheet":{"type":"boolean","description":"write the frames as one sprite-sheet PNG plus a .json of frame positions"},"show":{"type":"integer"},"cwd":{"type":"string"}"#,
                 r#""script","out""#,
             ),
         ),
@@ -233,6 +233,7 @@ fn call_tool(name: &str, args: &Json, assets: &Rc<RefCell<Assets>>) -> Json {
                 preview: args.get("preview").and_then(|p| p.as_bool()).unwrap_or(false),
                 scale: args.get("scale").and_then(|s| s.as_f64()),
                 frames: args.get("frames").and_then(|f| f.as_f64()).map(|f| f as usize),
+                sheet: args.get("sheet").and_then(|s| s.as_bool()).unwrap_or(false),
                 keep_image: true,
                 ..Default::default()
             };

@@ -1,0 +1,6 @@
+# The same gap with nothing over it, or only a part drawn under both, still warns.
+canvas(100, 100)
+base = rect(80, 40, at=(50, 50)) | fill("gray")
+a = rect(20, 20, at=(39.8, 50)) | fill("red")
+b = rect(20, 20, at=(60.2, 50)) | fill("blue")
+# check: warning ~ "parts 'a' and 'b' almost touch"

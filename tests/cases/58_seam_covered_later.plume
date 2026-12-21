@@ -1,0 +1,6 @@
+# A gap between two parts is no seam when a part drawn after them covers it.
+canvas(100, 100)
+a = rect(20, 20, at=(39.8, 50)) | fill("red")
+b = rect(20, 20, at=(60.2, 50)) | fill("blue")
+lid = rect(10, 30, at=(50, 50)) | fill("green")
+# check: no warning ~ "almost touch"
