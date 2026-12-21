@@ -1,0 +1,32 @@
+# Pizza seen from above, 400 x 400
+canvas(400, 400, bg="#efe4d2")
+_c = (W / 2, H / 2)
+
+# radii
+_r_crust = 184     # outer edge of the crust
+_r_sauce = 160     # inner edge of the crust / edge of the sauce
+_r_cheese = 148    # edge of the cheese
+_r_pep = 21        # pepperoni radius
+_ring = 96         # distance of pepperoni centres from the middle
+
+crust = circle(_r_crust, at=_c)
+ | fill(radial((0.85, "#f3c77e"), (0.93, "#dca052"), (1, "#a9672b"), r=0.5))
+ | shadow(dy=5, blur=12, color=(0, 0, 0, 0.25))
+
+sauce = circle(_r_sauce, at=_c) | fill("#c8361f")
+
+cheese = blob(_r_cheese, n=16, wobble=0.03, seed=5) | move(_c[0], _c[1])
+ | fill("#f6d36b", pattern="noise", color2="#f9e3a0", scale=18)
+
+# 8 pepperoni, two in each quarter, half-way between the cut lines
+_angles = [22.5 + 45 * k for k in range(8)]
+_pts = [polar(_ring, a, c=_c) for a in _angles]
+pepperoni = circle(_r_pep, at=_pts)
+ | fill(radial("#c43b2c", "#a12b20", r=0.5), pattern="noise", color2="#86201a", scale=5)
+ | stroke("#7d1d16", w=1.5, align="inside")
+ | shadow(dy=2, blur=3, color=(0, 0, 0, 0.3))
+
+# two cuts through the centre: 4 equal slices
+_cut_v = line([(_c[0], _c[1] - _r_crust + 2), (_c[0], _c[1] + _r_crust - 2)], w=3)
+_cut_h = line([(_c[0] - _r_crust + 2, _c[1]), (_c[0] + _r_crust - 2, _c[1])], w=3)
+cuts = _cut_v | add(_cut_h) | fill("#5b3416") | opacity(0.75)

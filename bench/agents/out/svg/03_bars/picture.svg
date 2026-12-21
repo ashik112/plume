@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600px" height="400px" viewBox="0 0 600 400" font-family="Segoe UI, Arial, sans-serif">
+  <!-- Scale: 12.5 px per visit, baseline at y=330. Bars 56 wide on 96 px slots starting x=80. -->
+  <rect x="0" y="0" width="600" height="400" fill="#ffffff"/>
+
+  <text x="300" y="44" text-anchor="middle" font-size="22" font-weight="600" fill="#191919">Visits</text>
+
+  <g fill="#257de0">
+    <!-- Mon 12 -> h=150, top=180 -->
+    <path d="M80,330 V184 Q80,180 84,180 H132 Q136,180 136,184 V330 Z"/>
+    <!-- Tue 19 -> h=237.5, top=92.5 -->
+    <path d="M176,330 V96.5 Q176,92.5 180,92.5 H228 Q232,92.5 232,96.5 V330 Z"/>
+    <!-- Wed 7 -> h=87.5, top=242.5 -->
+    <path d="M272,330 V246.5 Q272,242.5 276,242.5 H324 Q328,242.5 328,246.5 V330 Z"/>
+    <!-- Thu 15 -> h=187.5, top=142.5 -->
+    <path d="M368,330 V146.5 Q368,142.5 372,142.5 H420 Q424,142.5 424,146.5 V330 Z"/>
+    <!-- Fri 10 -> h=125, top=205 -->
+    <path d="M464,330 V209 Q464,205 468,205 H516 Q520,205 520,209 V330 Z"/>
+  </g>
+
+  <line x1="56" y1="330" x2="544" y2="330" stroke="#8c8c8c" stroke-width="1.5"/>
+
+  <g font-size="15" font-weight="600" fill="#191919" text-anchor="middle">
+    <text x="108" y="172">12</text>
+    <text x="204" y="84.5">19</text>
+    <text x="300" y="234.5">7</text>
+    <text x="396" y="134.5">15</text>
+    <text x="492" y="197">10</text>
+  </g>
+
+  <g font-size="15" fill="#666666" text-anchor="middle">
+    <text x="108" y="353">Mon</text>
+    <text x="204" y="353">Tue</text>
+    <text x="300" y="353">Wed</text>
+    <text x="396" y="353">Thu</text>
+    <text x="492" y="353">Fri</text>
+  </g>
+</svg>

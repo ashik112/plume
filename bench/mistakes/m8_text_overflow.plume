@@ -1,0 +1,2 @@
+canvas(400, 400)
+title = text("A headline far too long", size=56, at=(200, 200)) | fill("#1d3557")

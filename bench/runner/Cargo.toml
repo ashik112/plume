@@ -1,0 +1,18 @@
+[package]
+name = "plume-bench-runner"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Standalone: times Plume against Chrome, Inkscape, p5.js and Manim on bench/tasks.
+[workspace]
+
+[[bin]]
+name = "bench-runner"
+path = "main.rs"
+
+[dependencies]
+plume = { path = "../.." }
+
+[profile.release]
+opt-level = 3

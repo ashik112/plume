@@ -1,7 +1,8 @@
 #!/bin/sh
-# Builds Plume from source and installs the binary.
-#   sh tools/install.sh            installs to ~/.local/bin
+# Builds Plume from source and installs the binary and the agent skill.
+#   sh tools/install.sh                     installs to ~/.local/bin
 #   PREFIX=/usr/local sh tools/install.sh   installs to /usr/local/bin
+#   PLUME_NO_SKILL=1 sh tools/install.sh    leaves Claude Code's skills folder alone
 set -eu
 
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -25,13 +26,20 @@ case ":$PATH:" in
     *) echo "note: $bin is not on your PATH; add it to use 'plume' from anywhere" ;;
 esac
 
+skill="$HOME/.claude/skills/plume"
+if [ "${PLUME_NO_SKILL:-}" = "1" ]; then
+    echo "agent skill: copy $here/skills/plume to your agent's skills folder, e.g. $skill"
+else
+    mkdir -p "$skill"
+    cp -r "$here/skills/plume/." "$skill/"
+    echo "saved the agent skill to $skill (Claude Code finds it there; other agents: point them at SKILL.md)"
+fi
+
 cat <<EOF
 
 To use Plume from an MCP client (Claude Code, Claude Desktop, ...):
-  claude mcp add plume -- $bin/plume mcp
+  claude mcp add --scope user plume -- $bin/plume mcp
 or add to the client's config:
   { "mcpServers": { "plume": { "command": "$bin/plume", "args": ["mcp"] } } }
-
-Agent skill: copy $here/skills/plume to your agent's skills folder, e.g.
-  mkdir -p ~/.claude/skills && cp -r "$here/skills/plume" ~/.claude/skills/
+More clients: docs/MCP.md
 EOF

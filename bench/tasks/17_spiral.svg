@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+  <defs>
+    <polygon id="seed" points="0,-8.14 2.35,-2.38 8.56,-1.92 3.8,2.1 5.29,8.14 0,4.86 -5.29,8.14 -3.8,2.1 -8.56,-1.92 -2.35,-2.38"/>
+  </defs>
+  <rect width="400" height="400" fill="#03045e"/>
+  <g fill="#ffd60a">
+    <use href="#seed" x="214" y="200"/>
+    <use href="#seed" x="185.4" y="213.38"/>
+    <use href="#seed" x="202.11" y="175.84"/>
+    <use href="#seed" x="217.05" y="222.21"/>
+    <use href="#seed" x="169.17" y="194.56"/>
+    <use href="#seed" x="228.92" y="181.57"/>
+    <use href="#seed" x="190.41" y="235.78"/>
+    <use href="#seed" x="181.72" y="164.88"/>
+    <use href="#seed" x="239.47" y="214.36"/>
+    <use href="#seed" x="159.1" y="216.94"/>
+    <use href="#seed" x="219.62" y="157.92"/>
+    <use href="#seed" x="214.58" y="246.25"/>
+    <use href="#seed" x="156.29" y="174.76"/>
+    <use href="#seed" x="251.14" y="188.66"/>
+    <use href="#seed" x="168.9" y="244.42"/>
+    <use href="#seed" x="192.69" y="144.48"/>
+    <use href="#seed" x="244.22" y="237.1"/>
+    <use href="#seed" x="140.66" y="202.59"/>
+    <use href="#seed" x="243.15" y="156.85"/>
+    <use href="#seed" x="197.27" y="262.55"/>
+    <use href="#seed" x="158.76" y="150.85"/>
+    <use href="#seed" x="265.1" y="208.57"/>
+    <use href="#seed" x="145" y="238.51"/>
+    <use href="#seed" x="214.84" y="133.04"/>
+    <use href="#seed" x="235" y="260.62"/>
+    <use href="#seed" x="131.92" y="178.53"/>
+    <use href="#seed" x="265.93" y="169.26"/>
+    <use href="#seed" x="171.65" y="268.44"/>
+    <use href="#seed" x="174.21" y="129.15"/>
+    <use href="#seed" x="268.02" y="235.41"/>
+    <use href="#seed" x="124.71" y="220.17"/>
+    <use href="#seed" x="242.55" y="133.21"/>
+    <use href="#seed" x="213.97" y="279.2"/>
+    <use href="#seed" x="135.24" y="150.3"/>
+    <use href="#seed" x="282.51" y="192.78"/>
+    <use href="#seed" x="143.25" y="261.93"/>
+    <use href="#seed" x="200" y="114.84"/>
+    <use href="#seed" x="258.3" y="263.63"/>
+    <use href="#seed" x="112.9" y="192.38"/>
+    <use href="#seed" x="270.25" y="146.1"/>
+    <use href="#seed" x="184.43" y="288.28"/>
+    <use href="#seed" x="151.25" y="123.48"/>
+    <use href="#seed" x="288.68" y="223.76"/>
+    <use href="#seed" x="117.63" y="242.88"/>
+    <use href="#seed" x="232.12" y="111.75"/>
+    <use href="#seed" x="236.34" y="287.72"/>
+    <use href="#seed" x="113.01" y="159.44"/>
+    <use href="#seed" x="292.51" y="170.83"/>
+    <use href="#seed" x="151" y="284.87"/>
+    <use href="#seed" x="178.57" y="103.35"/>
+    <use href="#seed" x="281.9" y="257.35"/>
+    <use href="#seed" x="99.91" y="213.18"/>
+    <use href="#seed" x="265.51" y="121.92"/>
+    <use href="#seed" x="204.49" y="302.78"/>
+    <use href="#seed" x="126.58" y="126.58"/>
+    <use href="#seed" x="304.67" y="204.57"/>
+    <use href="#seed" x="119.03" y="267.94"/>
+    <use href="#seed" x="213.92" y="94.29"/>
+    <use href="#seed" x="261.68" y="288.09"/>
+    <use href="#seed" x="94.13" y="176.53"/>
+  </g>
+</svg>

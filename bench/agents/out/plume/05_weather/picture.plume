@@ -1,0 +1,28 @@
+# Three flat weather icons: sun, cloud, rain. Each icon fits the same 140 x 140 frame,
+# centred in its own third of the 600 x 200 strip.
+canvas(600, 200, bg="#f2f6fb")
+
+_S = 140                          # icon frame size (same for all three)
+_cy = H / 2
+_xs = [W / 6, W / 2, 5 * W / 6]   # 100, 300, 500: even spacing
+
+_sun_c = "#ffc23d"
+_cloud_c = "#a9bed4"
+_rain_c = "#3f8efc"
+
+# --- sun: disk plus 8 rounded rays; the rays reach the frame edge (radius 70)
+_ray = rect(12, 18, r=6, at=(0, -61)) | around(8)
+sun_rays = _ray | move(_xs[0], _cy) | fill(_sun_c)
+sun = circle(42, at=(_xs[0], _cy)) | fill(_sun_c)
+
+# --- cloud: 140 wide, 88 tall, centred on (cx, cy)
+def cloud(cx, cy) = rect(140, 44, r=22, at=(cx, cy + 22)) + circle(38, at=(cx + 8, cy - 6)) + circle(26, at=(cx - 32, cy + 4)) + circle(22, at=(cx + 44, cy + 12))
+
+cloud = cloud(_xs[1], _cy) | fill(_cloud_c)
+
+# --- rain: the same cloud at the top of the frame, three drops below it
+_rtop = _cy - _S / 2                      # 30
+_rbot = _cy + _S / 2                      # 170
+rain_cloud = cloud(_xs[2], _rtop + 44) | fill(_cloud_c)
+_dh = 32
+rain = drop(10, _dh, at=[(_xs[2] - 38, _rbot - _dh / 2 - 10), (_xs[2], _rbot - _dh / 2), (_xs[2] + 38, _rbot - _dh / 2 - 10)]) | fill(_rain_c)

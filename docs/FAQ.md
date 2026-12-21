@@ -1,5 +1,98 @@
 # FAQ
 
+## Using Plume
+
+**How do I install Plume and connect it to Claude, Codex, Cursor or another MCP client?**
+Run the installer from a checkout: `tools/install.sh` on Linux and macOS, `tools\install.ps1` in
+PowerShell on Windows. It builds Plume (you need [Rust](https://rustup.rs)), puts `plume` on your
+PATH, saves the agent skill for Claude Code, and prints the MCP line for your machine. For Claude
+Code that line is `claude mcp add --scope user plume -- plume mcp`. Other clients:
+[docs/MCP.md](MCP.md). Without MCP, any agent with a shell can run `plume eval` directly.
+
+**Do I need to learn the language?**
+No. Your agent does: `plume spec` is the whole language in about a screen, and the skill teaches
+the loop. You ask in plain words ("a round badge that says FRESH, orange, with a dashed rim") and
+the agent writes and checks the script. To edit by hand, scripts are short and readable, and the
+SVG output opens in Inkscape, Illustrator, Figma or a browser.
+
+**Can Plume make animation and video?**
+Animation, yes: `render(frames=48, fps=24)` runs the script once per frame with `t` (seconds)
+and `frame` set, so `| rot(360 * t)` spins a part. `--out f.gif` writes a looping GIF, `f.apng`
+a full-colour animated PNG, and `f.png` numbered frames you can turn into a video with
+`ffmpeg -i f_%04d.png f.mp4`. Plume makes pictures only: no sound, and no video file of its own.
+
+**Can it make game sprites?**
+Yes. `render(sheet=true, anims=[("idle", 4, 6), ("walk", 8, 12)])` writes every frame into one
+transparent PNG plus a JSON file in the TexturePacker/Aseprite form that Phaser and PixiJS load
+directly; it also gives the grid for Godot's and Unity's sprite slicers. Each frame knows its
+animation (`anim`) and its frame within it. See [`examples/hero.plume`](../examples/hero.plume).
+
+**Can it draw characters and organic shapes?**
+Yes, from shapes: circles swept along a spline make a tapering body, blobs and smooth curves make
+leaves and clouds, warps make hand-drawn edges, and booleans join it all into clean outlines.
+The dragon and the sprite in the gallery are examples. It is not a painting tool: no brushes,
+photos or photoreal textures.
+
+**Does it run on Windows, macOS and Linux?**
+It is plain Rust with no dependencies, so it builds natively anywhere Rust does. It is developed,
+tested and benchmarked on Windows; the CI and release workflows build and test it on Linux, macOS
+and Windows.
+
+**What are the system requirements?**
+Any 64-bit machine. The binary is about 1.3 MB and checking a typical picture takes a few
+milliseconds and a few megabytes of memory. No GPU, network, fonts or libraries are needed.
+
+**Which formats does Plume write? What is missing?**
+PNG (with transparency), SVG, GIF, APNG, numbered PNG frames, and sprite sheets with JSON. It
+reads PNG images and TrueType fonts. It does not write PDF, MP4 or WebP, and does not read SVG or
+JPEG.
+
+**Can one part have more than one colour?**
+A part has one fill (a colour, gradient or pattern) and one stroke. Keep differently coloured
+pieces as separate parts: that is also what lets the checks tell you about each one.
+
+**What is missing compared with Illustrator or Inkscape?**
+There is no editing window: Plume is driven by scripts, for agents. It has no brushes, mesh
+gradients, raster filters beyond blur and grain, PDF or print colour (CMYK), and it does not
+import SVG. What it adds: every part is measured and checked, mistakes come back as warnings, and
+a picture is a short script an agent can change by asking.
+
+**How does it compare with the other tools an agent could use?**
+See [bench/results/BENCH.md](../bench/results/BENCH.md): the same 20 pictures drawn with
+Plume, hand-written SVG in Chrome and in Inkscape, p5.js and Manim, plus 8 planted mistakes.
+Plume is 50 to 67 times faster, uses 15 to 116 times less memory and reports all 8 mistakes;
+the others report 1 each. In a test of Claude drawing ten everyday pictures with Plume and with
+hand-written SVG ([bench/agents/RESULTS.md](../bench/agents/RESULTS.md)), the pictures were
+equally good, and the SVG agents spent fewer tokens: when an agent can look at its picture,
+Plume's checks matter most for larger pictures and for mistakes that are easy to miss by eye.
+
+## How it works
+
+**How does it work inside?**
+- **Exact geometry.** Every shape is a polygon region; curves are flattened to 0.05 units.
+  Booleans, strokes and offsets go through one overlay:
+  - points are snapped to a 2^26 integer grid;
+  - edges are snap-rounded through hot pixels (Hobby; Guibas–Marimont), then cut where they
+    touch;
+  - winding numbers come from an exact i128 ray cast, and edges are linked by sharpest left
+    turn.
+
+  Touching, overlapping and coincident edges are the cases that break floating-point clippers,
+  and they come out right here. Two boxes sharing an edge union into one contour.
+- **Strokes and offsets** are unions of convex pieces: a quad per edge, a wedge per join, and
+  caps. A shape shrinks by boolean difference with that band.
+- **Rendering:** an exact-area coverage rasterizer (anti-aliasing with no supersampling, and no
+  seams between abutting shapes); premultiplied sRGB compositing that matches browsers; CSS-style
+  Gaussian shadows; bevels lit from a height field built from a distance transform; lights shaded
+  by soft shadows traced through a distance field.
+- **Checks** rasterize every part's silhouette at low resolution. A part's visible share is
+  measured against everything drawn after it, text contrast against the colour behind the text,
+  and off-canvas area exactly by intersection. A gap between parts is reported only where it
+  would show: not where a later opaque part covers it.
+- **Everything is built in:** DEFLATE, PNG/APNG, GIF with an Oklab palette and dithering that
+  stays still between frames, a TrueType reader with kerning, a stroke font, JSON, and the MCP
+  server. There are no crates.
+
 **Why a new language instead of SVG?**
 SVG describes a picture well but says nothing back. An agent that writes SVG can't tell that a
 label runs off the edge, that a shape sits behind another, or that two parts miss each other by
@@ -73,7 +166,7 @@ same. Lighting, vignette and film grain stay in the PNG only, and
 
 **How fast is it?**
 Checking a typical illustration takes 2–70 ms. Rendering a 1000-px picture takes 50–450 ms on a
-6-core desktop, with rows spread over all cores. See the benchmarks in the README.
+6-core desktop, with rows spread over all cores. Against other tools: [bench/results/BENCH.md](../bench/results/BENCH.md).
 
 **How big can a picture be?**
 Up to 16384 px on a side and 100 million pixels. Animations held in memory for GIF/APNG are

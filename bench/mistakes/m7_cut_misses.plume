@@ -1,0 +1,2 @@
+canvas(400, 400)
+ring = circle(120, at=(200, 200)) | cut(circle(60, at=(500, 200))) | fill("#e63946")

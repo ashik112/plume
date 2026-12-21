@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400" role="img" aria-labelledby="t d">
+  <title id="t">Donut chart: 100 users</title>
+  <desc id="d">Four segments clockwise from 12 o'clock: 40% blue, 30% orange, 20% aqua, 10% yellow.</desc>
+  <rect width="400" height="400" fill="#ffffff"/>
+  <g stroke="#ffffff" stroke-width="4" stroke-linejoin="round">
+    <!-- 40%: 0 to 144 degrees -->
+    <path fill="#257de0" d="M200,30 A170,170 0 0 1 299.923,337.533 L261.717,284.947 A105,105 0 0 0 200,95 Z"/>
+    <!-- 30%: 144 to 252 degrees -->
+    <path fill="#f47230" d="M299.923,337.533 A170,170 0 0 1 38.320,252.533 L100.139,232.447 A105,105 0 0 0 261.717,284.947 Z"/>
+    <!-- 20%: 252 to 324 degrees -->
+    <path fill="#00b894" d="M38.320,252.533 A170,170 0 0 1 100.077,62.467 L138.283,115.053 A105,105 0 0 0 100.139,232.447 Z"/>
+    <!-- 10%: 324 to 360 degrees -->
+    <path fill="#f2a600" d="M100.077,62.467 A170,170 0 0 1 200,30 L200,95 A105,105 0 0 0 138.283,115.053 Z"/>
+  </g>
+  <text x="200" y="200" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="30" font-weight="600" fill="#191919">100 users</text>
+</svg>

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+  <defs>
+    <radialGradient id="crustGrad" cx="200" cy="200" r="188" gradientUnits="userSpaceOnUse">
+      <stop offset="0.86" stop-color="#e8b86a"/>
+      <stop offset="0.94" stop-color="#d99a4a"/>
+      <stop offset="1" stop-color="#b8762e"/>
+    </radialGradient>
+    <radialGradient id="cheeseGrad" cx="200" cy="200" r="156" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fbe08c"/>
+      <stop offset="0.85" stop-color="#f5cf62"/>
+      <stop offset="1" stop-color="#eab94a"/>
+    </radialGradient>
+    <g id="pep">
+      <circle r="19" fill="#b3261e" stroke="#7d1712" stroke-width="2"/>
+      <circle cx="-6" cy="-5" r="2.6" fill="#8a1c15"/>
+      <circle cx="6" cy="-3" r="2" fill="#8a1c15"/>
+      <circle cx="-2" cy="7" r="2.4" fill="#8a1c15"/>
+      <circle cx="8" cy="8" r="1.6" fill="#8a1c15"/>
+      <circle cx="-9" cy="4" r="1.5" fill="#8a1c15"/>
+    </g>
+  </defs>
+
+  <!-- background -->
+  <rect width="400" height="400" fill="#ffffff"/>
+
+  <!-- crust ring -->
+  <circle cx="200" cy="200" r="188" fill="url(#crustGrad)" stroke="#9c6226" stroke-width="2"/>
+
+  <!-- tomato sauce -->
+  <circle cx="200" cy="200" r="166" fill="#c8392b"/>
+
+  <!-- cheese -->
+  <circle cx="200" cy="200" r="156" fill="url(#cheeseGrad)"/>
+
+  <!-- 8 pepperoni on a ring of radius 97 at 22.5 + 45k degrees -->
+  <use href="#pep" x="289.62" y="237.12"/>
+  <use href="#pep" x="237.12" y="289.62"/>
+  <use href="#pep" x="162.88" y="289.62"/>
+  <use href="#pep" x="110.38" y="237.12"/>
+  <use href="#pep" x="110.38" y="162.88"/>
+  <use href="#pep" x="162.88" y="110.38"/>
+  <use href="#pep" x="237.12" y="110.38"/>
+  <use href="#pep" x="289.62" y="162.88"/>
+
+  <!-- two cut lines: 4 equal slices -->
+  <g stroke="#6b3d14" stroke-width="3" stroke-linecap="round">
+    <line x1="200" y1="13" x2="200" y2="387"/>
+    <line x1="13" y1="200" x2="387" y2="200"/>
+  </g>
+</svg>

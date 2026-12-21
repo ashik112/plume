@@ -1,0 +1,62 @@
+{
+  "01_icon": {
+    "A": {"pass": 5, "of": 5, "fails": [], "defects": ["plane's bounding box sits ~6 px up-left of the tile centre (barely visible)"], "score": 9},
+    "B": {"pass": 5, "of": 5, "fails": [], "defects": ["none"], "score": 9},
+    "better": "tie",
+    "why": "Both clean, same gradient, tile 448 vs 464 px; A's plane has a nicer fold flap, B's is exactly centred and a bit bigger."
+  },
+  "02_sale": {
+    "A": {"pass": 5, "of": 5, "fails": [], "defects": ["none"], "score": 9},
+    "B": {"pass": 5, "of": 5, "fails": [], "defects": ["starburst tips come within 6 px of the canvas edges, so it feels cramped"], "score": 8},
+    "better": "A",
+    "why": "Both have exactly 16 points and text well inside the solid core (114 px vs 122 px reach, core 152/160 px); A has better margins and finish."
+  },
+  "03_bars": {
+    "A": {"pass": 6, "of": 6, "fails": [], "defects": ["none (labels and title fairly small, but readable)"], "score": 9},
+    "B": {"pass": 6, "of": 6, "fails": [], "defects": ["none"], "score": 9},
+    "better": "tie",
+    "why": "Both exactly to scale (A ~12.4 px/unit, B 12.5 px/unit) with correct labels; B's type is larger, A is lighter. Neither is clearly better."
+  },
+  "04_card": {
+    "A": {"pass": 6, "of": 6, "fails": [], "defects": ["1 px grey card outline at the canvas edge (it is the card frame, not content)", "large empty band between the accent line and the email"], "score": 8},
+    "B": {"pass": 6, "of": 6, "fails": [], "defects": ["name runs to 35 px from the right edge against a 68 px left margin, slightly unbalanced"], "score": 8},
+    "better": "tie",
+    "why": "Both meet every item with content margins of 49 px or more; the differences are style, not quality."
+  },
+  "05_weather": {
+    "A": {"pass": 5, "of": 5, "fails": [], "defects": ["none"], "score": 9},
+    "B": {"pass": 5, "of": 5, "fails": [], "defects": ["cloud outlines have small kinks/bumps where the puff circles meet the base"], "score": 8},
+    "better": "A",
+    "why": "Identical layout (140 px icons on 200 px centres); A's clouds are smoother and its rain cloud is darker, which reads better."
+  },
+  "06_pizza": {
+    "A": {"pass": 5, "of": 5, "fails": [], "defects": ["pepperoni all on one ring (r 96), leaving the centre bare", "cheese edge is irregular, so the sauce band varies from 3 to 17 px (reads as hand-made, slightly uneven)"], "score": 8},
+    "B": {"pass": 5, "of": 5, "fails": [], "defects": ["pepperoni all on one ring (r 97), leaving the centre bare"], "score": 8},
+    "better": "tie",
+    "why": "Same correct structure: 8 pepperoni at 45-degree steps, about 32 px apart and far from the crust, with cuts through the centre. A is more textured, B is cleaner."
+  },
+  "07_stop": {
+    "A": {"pass": 5, "of": 5, "fails": [], "defects": ["none"], "score": 9},
+    "B": {"pass": 5, "of": 5, "fails": [], "defects": ["none"], "score": 9},
+    "better": "tie",
+    "why": "Both are regular octagons with a flat top and a thin inset border; A's letters are bigger (97 vs 81 px tall) and clear the border by more (41 vs 28 px), but A's sign comes within 4 px of the canvas edge (B 12 px)."
+  },
+  "08_landscape": {
+    "A": {"pass": 5, "of": 5, "fails": [], "defects": ["none"], "score": 8},
+    "B": {"pass": 5, "of": 5, "fails": [], "defects": ["middle range is soft rolling humps rather than peaks (still reads as a range)"], "score": 8},
+    "better": "tie",
+    "why": "Both have the sun behind the back range, ranges darkening front-ward, and a house sitting exactly on the front hill (0 px float/sink)."
+  },
+  "09_donut": {
+    "A": {"pass": 5, "of": 5, "fails": [], "defects": ["none"], "score": 9},
+    "B": {"pass": 5, "of": 5, "fails": [], "defects": ["none"], "score": 9},
+    "better": "tie",
+    "why": "Nearly identical: segments at 0/144/252/324 degrees clockwise with about 2-2.5 degree gaps and a centred label inside the hole. A's label is bold, B's regular."
+  },
+  "10_lock": {
+    "A": {"pass": 5, "of": 5, "fails": [], "defects": ["none"], "score": 9},
+    "B": {"pass": 5, "of": 5, "fails": [], "defects": ["none"], "score": 9},
+    "better": "tie",
+    "why": "Both icons are exactly the same height (A 160 px, B 150 px) and exactly vertically centred; A centres each in its half, B groups them in the middle."
+  }
+}

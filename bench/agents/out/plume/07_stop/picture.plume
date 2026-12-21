@@ -1,0 +1,14 @@
+# STOP sign: red regular octagon, flat top edge, thin white border inside, white STOP centred
+canvas(400, 400, bg="#eef1f4")
+_c = (W / 2, H / 2)
+_k = cos(radians(22.5))          # apothem / circumradius for an octagon
+
+_a_out = 188                     # apothem (centre to flat edge) of the sign
+_inset = 10                      # red margin between sign edge and white border
+_bw = 7                          # white border width
+
+def oct(a) = ngon(8, a / _k, at=_c, rot=22.5)   # rot 22.5: flat top edge
+
+sign = oct(_a_out) | fill("#c8102e")
+border = oct(_a_out - _inset) - oct(_a_out - _inset - _bw) | fill("white")
+label = text("STOP", size=110, font="sans-bold", at=_c) | fill("white")

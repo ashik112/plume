@@ -1,0 +1,27 @@
+# Business card, 700 x 400: avatar left, name/title/email right, thin accent line
+canvas(700, 400, bg="#fbfaf7")
+
+_ink = "#1f2933"
+_muted = "#5b6670"
+_accent = "#e0603a"
+_pad = 24
+
+# Avatar placeholder
+_ac = (168, 200)
+_ar = 100
+avatar = circle(_ar, at=_ac) | fill("#e6e9ee")
+_head = circle(36, at=(_ac[0], _ac[1] - 22))
+_body = ellipse(66, 52, at=(_ac[0], _ac[1] + 70))
+_disc = circle(_ar, at=_ac)
+silhouette = (_head + _body) | intersect(_disc) | fill("#b7bfca")
+avatar_rim = circle(_ar, at=_ac) | fill("none") | stroke("#d3d8df", w=2, align="inside")
+
+# Text column
+_tx = 310
+name = text("Maya Chen", size=60, weight=0.12, align="left", anchor="top_left", at=(_tx, 98)) | fill(_ink)
+title = text("Product Designer", size=28, weight=0.08, align="left", anchor="top_left", at=(_tx, 190)) | fill(_muted)
+
+# Thin accent line under the title
+accent = line([(_tx, 250), (_tx + 90, 250)], w=3, cap="round") | fill(_accent)
+
+email = text("maya@studio.io", size=24, weight=0.08, align="left", anchor="bottom_left", at=(_tx, H - 60)) | fill(_ink)

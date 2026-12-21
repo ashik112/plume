@@ -1,0 +1,29 @@
+# Visits per weekday: a 600 x 400 bar chart, bars to scale
+canvas(600, 400, bg="#ffffff")
+
+_days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+_vals = [12, 19, 7, 15, 10]
+_n = len(_vals)
+
+_base = 340                # baseline y
+_left = 60                 # plot area x range
+_right = 540
+_slot = (_right - _left) / _n
+_bw = 56                   # bar width
+_k = 12.5                  # pixels per visit (same for every bar)
+def _cx(i) = _left + _slot * (i + 0.5)
+
+_ink = "#191919"
+_ink2 = "#666666"
+_bar = "#257de0"
+
+title = text("Visits", size=32, weight=0.12, at=(W / 2, 40)) | fill(_ink)
+
+bars = [rect(_bw, _vals[i] * _k, r=[4, 4, 0, 0], anchor="bottom", at=(_cx(i), _base)) for i in range(_n)] | fill(_bar)
+
+# 2 px rule just under the bars (y 340..342), so it hides none of their height
+baseline = line([(_left - 20, _base + 1), (_right + 20, _base + 1)], w=2, cap="butt") | fill(_ink2)
+
+values = [text(str(_vals[i]), size=20, anchor="bottom", at=(_cx(i), _base - _vals[i] * _k - 4)) for i in range(_n)] | fill(_ink)
+
+days = [text(_days[i], size=20, anchor="top", at=(_cx(i), _base + 12)) for i in range(_n)] | fill(_ink2)

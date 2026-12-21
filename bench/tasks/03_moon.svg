@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+  <defs>
+    <mask id="bite">
+      <rect width="400" height="400" fill="white"/>
+      <circle cx="250" cy="165" r="110" fill="black"/>
+    </mask>
+  </defs>
+  <rect width="400" height="400" fill="#14213d"/>
+  <circle cx="200" cy="200" r="120" fill="#fca311" mask="url(#bite)"/>
+  <g fill="white">
+    <circle cx="320" cy="90" r="5"/>
+    <circle cx="340" cy="260" r="5"/>
+    <circle cx="290" cy="320" r="5"/>
+    <circle cx="90" cy="80" r="5"/>
+    <circle cx="60" cy="300" r="5"/>
+  </g>
+</svg>

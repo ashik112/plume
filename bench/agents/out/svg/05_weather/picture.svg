@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200" viewBox="0 0 600 200">
+  <rect width="600" height="200" fill="#F4F7FB"/>
+
+  <!-- Sun: 140 x 140 box centred at (100,100) -->
+  <g>
+    <g stroke="#FDB813" stroke-width="10" stroke-linecap="round">
+      <line x1="152" y1="100" x2="165" y2="100"/>
+      <line x1="136.77" y1="136.77" x2="145.96" y2="145.96"/>
+      <line x1="100" y1="152" x2="100" y2="165"/>
+      <line x1="63.23" y1="136.77" x2="54.04" y2="145.96"/>
+      <line x1="48" y1="100" x2="35" y2="100"/>
+      <line x1="63.23" y1="63.23" x2="54.04" y2="54.04"/>
+      <line x1="100" y1="48" x2="100" y2="35"/>
+      <line x1="136.77" y1="63.23" x2="145.96" y2="54.04"/>
+    </g>
+    <circle cx="100" cy="100" r="40" fill="#FDB813"/>
+  </g>
+
+  <!-- Cloud: 140 wide, centred at (300,100) -->
+  <g fill="#B0BEC5">
+    <circle cx="256" cy="117" r="26"/>
+    <circle cx="340" cy="113" r="30"/>
+    <circle cx="296" cy="95" r="38"/>
+    <rect x="256" y="117" width="84" height="26"/>
+  </g>
+
+  <!-- Rain: 140 x 140 box centred at (500,100) -->
+  <g fill="#90A4AE">
+    <circle cx="456" cy="90" r="26"/>
+    <circle cx="540" cy="86" r="30"/>
+    <circle cx="496" cy="68" r="38"/>
+    <rect x="456" y="90" width="84" height="26"/>
+  </g>
+  <g fill="#4FA3E0">
+    <path transform="translate(464 144)" d="M0 -16 C6 -6 10 0 10 6 A10 10 0 0 1 -10 6 C-10 0 -6 -6 0 -16 Z"/>
+    <path transform="translate(500 154)" d="M0 -16 C6 -6 10 0 10 6 A10 10 0 0 1 -10 6 C-10 0 -6 -6 0 -16 Z"/>
+    <path transform="translate(536 144)" d="M0 -16 C6 -6 10 0 10 6 A10 10 0 0 1 -10 6 C-10 0 -6 -6 0 -16 Z"/>
+  </g>
+</svg>

@@ -1,0 +1,78 @@
+name: release
+
+# Push a tag like v0.1.0: every platform is built and tested, then the binaries and their
+# SHA256SUMS are published as a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            name: plume-linux-x86_64
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            name: plume-linux-aarch64
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            name: plume-macos-arm64
+          - os: macos-13
+            target: x86_64-apple-darwin
+            name: plume-macos-x86_64
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            name: plume-windows-x86_64.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: musl tools
+        if: contains(matrix.target, 'musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: test
+        run: cargo test --release
+      - name: build
+        shell: bash
+        env:
+          RUSTFLAGS: ${{ contains(matrix.target, 'windows') && '-C target-feature=+crt-static' || '' }}
+        run: |
+          cargo build --release --target ${{ matrix.target }}
+          mkdir -p dist
+          if [[ "${{ matrix.target }}" == *windows* ]]; then
+            cp target/${{ matrix.target }}/release/plume.exe dist/${{ matrix.name }}
+          else
+            cp target/${{ matrix.target }}/release/plume dist/${{ matrix.name }}
+          fi
+          ./dist/${{ matrix.name }} version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/${{ matrix.name }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: checksums
+        run: cd dist && sha256sum plume-* > SHA256SUMS && cat SHA256SUMS
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes=$(awk '/^## /{n++} n==1' CHANGELOG.md | tail -n +2)
+          gh release create "${{ github.ref_name }}" dist/* --title "Plume ${{ github.ref_name }}" --notes "$notes"

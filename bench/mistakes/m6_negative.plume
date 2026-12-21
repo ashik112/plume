@@ -1,0 +1,2 @@
+canvas(400, 400)
+ball = circle(-60, at=(200, 200)) | fill("#e63946")

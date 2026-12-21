@@ -1,7 +1,8 @@
 # Builds Plume from source and installs the binary on Windows.
 #   powershell -ExecutionPolicy Bypass -File tools\install.ps1
 #   ... -Dest C:\tools   to choose the folder (default: %USERPROFILE%\.plume\bin)
-param([string]$Dest = (Join-Path $env:USERPROFILE ".plume\bin"))
+#   ... -NoSkill         to leave Claude Code's skills folder alone
+param([string]$Dest = (Join-Path $env:USERPROFILE ".plume\bin"), [switch]$NoSkill)
 $ErrorActionPreference = "Stop"
 
 $here = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -32,9 +33,15 @@ if (-not (($userPath -split ";") -contains $Dest)) {
 $exeJson = $exe.Replace("\", "\\")
 Write-Host ""
 Write-Host "To use Plume from an MCP client (Claude Code, Claude Desktop, ...):"
-Write-Host "  claude mcp add plume -- `"$exe`" mcp"
+Write-Host "  claude mcp add --scope user plume -- `"$exe`" mcp"
 Write-Host "or add to the client's config:"
 Write-Host "  { `"mcpServers`": { `"plume`": { `"command`": `"$exeJson`", `"args`": [`"mcp`"] } } }"
 Write-Host ""
-Write-Host "Agent skill: copy $here\skills\plume to your agent's skills folder, e.g."
-Write-Host "  Copy-Item -Recurse `"$here\skills\plume`" `"$env:USERPROFILE\.claude\skills\plume`""
+$skill = Join-Path $env:USERPROFILE ".claude\skills\plume"
+if ($NoSkill) {
+    Write-Host "Agent skill: copy $here\skills\plume to your agent's skills folder, e.g. $skill"
+} else {
+    New-Item -ItemType Directory -Force $skill | Out-Null
+    Copy-Item (Join-Path $here "skills\plume\*") $skill -Recurse -Force
+    Write-Host "saved the agent skill to $skill (Claude Code finds it there; other agents: point them at SKILL.md)"
+}

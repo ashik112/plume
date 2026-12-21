@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+  <defs>
+    <pattern id="dots" x="17" y="17" width="30" height="30" patternUnits="userSpaceOnUse">
+      <circle cx="15" cy="15" r="11" fill="#2a9d8f"/>
+    </pattern>
+  </defs>
+  <rect width="400" height="400" fill="white"/>
+  <rect x="17" y="17" width="360" height="360" fill="url(#dots)"/>
+</svg>

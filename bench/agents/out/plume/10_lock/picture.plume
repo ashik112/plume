@@ -1,0 +1,42 @@
+# Padlock and key icon pair, 500 x 250 on white
+canvas(500, 250, bg="white")
+_ink = "#3a3a3a"
+
+# shared vertical frame: both icons run from _top to _bot
+_top = 50
+_bot = 200
+
+# sizes
+_bw = 112          # lock body width
+_bh = 88           # lock body height
+_sw = 78           # shackle outer width
+_st = 15           # shackle thickness
+_br = 36           # key bow radius
+_bhole = 14        # key bow hole radius
+_kw = 18           # key shaft width
+
+# horizontal layout: equal outer margins, fixed gap between icons
+_gap = 112
+_margin = (W - _bw - 2 * _br - _gap) / 2
+_lx = _margin + _bw / 2                 # padlock centre x
+_kx = _margin + _bw + _gap + _br        # key centre x
+
+# --- padlock ---
+_btop = _bot - _bh
+_iw = _sw - 2 * _st
+_shh = _btop + 12 - _top
+_outer = rect(_sw, _shh, r=[_sw / 2, _sw / 2, 0, 0], anchor="top", at=(_lx, _top))
+_inner = rect(_iw, _shh, r=[_iw / 2, _iw / 2, 0, 0], anchor="top", at=(_lx, _top + _st))
+shackle = _outer - _inner | fill(_ink)
+
+_kcy = _btop + _bh * 0.42
+_keyhole = circle(12, at=(_lx, _kcy)) + poly([(_lx - 5, _kcy), (_lx + 5, _kcy), (_lx + 8.5, _kcy + 30), (_lx - 8.5, _kcy + 30)])
+body = rect(_bw, _bh, r=14, anchor="bottom", at=(_lx, _bot)) | cut(_keyhole | round(2)) | fill(_ink)
+
+# --- key (upright: bow on top, shaft down, teeth to the right) ---
+_bcy = _top + _br
+_bow = ring(_br, _bhole, at=(_kx, _bcy))
+_shaft = rect(_kw, _bot - (_bcy + _br - 6), anchor="bottom", at=(_kx, _bot))
+_tooth1 = rect(24, 13, anchor="bottom_left", at=(_kx + _kw / 2 - 1, _bot))
+_tooth2 = rect(17, 11, anchor="bottom_left", at=(_kx + _kw / 2 - 1, _bot - 22))
+key = _bow + _shaft + _tooth1 + _tooth2 | round(2, corners="convex") | fill(_ink)

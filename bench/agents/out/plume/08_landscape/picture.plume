@@ -1,0 +1,42 @@
+# A calm landscape: sky, sun, three mountain ranges and a small house
+canvas(800, 450)
+
+# key positions
+_hx = 230          # house centre x (top of the front hill)
+_sun = (590, 220)  # sun centre
+
+# ground lines of the two front ranges (y for a given x)
+def front_y(x) = 370 - 22 * cos(radians((x - _hx) * 0.45))
+def mid_y(x) = 298 + 24 * sin(radians(x * 0.9)) + 10 * sin(radians(x * 2.3 + 40))
+_gy = front_y(_hx) + 2  # house base, sunk slightly into the hill
+
+# sky: light blue at the top, pale yellow at the horizon
+sky = rect(W, H, anchor="top_left", at=(0, 0))
+  | fill(linear((0, "#8fcdf3"), (0.56, "#fff3c4"), (1, "#fff3c4"), angle=90))
+
+# sun, drawn before the far range so the range hides its lower part
+sun = circle(40, at=_sun) | fill("#ffd45a") | glow(30, color=(1, 0.85, 0.4, 0.6))
+
+# far range: light and hazy, jagged peaks
+far = poly([(0, 450), (0, 262), (70, 232), (130, 250), (215, 198), (290, 240), (360, 222),
+            (430, 252), (500, 226), (548, 236), (600, 222), (660, 246), (730, 208), (800, 240), (800, 450)])
+  | fill("#b4bcd8")
+
+# middle range: medium tone, rolling
+mid = poly([(0, 450)] + [(x, mid_y(x)) for x in linspace(0, 800, 41)] + [(800, 450)])
+  | fill("#7b87ab")
+
+# front range: darkest, a hill the house stands on
+front = poly([(0, 450)] + [(x, front_y(x)) for x in linspace(0, 800, 41)] + [(800, 450)])
+  | fill("#34503f")
+
+# the house (chimney first, so the roof covers its foot)
+chimney = rect(11, 20, anchor="bottom", at=(_hx + 26, _gy - 60)) | fill("#8a3a2a")
+walls =rect(76, 50, anchor="bottom", at=(_hx, _gy)) | fill("#f1e2c6")
+roof = poly([(_hx - 48, _gy - 48), (_hx, _gy - 84), (_hx + 48, _gy - 48)]) | fill("#b5452f")
+door = rect(16, 28, anchor="bottom", at=(_hx - 17, _gy)) | fill("#6b4226")
+window = rect(20, 18, at=(_hx + 17, _gy - 28)) | fill("#ffe7a0") | stroke("#6b4226", w=2)
+window_bars = line([(_hx + 17, _gy - 36), (_hx + 17, _gy - 20)], w=2)
+  | add(line([(_hx + 8, _gy - 28), (_hx + 26, _gy - 28)], w=2))
+  | fill("#6b4226")
+knob = circle(1.5, at=(_hx - 12, _gy - 14)) | fill("#e8c56a")

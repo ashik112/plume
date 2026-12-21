@@ -1,0 +1,36 @@
+# 512 x 512 app icon: purple-to-pink rounded tile with a white paper plane
+canvas(512, 512)
+render(transparent=true)
+
+_c = (W / 2, H / 2)
+_tile_size = 448
+_purple = "#7b2ff7"
+_pink = "#ff4fa3"
+
+# the tile: a rounded square, gradient from the top-left corner to the bottom-right
+tile = rect(_tile_size, _tile_size, r=100, at=_c)
+ | fill(linear(_purple, _pink, angle=45))
+
+# paper plane, drawn in a 24-unit design grid and mapped onto the tile
+_s = 11.8
+_gx = 12.6   # design-grid point that lands on the tile centre
+_gy = 12.4
+def P(x, y) = (_c[0] + (x - _gx) * _s, _c[1] + (y - _gy) * _s)
+
+_nose = P(22, 2)
+_wing = P(2, 9.6)
+_fold = P(10.6, 13.4)
+_tail = P(14.4, 22)
+
+_body = poly([_nose, _wing, _fold, _tail])
+# the crease: a gap that narrows from the fold and closes just short of the nose
+_cw = 0.3 * _s
+_ca = angle(_fold, _nose)
+_mid = mid(_fold, _nose, 0.72)
+_tip = mid(_fold, _nose, 0.93)
+_crease = poly([polar(_cw, _ca + 90, c=_fold), polar(_cw, _ca + 90, c=_mid), _tip,
+  polar(_cw, _ca - 90, c=_mid), polar(_cw, _ca - 90, c=_fold), polar(_cw * 2, _ca + 180, c=_fold)])
+plane = _body - _crease | round(3, corners="convex") | fill("white")
+
+# the small keel flap under the crease
+keel = poly([_fold, P(10.6, 18.6), P(13.2, 15.4)]) | round(2) | fill("white") | opacity(0.78)

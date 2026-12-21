@@ -1,0 +1,3 @@
+canvas(400, 400)
+badge = circle(30, at=(200, 200)) | fill("#e63946")
+card = rect(300, 300, at=(200, 200)) | fill("#457b9d")
