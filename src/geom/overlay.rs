@@ -107,21 +107,95 @@ fn bounds(s: &Seg) -> (i64, i64, i64, i64) {
     (s.a.0.min(s.b.0), s.a.0.max(s.b.0), s.a.1.min(s.b.1), s.a.1.max(s.b.1))
 }
 
-/// Calls `f(i, j)` for every pair of segments whose boxes touch (sweep and prune over x).
+/// From this many segments on, `box_pairs` buckets the boxes on a grid instead of sweeping.
+const GRID_PAIRS_MIN: usize = 4096;
+
+/// Calls `f(i, j)` for every pair of segments whose boxes touch, each pair once, with `i` the
+/// later of the two in order of left edge.
+///
+/// Few segments are swept over x. Many are first bucketed on a grid of cells about the size of
+/// an average segment, and only segments sharing a cell are compared: a sweep compares each
+/// segment with everything in its vertical strip, and a strip crowded with thousands of tiny
+/// segments (the stroke of a finely wobbled outline) made that all against all. Both give the same
+/// pairs in the same orientation, so the overlay comes out the same.
 fn box_pairs(segs: &[Seg], mut f: impl FnMut(usize, usize)) {
     let bb: Vec<(i64, i64, i64, i64)> = segs.iter().map(bounds).collect();
     let mut order: Vec<usize> = (0..segs.len()).collect();
     order.sort_unstable_by_key(|&i| bb[i].0);
-    let mut active: Vec<usize> = Vec::new();
-    for &i in &order {
-        let (x0, _, y0, y1) = bb[i];
-        active.retain(|&j| bb[j].1 >= x0);
-        for &j in &active {
-            if bb[j].3 >= y0 && bb[j].2 <= y1 {
-                f(i, j);
+    if segs.len() < GRID_PAIRS_MIN {
+        let mut active: Vec<usize> = Vec::new();
+        for &i in &order {
+            let (x0, _, y0, y1) = bb[i];
+            active.retain(|&j| bb[j].1 >= x0);
+            for &j in &active {
+                if bb[j].3 >= y0 && bb[j].2 <= y1 {
+                    f(i, j);
+                }
+            }
+            active.push(i);
+        }
+        return;
+    }
+    let mut rank = vec![0u32; segs.len()];
+    for (r, &i) in order.iter().enumerate() {
+        rank[i] = r as u32;
+    }
+    let (mut lo, mut hi) = ((i64::MAX, i64::MAX), (i64::MIN, i64::MIN));
+    let mut ext_sum = 0.0f64;
+    for b in &bb {
+        lo = (lo.0.min(b.0), lo.1.min(b.2));
+        hi = (hi.0.max(b.1), hi.1.max(b.3));
+        ext_sum += (b.1 - b.0).max(b.3 - b.2) as f64;
+    }
+    let n = segs.len() as i64;
+    let span = (hi.0 - lo.0).max(hi.1 - lo.1).max(1);
+    // Cells about as big as an average segment (at most 4096 to a side), grown until the boxes
+    // cover no more than 8 cells each on average.
+    let mut cs = ((ext_sum / n as f64).ceil() as i64).max(span / 4096 + 1).max(1);
+    let cells = |b: &(i64, i64, i64, i64), cs: i64| ((b.1 - lo.0) / cs - (b.0 - lo.0) / cs + 1) * ((b.3 - lo.1) / cs - (b.2 - lo.1) / cs + 1);
+    while cs < span && bb.iter().map(|b| cells(b, cs)).sum::<i64>() > 8 * n {
+        cs *= 2;
+    }
+    let nx = ((hi.0 - lo.0) / cs + 1) as u64;
+    let mut entries: Vec<(u64, u32)> = Vec::with_capacity(bb.iter().map(|b| cells(b, cs)).sum::<i64>() as usize);
+    for (i, b) in bb.iter().enumerate() {
+        for cy in (b.2 - lo.1) / cs..=(b.3 - lo.1) / cs {
+            for cx in (b.0 - lo.0) / cs..=(b.1 - lo.0) / cs {
+                entries.push((cy as u64 * nx + cx as u64, i as u32));
             }
         }
-        active.push(i);
+    }
+    entries.sort_unstable();
+    let mut s = 0;
+    while s < entries.len() {
+        let key = entries[s].0;
+        let mut e = s + 1;
+        while e < entries.len() && entries[e].0 == key {
+            e += 1;
+        }
+        let (cx, cy) = ((key % nx) as i64, (key / nx) as i64);
+        for a in s + 1..e {
+            let i = entries[a].1 as usize;
+            let bi = bb[i];
+            for c in s..a {
+                let j = entries[c].1 as usize;
+                let bj = bb[j];
+                if bi.0 > bj.1 || bj.0 > bi.1 || bi.2 > bj.3 || bj.2 > bi.3 {
+                    continue;
+                }
+                // Each pair once: in the cell that holds the low corner of the boxes' overlap,
+                // which both boxes cover.
+                if (bi.0.max(bj.0) - lo.0) / cs != cx || (bi.2.max(bj.2) - lo.1) / cs != cy {
+                    continue;
+                }
+                if rank[i] > rank[j] {
+                    f(i, j);
+                } else {
+                    f(j, i);
+                }
+            }
+        }
+        s = e;
     }
 }
 
@@ -548,9 +622,76 @@ pub fn normalize(contours: &[Contour], rule: FillRule) -> Region {
     drop_specks(r)
 }
 
+/// Above this many contours, `union_all` merges in stages.
+const UNION_STAGED_MIN: usize = 4096;
+/// Contours merged together in the first stage. Small, since tiny pieces in one group overlap
+/// heavily and a group's crossings grow with the square of its size.
+const UNION_GROUP: usize = 8;
+
 /// The union of many regions (or loose contours) at once, by the nonzero rule.
+///
+/// A great many overlapping pieces (the stroke of an outline that a fine wobble broke into
+/// hundreds of specks is tens of thousands of quads lying over one another) are merged in stages
+/// instead: neighbouring pieces in groups, then the groups two by two. Each stage drops the edges
+/// inside, so the millions of crossings among them are never all in one overlay. Only when every
+/// contour is a positive piece: a hole must stay with the outline round it.
 pub fn union_all(contours: &[Contour]) -> Region {
-    normalize(contours, FillRule::NonZero)
+    if contours.len() < UNION_STAGED_MIN || contours.iter().any(|c| !(signed_area(c) > 0.0)) {
+        return normalize(contours, FillRule::NonZero);
+    }
+    // Neighbours first: order the pieces along a Z curve through their centres.
+    let mut lo = v2(f64::INFINITY, f64::INFINITY);
+    let mut hi = v2(f64::NEG_INFINITY, f64::NEG_INFINITY);
+    let centres: Vec<V2> = contours
+        .iter()
+        .map(|c| {
+            let (mut a, mut b) = (c[0], c[0]);
+            for p in c {
+                a = v2(a.x.min(p.x), a.y.min(p.y));
+                b = v2(b.x.max(p.x), b.y.max(p.y));
+            }
+            let m = (a + b) * 0.5;
+            lo = v2(lo.x.min(m.x), lo.y.min(m.y));
+            hi = v2(hi.x.max(m.x), hi.y.max(m.y));
+            m
+        })
+        .collect();
+    let ext = (hi.x - lo.x).max(hi.y - lo.y).max(1e-300);
+    let spread = |v: u64| {
+        let mut v = v & 0xFFFF;
+        v = (v | (v << 8)) & 0x00FF_00FF;
+        v = (v | (v << 4)) & 0x0F0F_0F0F;
+        v = (v | (v << 2)) & 0x3333_3333;
+        (v | (v << 1)) & 0x5555_5555
+    };
+    let z = |m: V2| {
+        let qx = (((m.x - lo.x) / ext) * 65535.0).clamp(0.0, 65535.0) as u64;
+        let qy = (((m.y - lo.y) / ext) * 65535.0).clamp(0.0, 65535.0) as u64;
+        spread(qx) | (spread(qy) << 1)
+    };
+    let mut order: Vec<usize> = (0..contours.len()).collect();
+    order.sort_by_key(|&i| (z(centres[i]), i));
+    let groups: Vec<&[usize]> = order.chunks(UNION_GROUP).collect();
+    let mut parts: Vec<Region> = par_map(&groups, |g| normalize(&g.iter().map(|&i| contours[i].clone()).collect::<Vec<_>>(), FillRule::NonZero));
+    while parts.len() > 1 {
+        let pairs: Vec<&[Region]> = parts.chunks(2).collect();
+        parts = par_map(&pairs, |p| if p.len() == 2 { boolean(&p[0], &p[1], Op::Union) } else { p[0].clone() });
+    }
+    parts.pop().unwrap_or_else(Region::empty)
+}
+
+/// `f` applied to every item, spread over the machine's threads, in order.
+fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 64);
+    if threads == 1 || items.len() < 2 {
+        return items.iter().map(&f).collect();
+    }
+    let per = items.len().div_ceil(threads);
+    let f = &f;
+    std::thread::scope(|s| {
+        let handles: Vec<_> = items.chunks(per).map(|chunk| s.spawn(move || chunk.iter().map(f).collect::<Vec<R>>())).collect();
+        handles.into_iter().flat_map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+    })
 }
 
 pub fn boolean(a: &Region, b: &Region, op: Op) -> Region {
@@ -587,6 +728,51 @@ fn drop_specks(r: Region) -> Region {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grid_pairs_match_every_pair() {
+        // Many tiny segments crowded together plus some long ones and some duplicates: the grid
+        // path must report exactly the touching pairs, once each, later-left-edge first.
+        let mut seed = 0x2545_F491_4F6C_DD1Du64;
+        let mut next = |m: i64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % m as u64) as i64
+        };
+        let mut segs = Vec::new();
+        for k in 0..6000 {
+            let (x, y) = (next(20_000), next(2_000));
+            let (dx, dy) = if k % 97 == 0 { (next(15_000) - 7_500, next(1_500)) } else { (next(60) - 30, next(60) - 30) };
+            segs.push(Seg { a: (x, y), b: (x + dx, y + dy), w: [1, 0] });
+            if k % 500 == 0 {
+                segs.push(Seg { a: (x, y), b: (x + dx, y + dy), w: [1, 0] });
+            }
+        }
+        assert!(segs.len() >= GRID_PAIRS_MIN);
+        let mut got = Vec::new();
+        box_pairs(&segs, |i, j| got.push((i, j)));
+        let bb: Vec<_> = segs.iter().map(bounds).collect();
+        let mut order: Vec<usize> = (0..segs.len()).collect();
+        order.sort_unstable_by_key(|&i| bb[i].0);
+        let mut rank = vec![0; segs.len()];
+        for (r, &i) in order.iter().enumerate() {
+            rank[i] = r;
+        }
+        let mut want = Vec::new();
+        for i in 0..segs.len() {
+            for j in 0..i {
+                let (a, b) = (bb[i], bb[j]);
+                if a.0 <= b.1 && b.0 <= a.1 && a.2 <= b.3 && b.2 <= a.3 {
+                    want.push(if rank[i] > rank[j] { (i, j) } else { (j, i) });
+                }
+            }
+        }
+        got.sort_unstable();
+        want.sort_unstable();
+        assert_eq!(got.len(), want.len());
+        assert!(got == want);
+    }
 
     fn sq(x: f64, y: f64, s: f64) -> Region {
         Region::new(vec![vec![v2(x, y), v2(x + s, y), v2(x + s, y + s), v2(x, y + s)]])
