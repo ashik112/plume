@@ -12,7 +12,7 @@
 //! that break floating-point clippers, come out right: two boxes sharing an edge union into one
 //! contour, a cut that only grazes a face removes nothing, and so on.
 
-use super::{signed_area, v2, Contour, Region, V2};
+use super::{signed_area, v2, Contour, Rect, Region, V2};
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -624,6 +624,8 @@ pub fn normalize(contours: &[Contour], rule: FillRule) -> Region {
 
 /// Above this many contours, `union_all` merges in stages.
 const UNION_STAGED_MIN: usize = 4096;
+/// Or when the contours' areas add up to this many times their joint box (how deep they pile).
+const UNION_STAGED_DEPTH: f64 = 3.0;
 /// Contours merged together in the first stage. Small, since tiny pieces in one group overlap
 /// heavily and a group's crossings grow with the square of its size.
 const UNION_GROUP: usize = 8;
@@ -636,8 +638,24 @@ const UNION_GROUP: usize = 8;
 /// inside, so the millions of crossings among them are never all in one overlay. Only when every
 /// contour is a positive piece: a hole must stay with the outline round it.
 pub fn union_all(contours: &[Contour]) -> Region {
-    if contours.len() < UNION_STAGED_MIN || contours.iter().any(|c| !(signed_area(c) > 0.0)) {
+    if contours.len() < 32 || contours.iter().any(|c| !(signed_area(c) > 0.0)) {
         return normalize(contours, FillRule::NonZero);
+    }
+    // Also in stages when the pieces pile up deep, as the quads of a stroke much wider than its
+    // shape all lie over one another: then nearly every edge crosses every other. An ordinary
+    // stroke is one or two pieces deep and takes the single overlay.
+    if contours.len() < UNION_STAGED_MIN {
+        let mut b = Rect::EMPTY;
+        let mut area = 0.0;
+        for c in contours {
+            for &p in c {
+                b.add(p);
+            }
+            area += signed_area(c);
+        }
+        if !(area > UNION_STAGED_DEPTH * b.area()) {
+            return normalize(contours, FillRule::NonZero);
+        }
     }
     // Neighbours first: order the pieces along a Z curve through their centres.
     let mut lo = v2(f64::INFINITY, f64::INFINITY);
@@ -728,6 +746,35 @@ fn drop_specks(r: Region) -> Region {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn staged_union_matches_single_overlay() {
+        // Big turned squares round a wobbly loop pile up many deep, as the pieces of a stroke far
+        // wider than its shape: the staged union must give the same region as one overlay.
+        let n = 200;
+        let mut pieces = Vec::new();
+        let mut area = 0.0;
+        let mut b = Rect::EMPTY;
+        for i in 0..n {
+            let a = i as f64 / n as f64 * std::f64::consts::TAU;
+            let r = 100.0 + 6.0 * (a * 23.0).sin();
+            let c = v2(r * a.cos(), r * a.sin());
+            let (u, w) = (v2(a.cos(), a.sin()) * 150.0, v2(-a.sin(), a.cos()) * 150.0);
+            let q = vec![c + u + w, c - u + w, c - u - w, c + u - w];
+            let q: Contour = if signed_area(&q) > 0.0 { q } else { q.into_iter().rev().collect() };
+            area += signed_area(&q);
+            q.iter().for_each(|&p| b.add(p));
+            pieces.push(q);
+        }
+        assert!(area > UNION_STAGED_DEPTH * b.area(), "the test must take the staged path");
+        let staged = union_all(&pieces);
+        let single = normalize(&pieces, FillRule::NonZero);
+        let (sa, ua) = (staged.area(), single.area());
+        // Each overlay snaps to its own fine grid (about 2^-26 of the extent), so the two agree to
+        // within that rounding.
+        assert!(sa > 0.0 && ((sa - ua) / ua).abs() < 1e-7, "staged {} vs single {}", sa, ua);
+        assert!(staged.xor(&single).area() < 1e-6 * ua);
+    }
 
     #[test]
     fn grid_pairs_match_every_pair() {
