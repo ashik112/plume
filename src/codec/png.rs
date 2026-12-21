@@ -226,14 +226,30 @@ fn frame_delay(fps: f64) -> (u16, u16) {
     (best.0 as u16, best.1 as u16)
 }
 
+/// Filtered images at least this large are filtered on several threads.
+const PAR_FILTER_MIN: usize = 256 * 1024;
+
 /// Filters `rows` rows of `stride` bytes. For each row all five filters are
 /// tried and the one with the smallest sum of |byte as i8| is kept, the
-/// heuristic recommended by the PNG specification.
+/// heuristic recommended by the PNG specification. Each row depends only on
+/// itself and the unfiltered row above, so large images are filtered in
+/// bands on several threads with the same result.
 fn filter_rows(px: &[u8], stride: usize, rows: usize, bpp: usize) -> Vec<u8> {
-    let mut out = Vec::with_capacity((stride + 1) * rows);
+    let mut out = vec![0u8; (stride + 1) * rows];
+    let threads = if out.len() >= PAR_FILTER_MIN { crate::render::fx::threads() } else { 1 };
+    crate::render::fx::par_rows(&mut out, stride + 1, threads, |y0, band| {
+        filter_band(px, stride, bpp, y0, band);
+    });
+    out
+}
+
+/// Filters rows `y0..` of `px` into `band`, one filter byte plus `stride`
+/// bytes per row.
+fn filter_band(px: &[u8], stride: usize, bpp: usize, y0: usize, band: &mut [u8]) {
     let zero = vec![0u8; stride];
     let mut cand: [Vec<u8>; 5] = std::array::from_fn(|_| vec![0u8; stride]);
-    for y in 0..rows {
+    for (k, line) in band.chunks_exact_mut(stride + 1).enumerate() {
+        let y = y0 + k;
         let cur = &px[y * stride..(y + 1) * stride];
         let prev = if y == 0 { &zero[..] } else { &px[(y - 1) * stride..y * stride] };
         let mut best = (u64::MAX, 0usize);
@@ -244,10 +260,9 @@ fn filter_rows(px: &[u8], stride: usize, rows: usize, bpp: usize) -> Vec<u8> {
                 best = (sum, f);
             }
         }
-        out.push(best.1 as u8);
-        out.extend_from_slice(&cand[best.1]);
+        line[0] = best.1 as u8;
+        line[1..].copy_from_slice(&cand[best.1]);
     }
-    out
 }
 
 fn filter_row(filter: u8, cur: &[u8], prev: &[u8], bpp: usize, out: &mut [u8]) {
@@ -610,5 +625,84 @@ fn expand_row(h: &Header, c: &Colors, row: &[u8], width: usize, dst: &mut [u8]) 
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::noise::mix64;
+
+    /// A test picture: a soft gradient with paper-like speckle, so rows pick
+    /// different filters and the compressor sees both matches and noise.
+    fn picture(w: usize, h: usize) -> Vec<u8> {
+        let mut rgba = vec![0u8; w * h * 4];
+        for (i, p) in rgba.chunks_exact_mut(4).enumerate() {
+            let (x, y) = (i % w, i / w);
+            let k = (mix64(i as u64) % 12) as u8;
+            let a = if (x / 7 + y / 5) % 9 == 0 { 128 } else { 255 };
+            p.copy_from_slice(&[(x * 255 / w) as u8 / 2 + k, (y * 255 / h) as u8 / 2 + k, 180 + k, a]);
+        }
+        rgba
+    }
+
+    #[test]
+    fn large_and_small_images_round_trip() {
+        // 700 x 400 RGB is ~840 KB of filtered data: compressed in chunks on
+        // several threads. 100 x 60 stays on the single-stream path.
+        for (w, h) in [(700usize, 400usize), (100, 60), (1, 1)] {
+            let rgba = picture(w, h);
+            for keep_alpha in [false, true] {
+                let png = encode_png(w as u32, h as u32, &rgba, keep_alpha);
+                let (dw, dh, back) = decode_png(&png).unwrap();
+                assert_eq!((dw as usize, dh as usize), (w, h));
+                if keep_alpha {
+                    assert!(back == rgba, "{w}x{h} RGBA differs after a round trip");
+                } else {
+                    let rgb_same = back.chunks_exact(4).zip(rgba.chunks_exact(4)).all(|(a, b)| a[..3] == b[..3] && a[3] == 255);
+                    assert!(rgb_same, "{w}x{h} RGB differs after a round trip");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn parallel_filtering_matches_one_band() {
+        let (w, h) = (500usize, 300usize);
+        let rgba = picture(w, h);
+        for bpp in [3usize, 4] {
+            let px: Vec<u8> = rgba.chunks_exact(4).flat_map(|p| p[..bpp].to_vec()).collect();
+            let stride = w * bpp;
+            assert!((stride + 1) * h >= PAR_FILTER_MIN, "the test image must take the threaded path");
+            let mut serial = vec![0u8; (stride + 1) * h];
+            filter_band(&px, stride, bpp, 0, &mut serial);
+            assert!(filter_rows(&px, stride, h, bpp) == serial);
+        }
+    }
+
+    #[test]
+    fn large_apng_frames_decode() {
+        let (w, h) = (640usize, 400usize);
+        let first = picture(w, h);
+        let mut second = first.clone();
+        // Rows 0..260 change: 260 rows of 1 + 640 * 4 bytes, over PAR_MIN.
+        for p in second.chunks_exact_mut(4).take(w * 260) {
+            p[0] = p[0].wrapping_add(40);
+        }
+        let apng = encode_apng(w as u32, h as u32, &[first.clone(), second], 12.0, true);
+        // The default image is frame 0; the decoder shows it.
+        let (_, _, back) = decode_png(&apng).unwrap();
+        assert!(back == first);
+        // Frame 1 lives in fdAT chunks (sequence number, then zlib data).
+        let (mut pos, mut fdat) = (8, Vec::new());
+        while pos + 8 <= apng.len() {
+            let len = u32::from_be_bytes(apng[pos..pos + 4].try_into().unwrap()) as usize;
+            if &apng[pos + 4..pos + 8] == b"fdAT" {
+                fdat.extend_from_slice(&apng[pos + 12..pos + 8 + len]);
+            }
+            pos += 12 + len;
+        }
+        let raw = crate::codec::deflate::zlib_decompress(&fdat).unwrap();
+        assert_eq!(raw.len(), 260 * (1 + w * 4));
     }
 }

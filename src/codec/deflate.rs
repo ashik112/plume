@@ -5,7 +5,10 @@
 //! matching, tuned like zlib level 6 (chain 128, lazy 16, good 8, nice 128).
 //! Matches and literals are buffered per block; each block is then written as
 //! dynamic Huffman, fixed Huffman or stored, whichever costs the fewest bits.
-//! Output is deterministic: the same input always gives the same bytes.
+//! Large inputs are compressed pigz-style: fixed-size chunks on several
+//! threads, each primed with the 32 KiB before it, joined by sync flushes.
+//! Output is deterministic: the same input always gives the same bytes, on
+//! any number of threads.
 //!
 //! Decompressor: a full inflate (stored, fixed and dynamic blocks) where every
 //! read and every back-reference is bounds-checked, so corrupt input returns
@@ -181,16 +184,90 @@ const MAX_LAZY: usize = 16;
 const TOO_FAR: usize = 4096;
 /// Symbols buffered per block (zlib's default lit_bufsize - 1).
 const SYM_BUF: usize = 16383;
-const NO_POS: usize = usize::MAX;
+/// Empty hash-chain slot. Positions are stored as u32: the matcher only ever
+/// sees one chunk plus its 32 KiB dictionary, or an input below `PAR_MIN`.
+const NO_POS: u32 = u32::MAX;
+/// Inputs at least this long are compressed in chunks (on several threads);
+/// shorter ones in one piece, exactly as a single-threaded zlib would.
+const PAR_MIN: usize = 512 * 1024;
+/// Chunk length for chunked compression (pigz's default block size). Fixed,
+/// so the output does not depend on the machine's thread count.
+const PAR_CHUNK: usize = 128 * 1024;
 
 /// Compresses `data` into a zlib stream (header 78 9C, deflate data, Adler-32).
+/// Inputs of `PAR_MIN` bytes or more use all available threads.
 pub fn zlib_compress(data: &[u8]) -> Vec<u8> {
+    if data.len() >= PAR_MIN {
+        return zlib_compress_chunked(data, crate::render::fx::threads());
+    }
     let mut w = BitWriter::with_capacity(data.len() / 3 + 64);
     w.out.extend_from_slice(&[0x78, 0x9C]);
-    deflate(data, &mut w);
+    deflate(data, 0, &mut w, true);
     w.align();
     w.out.extend_from_slice(&adler32(data).to_be_bytes());
     w.out
+}
+
+/// pigz-style zlib stream: `data` is cut into `PAR_CHUNK`-byte chunks that
+/// are deflated independently on up to `threads` threads. Each chunk may
+/// refer back into the 32 KiB before it (used as a preset dictionary, not
+/// emitted), every chunk but the last ends on a byte boundary with an empty
+/// stored block, and only the last block of the last chunk is final, so the
+/// pieces concatenate into one valid stream. The bytes are the same for any
+/// `threads`.
+fn zlib_compress_chunked(data: &[u8], threads: usize) -> Vec<u8> {
+    let n = data.len().div_ceil(PAR_CHUNK).max(1);
+    let compress = |i: usize| -> Vec<u8> {
+        let start = i * PAR_CHUNK;
+        let end = (start + PAR_CHUNK).min(data.len());
+        let base = start.saturating_sub(WINDOW);
+        let mut w = BitWriter::with_capacity((end - start) / 3 + 64);
+        deflate(&data[base..end], start - base, &mut w, i + 1 == n);
+        w.align();
+        w.out
+    };
+    let threads = threads.clamp(1, n);
+    let mut parts: Vec<Vec<u8>> = vec![Vec::new(); n];
+    let adler = if threads == 1 {
+        for (i, p) in parts.iter_mut().enumerate() {
+            *p = compress(i);
+        }
+        adler32(data)
+    } else {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let next = AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            let workers: Vec<_> = (0..threads)
+                .map(|_| {
+                    s.spawn(|| {
+                        let mut done = Vec::new();
+                        loop {
+                            let i = next.fetch_add(1, Ordering::Relaxed);
+                            if i >= n {
+                                break done;
+                            }
+                            done.push((i, compress(i)));
+                        }
+                    })
+                })
+                .collect();
+            let adler = adler32(data);
+            for h in workers {
+                for (i, part) in h.join().expect("deflate worker panicked") {
+                    parts[i] = part;
+                }
+            }
+            adler
+        })
+    };
+    let total: usize = parts.iter().map(Vec::len).sum();
+    let mut out = Vec::with_capacity(total + 6);
+    out.extend_from_slice(&[0x78, 0x9C]);
+    for p in &parts {
+        out.extend_from_slice(p);
+    }
+    out.extend_from_slice(&adler.to_be_bytes());
+    out
 }
 
 /// LSB-first bit packer.
@@ -269,8 +346,8 @@ fn common_len(d: &[u8], a: usize, b: usize, max: usize) -> usize {
 /// reused every 32 KiB, which is safe because the walk stops at positions
 /// outside the window and requires strictly decreasing positions.
 struct Matcher {
-    head: Vec<usize>,
-    prev: Vec<usize>,
+    head: Vec<u32>,
+    prev: Vec<u32>,
 }
 
 impl Matcher {
@@ -282,7 +359,7 @@ impl Matcher {
     fn insert(&mut self, d: &[u8], p: usize) {
         let h = hash3(d, p);
         self.prev[p & WMASK] = self.head[h];
-        self.head[h] = p;
+        self.head[h] = p as u32;
     }
 
     /// Longest match for position `p` (already inserted) that beats
@@ -298,20 +375,21 @@ impl Matcher {
         // Like zlib: when we already hold a good match, search less.
         let mut chain = if prev_len >= GOOD_LENGTH { MAX_CHAIN >> 2 } else { MAX_CHAIN };
         let mut cand = self.prev[p & WMASK];
-        while cand != NO_POS && cand < p && p - cand <= WINDOW && chain > 0 {
+        while cand != NO_POS && (cand as usize) < p && p - cand as usize <= WINDOW && chain > 0 {
+            let c = cand as usize;
             // Cheap reject: the byte that would extend the best match, then
             // the first byte, must both agree before a full compare.
-            if d[cand + best_len] == d[p + best_len] && d[cand] == d[p] {
-                let len = common_len(d, cand, p, max_len);
+            if d[c + best_len] == d[p + best_len] && d[c] == d[p] {
+                let len = common_len(d, c, p, max_len);
                 if len > best_len {
                     best_len = len;
-                    best_dist = p - cand;
+                    best_dist = p - c;
                     if len >= nice {
                         break;
                     }
                 }
             }
-            let next = self.prev[cand & WMASK];
+            let next = self.prev[c & WMASK];
             if next == NO_POS || next >= cand {
                 break;
             }
@@ -326,14 +404,22 @@ impl Matcher {
     }
 }
 
-/// Raw DEFLATE of `data` into `w`, using lazy matching like zlib's
+/// Raw DEFLATE of `data[start..]` into `w`, using lazy matching like zlib's
 /// `deflate_slow`: a match found at `p` is only taken after checking that
-/// `p + 1` does not start a longer one.
-fn deflate(data: &[u8], w: &mut BitWriter) {
+/// `p + 1` does not start a longer one. `data[..start]` (at most 32 KiB) is a
+/// preset dictionary: matches may reach into it but it is not emitted. With
+/// `last` the final block is marked final; otherwise an empty stored block
+/// follows (zlib's sync flush), so the output stops on a byte boundary and
+/// another chunk can be appended.
+fn deflate(data: &[u8], start: usize, w: &mut BitWriter, last: bool) {
     let n = data.len();
-    let mut blocks = BlockWriter::new(data);
+    debug_assert!(n < NO_POS as usize && start <= n);
+    let mut blocks = BlockWriter::new(data, start);
     let mut m = Matcher::new();
-    let mut pos = 0;
+    for p in 0..start.min(n.saturating_sub(MIN_MATCH - 1)) {
+        m.insert(data, p);
+    }
+    let mut pos = start;
     let mut prev_len = MIN_MATCH - 1;
     let mut prev_dist = 0;
     // True when the byte at pos - 1 has not been emitted yet.
@@ -375,7 +461,10 @@ fn deflate(data: &[u8], w: &mut BitWriter) {
     if pending {
         blocks.push_literal(data[n - 1], w);
     }
-    blocks.flush(w, true);
+    blocks.flush(w, last);
+    if !last {
+        write_stored(w, &[], false);
+    }
 }
 
 /// Buffers LZ77 symbols for one block and writes the block in its cheapest
@@ -391,13 +480,14 @@ struct BlockWriter<'a> {
 }
 
 impl<'a> BlockWriter<'a> {
-    fn new(data: &'a [u8]) -> Self {
+    /// A writer for the symbols of `data[start..]`.
+    fn new(data: &'a [u8], start: usize) -> Self {
         BlockWriter {
             data,
             syms: Vec::with_capacity(SYM_BUF),
             lit_freq: [0; 286],
             dist_freq: [0; 30],
-            block_start: 0,
+            block_start: start,
             block_len: 0,
         }
     }
@@ -1052,5 +1142,95 @@ fn inflate_codes(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The single-stream compressor, whatever the input size.
+    fn single(data: &[u8]) -> Vec<u8> {
+        let mut w = BitWriter::with_capacity(data.len() / 3 + 64);
+        w.out.extend_from_slice(&[0x78, 0x9C]);
+        deflate(data, 0, &mut w, true);
+        w.align();
+        w.out.extend_from_slice(&adler32(data).to_be_bytes());
+        w.out
+    }
+
+    fn random(n: usize, seed: u64) -> Vec<u8> {
+        let mut s = seed;
+        (0..n)
+            .map(|_| {
+                s = crate::noise::mix64(s);
+                s as u8
+            })
+            .collect()
+    }
+
+    /// Inputs of several kinds: noise, a short alphabet, a 20 KiB random block
+    /// repeated (its matches cross every chunk boundary), runs and text.
+    fn samples(n: usize) -> Vec<Vec<u8>> {
+        let block = random(20_000, 3);
+        let text = b"the quick brown fox jumps over the lazy dog; ".repeat(n / 45 + 1);
+        vec![
+            random(n, 1),
+            random(n, 2).iter().map(|b| b % 7).collect(),
+            block.iter().copied().cycle().take(n).collect(),
+            (0..n).map(|i| (i / 300) as u8).collect(),
+            text[..n].to_vec(),
+        ]
+    }
+
+    #[test]
+    fn chunked_streams_round_trip() {
+        for n in [PAR_MIN, PAR_MIN + 1, 5 * PAR_CHUNK + 1, 5 * PAR_CHUNK + 2, 5 * PAR_CHUNK + 3, 6 * PAR_CHUNK, 900_001] {
+            for (k, data) in samples(n).iter().enumerate() {
+                let z = zlib_compress(data);
+                assert_eq!(&z[..2], &[0x78, 0x9C]);
+                let back = zlib_decompress(&z).unwrap_or_else(|e| panic!("n={n} kind={k}: {e}"));
+                assert!(back == *data, "n={n} kind={k}: round trip differs");
+            }
+        }
+    }
+
+    #[test]
+    fn chunked_output_does_not_depend_on_threads() {
+        for data in samples(PAR_MIN + 3 * PAR_CHUNK + 777) {
+            let one = zlib_compress_chunked(&data, 1);
+            for t in [2, 3, 8, 64] {
+                assert!(zlib_compress_chunked(&data, t) == one, "{t} threads gave different bytes");
+            }
+            assert!(zlib_compress(&data) == one);
+        }
+    }
+
+    #[test]
+    fn chunks_see_the_previous_32k() {
+        // Without the preset dictionary every chunk would spell out the 20 KiB
+        // block again; with it the chunked stream is as small as one stream.
+        for data in samples(8 * PAR_CHUNK) {
+            let (chunked, one) = (zlib_compress(&data).len(), single(&data).len());
+            assert!(chunked as f64 <= one as f64 * 1.01 + 8.0 * 64.0, "chunked {chunked} bytes vs one stream {one}");
+        }
+    }
+
+    #[test]
+    fn small_inputs_stay_one_stream() {
+        for n in [0, 1, 2, 3, 100, 40_000, PAR_MIN - 1] {
+            for data in samples(n) {
+                assert!(zlib_compress(&data) == single(&data), "n={n}");
+            }
+        }
+    }
+
+    #[test]
+    fn inner_chunks_end_with_a_sync_flush() {
+        let data = random(PAR_CHUNK, 9);
+        let mut w = BitWriter::with_capacity(0);
+        deflate(&data, 0, &mut w, false);
+        assert_eq!(w.nbits, 0, "must stop on a byte boundary");
+        assert_eq!(&w.out[w.out.len() - 4..], &[0, 0, 0xFF, 0xFF]);
     }
 }
