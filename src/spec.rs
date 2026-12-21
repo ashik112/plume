@@ -60,8 +60,11 @@ blur(r) softens the whole part; grain(0.1) speckles it; opacity(a); blend(normal
 z(n): drawing order (default 0, higher on top, equal z keeps script order). add keeps the first part's look. text(...) is a part: fill, stroke and shadow it like any other
 Pencil: pencil(w=, taper=0.3|(start,end), wobble=, tone=0.85, grain=0.5, passes=1, seed=0) redraws a line, curve or "plume"-font text along its centreline (any other part
  round its outline) as graphite: it swells, tapers to points, strays a little and catches the paper's tooth. taper=(0, 1): a lash or hair flick; passes=2 goes over it twice
- hatch(angle=45, tone=0.5, fade=90, cross=false|deg, w=1, gap=, len=, grain=0.5, seed=0) shades a part with rows of strokes, clipped to it; tone from 0 to 1 (light tones: fewer,
- lighter strokes); tone=(a, b) fades from a to b toward fade= degrees (90: top to bottom, as linear()); cross=true adds a layer at right angles; hatch again for another
+ hatch(angle=45, tone=0.5, fade=90, cross=false|deg, w=1, gap=, len=, grain=0.5, smudge=0, seed=0) shades a part with rows of strokes, clipped to it; tone from 0 to 1 (light tones: fewer,
+ lighter strokes); tone=(a, b) fades from a to b toward fade= degrees (90: top to bottom, as linear()); cross=true adds a layer at right angles; hatch again for another;
+ smudge=0.5 rubs part of the strokes into a smooth tone that fades out at the part's edge
+ Soft pencil shading (skin, hair, cast shadows): a shape that follows the form (each lock of hair its own curved, tapering shape, never a box or band) filled with a grey
+ linear() or radial() that fades to the paper, | blur(3); hatch() lightly over it for texture. Lines stay pencil() curves on top
  Graphite grey unless the part has its own fill. curve([(x,y), (x,y,"corner"), ...]) and spline() keep a "corner" point sharp (a collar tip); line(pts, taper=) tapers a plain line
  Paper: draw rect(W, H, anchor="top_left") | fill("#f4f0e6", pattern="paper", color2="#e6dfcf", scale=6) first. SVG output embeds pencil parts as pictures
 

@@ -7,10 +7,14 @@
   the stroke swells and tapers to points, strays a little, varies in darkness and catches the
   paper's tooth. `taper=(0.05, 0.95)` makes lashes and hair flicks. One part can hold thousands of
   marks, so a pencil drawing stays a few parts.
-- **Hatching:** `| hatch(angle=, tone=, fade=, cross=, w=, gap=, len=, grain=, seed=)` shades a
-  part with rows of pencil strokes clipped to it. The strokes vary slightly in length, angle and
-  darkness. `tone=(a, b)` fades across the part in one call; strokes that run into the fade lift
-  off there. `cross=` adds a second layer, and a second `hatch()` adds another.
+- **Hatching:** `| hatch(angle=, tone=, fade=, cross=, w=, gap=, len=, grain=, smudge=, seed=)`
+  shades a part with rows of pencil strokes clipped to it. The strokes vary slightly in length,
+  angle and darkness. `tone=(a, b)` fades across the part in one call; strokes that run into the
+  fade lift off there. `cross=` adds a second layer, and a second `hatch()` adds another.
+  `smudge=` rubs part of the strokes into a smooth tone that fades out at the part's edge.
+- **Guidance:** the skill and spec now tell agents to shade softly (a grey fade in a shape that
+  follows the form, blurred) and keep hatching as light texture over it. Hatching alone made a
+  portrait streaky and patchy.
 - **Corners and tapers:** a point written `(x, y, "corner")` in `curve()` or `spline()` stays
   sharp while the rest stays smooth. `line()` and `curve()` take `taper=`.
 - **Pixel art:** `render(pixel=true|N, palette=, dither=)` renders on a grid of art pixels with

@@ -224,7 +224,29 @@ fn sketch_mask(part: &Part, sk: &crate::scene::Sketch, scale: f64, clip: IRect, 
             }
         }
     }
-    let cm = if sk.clip { Some(rasterize(&part.region, scale, r)) } else { None };
+    // Smudged hatching: part of the graphite rubbed out of the strokes into a smooth tone round
+    // them, as a finger or stump does. It moves graphite, it adds none, so the shading keeps its
+    // tone and its fade and only loses the stripes.
+    if sk.smudge > 0.0 {
+        let s = sk.smudge.clamp(0.0, 1.0) as f32;
+        let mut tone: Vec<f32> = through.iter().map(|t| 1.0 - t).collect();
+        crate::render::fx::blur_buf(&mut tone, w, r.h(), sk.smudge_r * scale);
+        for (t, b) in through.iter_mut().zip(&tone) {
+            *t = 1.0 - ((1.0 - s) * (1.0 - *t) + s * b);
+        }
+    }
+    let mut cm = if sk.clip { Some(rasterize(&part.region, scale, r)) } else { None };
+    // Smudged shading also fades out just inside the part's edge instead of stopping on a hard
+    // line, so an area of shading blends into the paper (never past the outline).
+    if let (Some(m), true) = (&mut cm, sk.smudge > 0.0) {
+        let mut soft = m.a.clone();
+        crate::render::fx::blur_buf(&mut soft, w, r.h(), sk.smudge_r * scale * 2.0 * sk.smudge.clamp(0.0, 1.0));
+        for (a, b) in m.a.iter_mut().zip(&soft) {
+            let f = ((b - 0.5) * 2.0).clamp(0.0, 1.0);
+            *a = a.min(f * f * (3.0 - 2.0 * f));
+        }
+    }
+    let calm = 1.0 - 0.6 * sk.smudge.clamp(0.0, 1.0) as f32;
     let g = sk.grain.clamp(0.0, 1.0) as f32;
     let mut out = Mask::empty(r);
     for (k, t) in through.iter().enumerate() {
@@ -241,8 +263,8 @@ fn sketch_mask(part: &Part, sk: &crate::scene::Sketch, scale: f64, clip: IRect, 
             let caught = ((tooth(x, y) - (1.0 - v) + 0.2) / 0.4).clamp(0.0, 1.0);
             v *= 1.0 - g + g * (0.3 + 0.9 * caught);
         }
-        // Pressure comes and goes along a stroke.
-        let shade = 1.0 + 0.6 * noise::fbm(x / 20.0, y / 20.0, 4242, 2) as f32;
+        // Pressure comes and goes along a stroke (less once it is rubbed smooth).
+        let shade = 1.0 + 0.6 * calm * noise::fbm(x / 20.0, y / 20.0, 4242, 2) as f32;
         out.a[k] = (v * shade).clamp(0.0, 1.0);
     }
     out

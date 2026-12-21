@@ -314,6 +314,10 @@ pub struct Sketch {
     pub grain: f64,
     /// Clip the marks to the part's region (hatching, or a pencil part reshaped later).
     pub clip: bool,
+    /// How much of the marks is rubbed into a smooth tone under them, 0 to 1 (hatching).
+    pub smudge: f64,
+    /// How far it is rubbed, in canvas units.
+    pub smudge_r: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -344,9 +348,11 @@ impl Part {
             s.width *= m.det().abs().sqrt();
         }
         if let Some(s) = &mut self.sketch {
-            for mk in &mut Rc::make_mut(s).marks {
+            let s = Rc::make_mut(s);
+            for mk in &mut s.marks {
                 mk.transform(m);
             }
+            s.smudge_r *= m.det().abs().sqrt();
         }
     }
     /// Gives the part a new outline from an operation that reshapes it: its centrelines no
