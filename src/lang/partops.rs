@@ -877,8 +877,22 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             if p.sketch.as_ref().is_some_and(|s| !s.clip) {
                 it.warn("hatch: this shades a pencil line's own strokes; hatch the shape as a part of its own (before pencil())");
             }
+            let along = match a.get(None, "along")? {
+                None => None,
+                Some(v) => match corner_points("hatch", &v)? {
+                    Some((pts, corners)) if pts.len() >= 2 => Some(spline_corners(&pts, &corners, 8, false)),
+                    _ => return Err("hatch: along= is a list of at least two points [(x, y), ...]: the line the strokes follow, such as the flow of a lock of hair".into()),
+                },
+            };
+            if along.is_some() && cross.is_some() {
+                return Err("hatch: cross= does not go with along=; hatch again with another along= for a second layer".into());
+            }
             let o = HatchOpts { angle, tone, fade, cross, width: w, gap, len, seed: (seed * 1000.0) as i64 as u64 };
-            let marks = pencil::hatch_marks(&p.region, &o).map_err(|e| format!("hatch: {}", e))?;
+            let marks = match &along {
+                Some(gd) => pencil::hatch_along(&p.region, &o, gd),
+                None => pencil::hatch_marks(&p.region, &o),
+            }
+            .map_err(|e| format!("hatch: {}", e))?;
             // A second hatch() on the same part adds a layer.
             match &mut p.sketch {
                 Some(s) if s.clip => {

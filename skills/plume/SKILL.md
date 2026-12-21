@@ -108,7 +108,11 @@ reference" below). See `plume spec look` and `examples/pencil.plume`.
 - Hatch with `shape | hatch(angle=60, tone=0.5)`. To make it dark at
   hair tips and light at the roots, use one call such as `hatch(tone=(0.1, 0.9), fade=90)`:
   `fade=` is the direction the tone runs in. Add a second `hatch()` or `cross=true` for deeper
-  shadow. Run the strokes along the form, for example along a lock of hair.
+  shadow.
+- Hair strands follow the lock: `lock | hatch(along=[(x, y), ...], tone=(0.1, 0.7), fade=90)`.
+  `along=` is the lock's flow line, down its middle. The strokes run alongside it and bend with
+  it, as hair does, instead of cutting across in straight rows. Over a soft grey base, this gives
+  shading that reads as hair.
 - A smooth curve rounds every point. Mark a point `(x, y, "corner")` to keep it sharp, such as a
   collar tip or the outer corner of an eye.
 - Put paper under everything: `rect(W, H, anchor="top_left") | fill("#f4f0e6", pattern="paper", color2="#e6dfcf", scale=6)`.

@@ -548,6 +548,248 @@ pub fn hatch_marks(r: &Region, o: &HatchOpts) -> Result<Vec<Mark>, String> {
     Ok(out)
 }
 
+/// A coarse map of which points lie inside a region, for cutting stroke paths to it (the
+/// renderer clips the strokes exactly; this only says where they run).
+struct InsideGrid {
+    x0: f64,
+    y0: f64,
+    cell: f64,
+    w: usize,
+    h: usize,
+    bits: Vec<bool>,
+}
+
+impl InsideGrid {
+    fn new(r: &Region, b: &Rect) -> InsideGrid {
+        let cell = (b.w().max(b.h()) / 800.0).max(0.25);
+        let w = (b.w() / cell).ceil() as usize + 1;
+        let h = (b.h() / cell).ceil() as usize + 1;
+        let mut bits = vec![false; w * h];
+        let mut xs: Vec<(f64, i32)> = Vec::new();
+        for row in 0..h {
+            let y = b.min.y + (row as f64 + 0.5) * cell;
+            xs.clear();
+            for c in &r.contours {
+                for i in 0..c.len() {
+                    let (p, q) = (c[i], c[(i + 1) % c.len()]);
+                    if (p.y <= y) != (q.y <= y) {
+                        let t = (y - p.y) / (q.y - p.y);
+                        xs.push((p.x + t * (q.x - p.x), if q.y > p.y { 1 } else { -1 }));
+                    }
+                }
+            }
+            xs.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let (mut wind, mut start) = (0, 0.0);
+            for &(x, d) in &xs {
+                let before = wind;
+                wind += d;
+                if before == 0 && wind != 0 {
+                    start = x;
+                } else if before != 0 && wind == 0 {
+                    let c0 = (((start - b.min.x) / cell).floor().max(0.0) as usize).min(w);
+                    let c1 = (((x - b.min.x) / cell).ceil().max(0.0) as usize).min(w);
+                    bits[row * w + c0..row * w + c1].iter_mut().for_each(|v| *v = true);
+                }
+            }
+        }
+        InsideGrid { x0: b.min.x, y0: b.min.y, cell, w, h, bits }
+    }
+    fn inside(&self, p: V2) -> bool {
+        let (cx, cy) = ((p.x - self.x0) / self.cell, (p.y - self.y0) / self.cell);
+        if !(cx >= 0.0 && cy >= 0.0) || cx as usize >= self.w || cy as usize >= self.h {
+            return false;
+        }
+        self.bits[cy as usize * self.w + cx as usize]
+    }
+}
+
+/// The point at arc length `s` along a polyline with cumulative lengths `cum`, and the
+/// direction there.
+fn at_length(q: &[V2], cum: &[f64], s: f64) -> (V2, V2) {
+    let i = cum.partition_point(|&c| c < s).clamp(1, q.len() - 1);
+    let seg = (cum[i] - cum[i - 1]).max(1e-12);
+    let t = ((s - cum[i - 1]) / seg).clamp(0.0, 1.0);
+    (q[i - 1].lerp(q[i], t), (q[i] - q[i - 1]).norm())
+}
+
+/// Hatching whose strokes run alongside a guide line (a lock's flow) instead of in straight
+/// rows: copies of the guide, offset across the part `gap` apart, cut where they leave it and
+/// broken into strokes as hatch() makes them. Each stroke bends with the guide.
+pub fn hatch_along(r: &Region, o: &HatchOpts, guide: &[V2]) -> Result<Vec<Mark>, String> {
+    let b = r.bbox();
+    let tmax = o.tone.0.max(o.tone.1).clamp(0.0, 1.0);
+    if b.is_empty() || tmax <= 0.0 {
+        return Ok(Vec::new());
+    }
+    let gd = dedup(guide);
+    if gd.len() < 2 {
+        return Err("along= needs at least two different points".into());
+    }
+    let g = o.spacing();
+    let len = o.stroke_len();
+    let w = o.width;
+    // The guide, run on along its end directions so its copies cross the whole part.
+    let n0 = gd.len();
+    let reach = b.w().hypot(b.h()) + g;
+    let mut path = vec![gd[0] + (gd[0] - gd[1]).norm() * reach];
+    path.extend_from_slice(&gd);
+    path.push(gd[n0 - 1] + (gd[n0 - 1] - gd[n0 - 2]).norm() * reach);
+    let step = (len / 8.0).min(g).clamp(0.25, 4.0);
+    let c = super::curve::resample(&path, ((path.windows(2).map(|s| s[0].dist(s[1])).sum::<f64>() / step).ceil() as usize).clamp(2, 20_000), false);
+    let m = c.len();
+    let nrm: Vec<V2> = (0..m).map(|i| (c[(i + 1).min(m - 1)] - c[i.saturating_sub(1)]).norm().perp()).collect();
+    // How far across the part reaches: each outline point measured from the nearest guide point.
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    for ct in &r.contours {
+        for &v in ct {
+            let (mut best, mut bi) = (f64::INFINITY, 0);
+            for (i, p) in c.iter().enumerate() {
+                let d = p.dist(v);
+                if d < best {
+                    best = d;
+                    bi = i;
+                }
+            }
+            let off = (v - c[bi]).dot(nrm[bi]);
+            lo = lo.min(off);
+            hi = hi.max(off);
+        }
+    }
+    let lines = (((hi - lo) / g).ceil() + 1.0).max(1.0);
+    if !(lines * m as f64 <= 20_000_000.0) {
+        return Err(format!("about {:.0} lines of strokes along the guide; raise gap= or hatch a smaller part", lines.min(1e15)));
+    }
+    let lines = lines as usize;
+    let grid = InsideGrid::new(r, &b);
+    let fd = v2(1.0, 0.0).rot(o.fade);
+    let (f0, f1) = span(&b, fd);
+    let tone_at = |p: V2| -> f64 {
+        let u = if f1 - f0 > 1e-12 { ((p.dot(fd) - f0) / (f1 - f0)).clamp(0.0, 1.0) } else { 0.0 };
+        (o.tone.0 + (o.tone.1 - o.tone.0) * u).clamp(0.0, 1.0)
+    };
+    let g_max = spacing(tmax, w);
+    let keep_tone = |q: f64| -> f64 {
+        let (mut a, mut z) = (0.0, tmax);
+        for _ in 0..24 {
+            let mid = 0.5 * (a + z);
+            if g_max / spacing(mid, w) < q {
+                a = mid;
+            } else {
+                z = mid;
+            }
+        }
+        z
+    };
+    let lseed = noise::mix64(o.seed ^ 0xA10C);
+    let mut out = Vec::new();
+    let mut q: Vec<V2> = Vec::with_capacity(m);
+    let mut cum: Vec<f64> = Vec::with_capacity(m);
+    for j in 0..lines {
+        let off = lo - 0.5 * g + (j as f64 + 0.5 + (rnd(lseed, j as u64) - 0.5) * 0.5) * g;
+        // The runs of this copy that lie inside the part; a copy folding back on itself (on the
+        // inside of a tight bend) stops there.
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        let mut start: Option<usize> = None;
+        q.clear();
+        for i in 0..m {
+            q.push(c[i] + nrm[i] * off);
+            let folds = i > 0 && (q[i] - q[i - 1]).dot(c[i] - c[i - 1]) <= 0.0;
+            let ok = !folds && grid.inside(q[i]);
+            match (ok, start) {
+                (true, None) => start = Some(i.saturating_sub(1)),
+                (false, Some(s)) => {
+                    runs.push((s, i.min(m - 1)));
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+        if let Some(s) = start {
+            runs.push((s, m - 1));
+        }
+        let sseed = noise::mix64(lseed ^ (j as u64) << 20);
+        let mut k = 0u64;
+        for (r0, r1) in runs {
+            if r1 <= r0 {
+                continue;
+            }
+            let run = &q[r0..=r1];
+            cum.clear();
+            cum.push(0.0);
+            for s in run.windows(2) {
+                let last = *cum.last().unwrap_or(&0.0);
+                cum.push(last + s[0].dist(s[1]));
+            }
+            let span_len = *cum.last().unwrap_or(&0.0);
+            if span_len < w * 0.5 {
+                continue;
+            }
+            let mut pieces: Vec<(f64, f64)> = Vec::new();
+            if span_len < len * 0.75 {
+                pieces.push((0.0, span_len));
+            } else {
+                let mut pos = -rnd(sseed, k) * len * 0.6;
+                k += 1;
+                while pos < span_len {
+                    let l = len * (0.55 + 0.9 * rnd(sseed, k));
+                    let gap = len * (-0.12 + 0.3 * rnd(sseed, k + 1));
+                    k += 2;
+                    let (a0, a1) = (pos.max(0.0), (pos + l).min(span_len));
+                    if a1 - a0 > (w * 1.5).max(len * 0.15) {
+                        pieces.push((a0, a1));
+                    }
+                    pos += l + gap;
+                }
+            }
+            for (a0, a1) in pieces {
+                let (r0r, r1r, r2r, r3r) = (rnd(sseed, 1000 + k), rnd(sseed, 2000 + k), rnd(sseed, 3000 + k), rnd(sseed, 4000 + k));
+                k += 1;
+                let l = a1 - a0;
+                let (mut s0, mut s1) = (a0 + r0r * (2.0 * w).min(0.12 * l), a1 - r1r * (2.0 * w).min(0.12 * l));
+                let side = (r2r - 0.5) * 0.25 * g;
+                // The heavy end goes on the darker side.
+                let (ta0, tb0) = (tone_at(at_length(run, &cum, s0).0), tone_at(at_length(run, &cum, s1).0));
+                let flip = ta0 < tb0;
+                if flip {
+                    std::mem::swap(&mut s0, &mut s1);
+                }
+                let (ta, tb) = if flip { (tb0, ta0) } else { (ta0, tb0) };
+                let tq = keep_tone(r3r);
+                if ta < tq || ta <= 0.0 {
+                    continue;
+                }
+                if tb < tq {
+                    s1 = s0 + (s1 - s0) * (ta - tq) / (ta - tb);
+                }
+                let sl = (s1 - s0).abs();
+                if sl < (w * 1.5).max(len * 0.1) {
+                    continue;
+                }
+                let tm = tone_at(at_length(run, &cum, 0.5 * (s0 + s1)).0);
+                let np = ((sl / (w * 3.0).max(sl / HATCH_PTS as f64)).ceil() as usize).clamp(2, HATCH_PTS);
+                let mut pts = Vec::with_capacity(np);
+                let mut ws = Vec::with_capacity(np);
+                for i in 0..np {
+                    let t = i as f64 / (np - 1) as f64;
+                    let (p, d) = at_length(run, &cum, s0 + (s1 - s0) * t);
+                    let p = p + d.perp() * side;
+                    let local = (tone_at(p) / tm.max(1e-6)).clamp(0.3, 1.4);
+                    pts.push(p);
+                    let land = 0.5 + 0.5 * (t / 0.12).min(1.0);
+                    let lift = ((1.0 - t) / 0.4).min(1.0).powf(0.8);
+                    ws.push(w * land.min(lift) * (0.55 + 0.45 * local));
+                }
+                let tone = (stroke_tone(tm) * (0.85 + 0.3 * rnd(sseed, 7000 + k))).clamp(0.0, 1.0) as f32;
+                out.push(Mark { pts, w: ws, tone });
+                if out.len() > MAX_MARKS {
+                    return Err(format!("more than {} strokes; raise gap= or len=, lower tone=, or hatch a smaller part", MAX_MARKS));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -560,6 +802,27 @@ mod tests {
         assert!(b.h() <= 4.01 && b.h() > 3.0, "{:?}", b);
         // A spindle: well under the area of the 100 x 4 bar it fits in.
         assert!(r.area() > 150.0 && r.area() < 340.0, "{}", r.area());
+    }
+
+    #[test]
+    fn hatching_along_a_curve_follows_it() {
+        // A thick half ring, hatched along its middle arc: every stroke runs round the ring,
+        // across the radius, and stays in it.
+        let arc = |r: f64| -> Vec<V2> { (0..=40).map(|i| v2(0.0, 0.0) + v2(1.0, 0.0).rot(180.0 * i as f64 / 40.0) * r).collect() };
+        let mut c = arc(120.0);
+        c.extend(arc(80.0).into_iter().rev());
+        let region = Region { contours: vec![positive(c)] };
+        let o = HatchOpts { angle: 0.0, tone: (0.6, 0.6), fade: 90.0, cross: None, width: 1.0, gap: None, len: None, seed: 1 };
+        let m = hatch_along(&region, &o, &arc(100.0)).unwrap();
+        assert!(m.len() > 50, "{}", m.len());
+        for mk in &m {
+            let (a, b) = (mk.pts[0], *mk.pts.last().unwrap());
+            let mid = mk.pts[mk.pts.len() / 2];
+            let along = (b - a).norm();
+            assert!(along.dot(mid.norm()).abs() < 0.35, "a stroke at {:?} runs {:?}, not round the ring", mid, along);
+            assert!(mid.len() > 74.0 && mid.len() < 126.0 && mid.y > -6.0, "a stroke at {:?} is outside the ring", mid);
+        }
+        assert_eq!(m, hatch_along(&region, &o, &arc(100.0)).unwrap(), "the same seed draws the same strokes");
     }
 
     #[test]

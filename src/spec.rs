@@ -63,6 +63,7 @@ Pencil: pencil(w=, taper=0.3|(start,end), wobble=, tone=0.85, grain=0.5, passes=
  round its outline) as graphite: it swells, tapers to points, strays a little and catches the paper's tooth. taper=(0, 1): a lash or hair flick; passes=2 goes over it twice
  hatch(angle=45, tone=0.5, fade=90, cross=false|deg, w=1, gap=, len=, grain=0.5, seed=0) shades a part with rows of strokes, clipped to it; tone from 0 to 1 (light tones: fewer,
  lighter strokes); tone=(a, b) fades from a to b toward fade= degrees (90: top to bottom, as linear()); cross=true adds a layer at right angles; hatch again for another
+ hatch(along=[(x,y), ...]): the strokes run alongside this line instead of in straight rows, bending with it (a lock of hair: give its flow); angle= is then unused
  Graphite grey unless the part has its own fill. curve([(x,y), (x,y,"corner"), ...]) and spline() keep a "corner" point sharp (a collar tip); line(pts, taper=) tapers a plain line
  Paper: draw rect(W, H, anchor="top_left") | fill("#f4f0e6", pattern="paper", color2="#e6dfcf", scale=6) first. SVG output embeds pencil parts as pictures
 

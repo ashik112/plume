@@ -10,7 +10,11 @@
 - **Hatching:** `| hatch(angle=, tone=, fade=, cross=, w=, gap=, len=, grain=, seed=)` shades a
   part with rows of pencil strokes clipped to it. The strokes vary slightly in length, angle and
   darkness. `tone=(a, b)` fades across the part in one call; strokes that run into the fade lift
-  off there. `cross=` adds a second layer, and a second `hatch()` adds another.
+  off there. `cross=` adds a second layer, and a second `hatch()` adds another. `along=[points]`
+  makes the strokes run alongside a curve and bend with it, as hair strands follow a lock.
+- **Tracing preview:** `--under ref.png@x,y[,w]` writes `NAME.under.png` beside each PNG: the
+  picture's marks in red over the reference in grey, so a line that misses shows as red beside
+  grey. The picture itself never includes the reference.
 - **Corners and tapers:** a point written `(x, y, "corner")` in `curve()` or `spline()` stays
   sharp while the rest stays smooth. `line()` and `curve()` take `taper=`.
 - **Pixel art:** `render(pixel=true|N, palette=, dither=)` renders on a grid of art pixels with
