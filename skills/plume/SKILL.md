@@ -93,8 +93,12 @@ this to explore a few options, then choose one.
 
 ## Pencil drawings
 
-For a sketch or a pencil portrait, use the pencil tools instead of building strokes from exact
-shapes. See `plume spec look` and `examples/pencil.plume`.
+The pencil tools (`pencil()`, `hatch()`) are for quick sketches and texture. To copy a drawing
+faithfully, such as a pencil portrait from a reference, build it the plain way. Make lines tapered
+filled shapes. Make soft shading from shapes that follow the form, filled with a grey `linear()`
+or `radial()` that fades to the paper, plus `| blur()`. Hatching alone looks streaky next to real
+graphite. To line your picture up with a reference, render with `--under` (see "Copying a
+reference" below). See `plume spec look` and `examples/pencil.plume`.
 
 - Draw lines with `curve(pts, w=2) | pencil()`. The stroke tapers to points, wobbles a little and
   picks up the paper's grain. Use `taper=(start, end)` to say where it narrows.
@@ -110,6 +114,22 @@ shapes. See `plume spec look` and `examples/pencil.plume`.
 - Put paper under everything: `rect(W, H, anchor="top_left") | fill("#f4f0e6", pattern="paper", color2="#e6dfcf", scale=6)`.
 - One part can hold many marks, for example `lashes = union([... | pencil() for ...])`. Keep it
   to one part rather than hundreds.
+
+## Copying a reference
+
+Judging two pictures side by side hides offsets of 20 or 30 pixels. Lay yours over the
+reference instead:
+
+```sh
+plume eval --out picture.png --under reference.png@-326,0 picture.plume
+```
+
+That writes `picture.png` and `picture.under.png`. In the second, your marks are red and the
+reference is grey underneath. `@x,y` puts the reference's top-left corner at canvas (x, y), so a
+negative x shifts it left to frame the part you are copying. `@x,y,w` also scales it to w canvas
+units wide. Where red runs beside grey instead of on it, that line is off: move its points by the
+gap you see and render again. Check the small things this way first: the eyes and lids, the
+ears, the collar tips.
 
 ## Pixel art
 

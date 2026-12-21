@@ -32,6 +32,7 @@ Look: fill(colour|gradient,pattern=) stroke(colour,w=2,dash=,align=inside|center
  shadow(dx=4,dy=6,blur=10,color=) glow(blur,color) inner(dy=3,blur=6) blur(r) bevel(w) grain(a). Colours: "#rrggbb", CSS names, (r,g,b) from 0 to 1, rgb(255,99,71), hsl(h,s,l)
  linear(c1,c2,...,angle=90) radial(c1,c2,center=(0.5,0.5)) conic(...): gradient positions are fractions of the part's box; palette("sunset") gives 5 colours
 Pencil: | pencil() redraws a line, curve, text or outline as a tapered, wobbly graphite stroke; | hatch(angle=45,tone=0.5|(from,to)) shades a part with strokes (more: plume spec look)
+ For quick sketches and texture. To copy a drawing faithfully, shade with grey linear()/radial() fills in shapes that follow the form, | blur(); check with --under (plume spec cli)
 Scene: canvas(w,h,bg=) light(at=,color=,power=,radius=) ambient(level) render(scale=,frames=,fps=,pixel=true,palette=) (pixel art; more: plume spec scene)
 Check: plume eval --json f.plume (per part: area, bbox; pieces if not 1; holes; visible if partly hidden; outside if off the canvas; text contrast; warnings)
  Look: plume eval --ascii f.plume (a text picture) or --preview --out f.png (400 px). Final: --out f.png|.svg|.gif|.apng
@@ -100,12 +101,14 @@ Queries: area(p) bbox(p) center(p) width(p) height(p) left(p) right(p) top(p) bo
 Lists: a list of parts assigned to a name draws as name_0, name_1, ...; | op on a list applies to each; enumerate reversed sorted any all; no dicts or slices: [xs[i] for i in range(0, len(xs), 2)]
 
 @cli
-plume eval [--json|--full] [--out f.png|.svg|.gif|.apng]... [--preview] [--ascii[=COLS]] [--scale S] [--frames N] [--fps F] [--sheet] [--set name=value]... [script|-]
+plume eval [--json|--full] [--out f.png|.svg|.gif|.apng]... [--preview] [--ascii[=COLS]] [--scale S] [--frames N] [--fps F] [--sheet] [--set name=value]... [--under ref.png[@x,y[,w]]] [script|-]
 plume eval [options] --out-dir DIR [--ext png|svg|gif|apng]... [--variant "a=1;b=2"]... a.plume b.plume ...   plume render --out f.png script   plume spec [topic]   plume mcp   plume version
  --json: {"ok","elapsed_ms","canvas","parts":{name:{area,bbox_min,bbox_max}}} to 4 digits; a part adds pieces if not 1, holes if any, visible (0..1) if partly hidden,
   outside (0..1) if partly off the canvas, text and contrast for text; then lights, warnings, log, written. Error: {"ok":false,"error":"line L col C: ..."}
  --full: every field, exact (verts, perimeter, fill, eval_ms). --preview: 400 px on the long side. --ascii: a text picture, one letter per part, top part wins
  --set w=2 (or "w=2;c=\"red\""): the value, any expression, replaces the script's first top-level w = ...; an unknown name is an error
+ --under ref.png@x,y,w: copying a reference? Each --out NAME.png also writes NAME.under.png: your marks in red over the reference in grey, so a line that misses
+  shows as red beside grey. The reference's top-left sits at canvas (x, y), w units wide (default: 1 unit per pixel). Never part of the picture itself
  Batch: several scripts, --out-dir, --ext or --variant run each script (and each variant, on top of --set) in one process, writing DIR/<stem>.<ext>
   (DIR/<stem>_<k>.<ext> for variant k; --ext defaults to png) and one JSON line each with "script" (and "set") first. A failing one does not stop the rest; any failure exits 1
  plume mcp: an MCP server on stdio with the tools spec, eval and render (render shows the picture)

@@ -27,6 +27,88 @@ pub struct Job {
     pub keep_image: bool,
     /// Write .png outputs as a sprite sheet even if the script does not ask for one.
     pub sheet: bool,
+    /// A reference picture to trace over: `FILE[@x,y[,w]]`. Each .png output gets a
+    /// `<name>.under.png` beside it, the picture's marks in red over the reference in grey.
+    pub under: Option<String>,
+}
+
+/// Where `--under` puts the reference: its top-left at canvas (x, y), w canvas units wide.
+struct Under {
+    file: PathBuf,
+    x: f64,
+    y: f64,
+    w: Option<f64>,
+}
+
+fn parse_under(s: &str, base: &Path) -> Result<Under, String> {
+    let (file, at) = match s.rsplit_once('@') {
+        Some((f, a)) => (f, Some(a)),
+        None => (s, None),
+    };
+    if !file.to_ascii_lowercase().ends_with(".png") {
+        return Err(format!("--under takes a PNG picture, FILE.png[@x,y[,w]], not {}", s));
+    }
+    let p = Path::new(file);
+    let file = if p.is_absolute() { p.to_path_buf() } else { base.join(p) };
+    let (mut x, mut y, mut w) = (0.0, 0.0, None);
+    if let Some(a) = at {
+        let n: Vec<f64> = a.split(',').map(|v| v.trim().parse::<f64>()).collect::<Result<_, _>>().map_err(|_| format!("--under {}: after @ come numbers: x,y or x,y,w (canvas units)", s))?;
+        match n.as_slice() {
+            [a, b] => (x, y) = (*a, *b),
+            [a, b, c] if *c > 0.0 => (x, y, w) = (*a, *b, Some(*c)),
+            _ => return Err(format!("--under {}: after @ come x,y or x,y,w (w above 0)", s)),
+        }
+        if !(x.is_finite() && y.is_finite()) {
+            return Err(format!("--under {}: x and y must be finite", s));
+        }
+    }
+    Ok(Under { file, x, y, w })
+}
+
+/// The tracing picture: the reference faded to light grey, and every mark of the picture (what
+/// is darker than its paper) laid over it in red, so a line that misses the reference shows as
+/// red beside grey. `s` pixels per canvas unit.
+fn trace_over(u: &Under, pic: &[u8], pw: usize, ph: usize, s: f64) -> Result<Vec<u8>, String> {
+    let bytes = std::fs::read(&u.file).map_err(|e| format!("--under: cannot read {}: {}", u.file.display(), e))?;
+    let (rw, rh, rgba) = crate::codec::png::decode_png(&bytes).map_err(|e| format!("--under: {}: {}", u.file.display(), e))?;
+    let (rw, rh) = (rw as usize, rh as usize);
+    let k = rw as f64 / u.w.unwrap_or(rw as f64); // reference pixels per canvas unit
+    let lum = |p: &[u8]| -> f64 {
+        let a = p[3] as f64 / 255.0;
+        let l = (0.299 * p[0] as f64 + 0.587 * p[1] as f64 + 0.114 * p[2] as f64) / 255.0;
+        l * a + (1.0 - a) // over white
+    };
+    // The picture's paper: its most common lightness, so a tinted paper does not count as ink.
+    let mut hist = [0usize; 64];
+    for p in pic.chunks_exact(4) {
+        hist[((lum(p) * 63.0).round() as usize).min(63)] += 1;
+    }
+    let paper = (hist.iter().enumerate().max_by_key(|(_, n)| **n).map(|(i, _)| i).unwrap_or(63) as f64 / 63.0).max(0.5);
+    let mut out = vec![0u8; pw * ph * 4];
+    for py in 0..ph {
+        for px in 0..pw {
+            let (cx, cy) = ((px as f64 + 0.5) / s, (py as f64 + 0.5) / s);
+            let (rx, ry) = ((cx - u.x) * k, (cy - u.y) * k);
+            let refl = if rx >= 0.0 && ry >= 0.0 && (rx as usize) < rw && (ry as usize) < rh {
+                let i = (ry as usize * rw + rx as usize) * 4;
+                lum(&rgba[i..i + 4])
+            } else {
+                1.0
+            };
+            let i = (py * pw + px) * 4;
+            let ink = ((paper - lum(&pic[i..i + 4])) / paper).clamp(0.0, 1.0);
+            let g = 1.0 - 0.55 * (1.0 - refl); // the reference, faded
+            // Lines strong, light shading pale; multiplied, so the grey still shows under the red.
+            let red = (0.92, 0.1, 0.1);
+            let m = (ink.powf(1.5) * 1.4).min(1.0);
+            let c = [g * (1.0 - m + red.0 * m), g * (1.0 - m + red.1 * m), g * (1.0 - m + red.2 * m)];
+            for ch in 0..3 {
+                out[i + ch] = (c[ch] * 255.0).round().clamp(0.0, 255.0) as u8;
+            }
+            out[i + 3] = 255;
+        }
+    }
+    Ok(out)
 }
 
 /// Frame `f` of a run as the script sees it: its animation, and its frame, frame count and fps
@@ -249,6 +331,18 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
     let mut notes: Vec<String> = Vec::new();
     let mut image = None;
     // Pixel art's SVG is made from the rendered grid too.
+    let under = match &job.under {
+        Some(s) => {
+            if !job.outs.iter().any(|p| ext(p) == "png") {
+                return fail("--under needs --out NAME.png: it writes NAME.under.png beside it".into(), t0);
+            }
+            match parse_under(s, &job.base_dir) {
+                Ok(u) => Some(u),
+                Err(e) => return fail(e, t0),
+            }
+        }
+        None => None,
+    };
     let needs_raster = job.keep_image || job.outs.iter().any(|p| ext(p) != "svg") || (pixel.is_some() && !job.outs.is_empty());
     let animated = frames > 1 && job.outs.iter().any(|p| matches!(ext(p).as_str(), "gif" | "apng" | "png" | "svg"));
     if animated && pw * ph * 4 * frames > MAX_FRAME_BYTES && job.outs.iter().any(|p| matches!(ext(p).as_str(), "gif" | "apng")) {
@@ -417,6 +511,21 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
         })();
         if let Err(m) = res {
             return fail(m, t0);
+        }
+    }
+    // Tracing pictures, beside each PNG: frame 0 over the reference.
+    if let (Some(u), Some(pic)) = (&under, &rgba0) {
+        let s = pw as f64 / scene.settings.width.max(1e-9);
+        let tr = match trace_over(u, pic, pw, ph, s) {
+            Ok(t) => t,
+            Err(e) => return fail(e, t0),
+        };
+        for p in job.outs.iter().filter(|p| ext(p) == "png") {
+            let up = p.with_extension("under.png");
+            if let Err(e) = write(&up, &crate::codec::png::encode_png(pw as u32, ph as u32, &tr, false)) {
+                return fail(e, t0);
+            }
+            written.push(up.display().to_string());
         }
     }
     if job.keep_image {
