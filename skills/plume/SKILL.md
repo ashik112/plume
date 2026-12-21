@@ -112,6 +112,14 @@ artist works. Each layer does one job; none of them alone looks like a real draw
    flow line, and the tone fades in from almost nothing, so the strokes blend into the tone
    below. Keep them light, and always over the soft tone, never instead of it.
 
+**Draw back to front, one thing at a time.** Give each thing its own three layers, in depth
+order: the hair behind the head, then the face and ears, then the locks in front. Something in
+front hides what is behind it. Cut every line, tone and stroke behind a front lock out of that
+lock's shape, for example `ear_line = curve(ear, w=1.9) | fill("#333") | cut(_front_lock)`. Do
+not draw all the tone, then all the strokes, then all the lines for the whole picture: then
+nothing hides anything, lines behind a lock show through it, overlapping grey shapes stack into
+dark slabs, and hair and ears come out tangled.
+
 - A smooth curve rounds every point. Mark a point `(x, y, "corner")` to keep it sharp, such as a
   collar tip or the outer corner of an eye.
 - Put paper under everything: `rect(W, H, anchor="top_left") | fill("#f4f0e6", pattern="paper", color2="#e6dfcf", scale=6)`.

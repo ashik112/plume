@@ -295,8 +295,9 @@ fn trace_over(r: &RefPic, pic: &[u8], pw: usize, ph: usize, s: f64) -> Result<Tr
         let c = if d > 0.0 { [1.0, 1.0 - a * 0.85, 1.0 - a * 0.85] } else { [1.0 - a * 0.85, 1.0 - a * 0.55, 1.0] };
         put(&mut diff, i, [c[0] * base, c[1] * base, c[2] * base]);
     }
-    // The grid: ten cells along the long side; the cells that differ most, both ways.
-    let cell = (pw.max(ph) as f64 / 10.0).ceil().max(1.0) as usize;
+    // The grid: twenty cells along the long side, about the size of an eye or an ear in a
+    // portrait, so a wrong small thing is not averaged away; the cells that differ most.
+    let cell = (pw.max(ph) as f64 / 20.0).ceil().max(1.0) as usize;
     let (gx, gy) = (pw.div_ceil(cell), ph.div_ceil(cell));
     let mut cells: Vec<(f64, usize, usize)> = Vec::new();
     let (mut tot_p, mut tot_r, mut cnt) = (0.0f64, 0.0f64, 0usize);
@@ -336,13 +337,20 @@ fn trace_over(r: &RefPic, pic: &[u8], pw: usize, ph: usize, s: f64) -> Result<Tr
             if rel >= 0.0 { "more" } else { "less" },
             "the .diff.png"
         ));
+        let mut any = false;
         for (dark, word) in [(true, "darker"), (false, "lighter")] {
-            let mut list: Vec<&(f64, usize, usize)> = cells.iter().filter(|c| if dark { c.0 > 0.04 } else { c.0 < -0.04 }).collect();
+            let mut list: Vec<&(f64, usize, usize)> = cells.iter().filter(|c| if dark { c.0 > 0.05 } else { c.0 < -0.05 }).collect();
             list.sort_by(|a, b| b.0.abs().total_cmp(&a.0.abs()));
             if !list.is_empty() {
-                let items: Vec<String> = list.iter().take(4).map(|c| format!("{} (by {} points of 100)", area(c.1, c.2), (c.0.abs() * 100.0).round())).collect();
+                any = true;
+                let items: Vec<String> = list.iter().take(6).map(|c| format!("{} (by {} points of 100)", area(c.1, c.2), (c.0.abs() * 100.0).round())).collect();
                 notes.push(format!("--under: {} than the reference at {}", word, items.join("; ")));
             }
+        }
+        if any {
+            notes.push("--under: look at each of those areas with --zoom x,y,w before changing it".into());
+        } else {
+            notes.push("--under: no area is off by more than 5 points of 100 in tone; tone is not shape, so still check each eye, ear and the collar with --zoom".into());
         }
     }
     Ok(Traced { over, diff, notes, ppaper, rpaper })
