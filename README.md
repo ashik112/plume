@@ -12,7 +12,7 @@ script, reads Plume's report on every part, fixes what is wrong and hands you th
   it caught 8 of 8 planted mistakes, the other tools 1 each.
 - **Short scripts:** 1.4 to 2.5 times shorter than the same picture in the other tools.
 
-<p align="center"><img src="bench/results/summary.png" width="760" alt="Benchmark summary: how many times more time, start-up, memory, program size and script size Chrome + SVG, Inkscape, p5.js and Manim need than Plume, and how many planted mistakes each reported"></p>
+<p align="center"><img src="bench/results/summary.png" width="820" alt="Benchmark: time to draw one picture, memory used, size on disk, script length and planted mistakes reported, for Plume, Chrome + SVG, Inkscape, p5.js and Manim"></p>
 
 ## Install
 

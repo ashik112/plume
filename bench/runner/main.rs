@@ -744,79 +744,117 @@ fn report(p: &Paths) {
     }
     std::fs::write(dir.join("BENCH.md"), md).unwrap();
 
-    // The summary card: for each measure, how many times more the other tools need than Plume,
-    // on one log scale from 1x to 1000x. Plume is the dot at 1x; the other tools are one band.
+    // The summary card: one row per question, a plain bar per tool on an ordinary scale that
+    // starts at zero, the real number at the end of each bar, Plume in purple.
     let others: Vec<&str> = tools.iter().copied().filter(|x| *x != "plume").collect();
-    let mut s = String::new();
-    s.push_str("# Drawn by bench-runner report from bench/results/results.json.\ncanvas(1200, 720, bg=\"#faf8fc\")\nrender(scale=1.25)\n_deep = \"#2e2254\"\n_plume = \"#6a3fd0\"\n_band = \"#c4bad8\"\n_soft = \"#6b6480\"\n_line = \"#e4deee\"\n");
-    s.push_str("header = rect(1200, 118, anchor=\"top_left\", at=(0, 0)) | fill(_deep)\n");
-    s.push_str("title = text(\"Plume against the tools an agent would otherwise use\", size=32, font=\"sans-bold\", anchor=\"left\", at=(60, 46)) | fill(\"white\")\n");
-    s.push_str(&format!(
-        "sub = text(\"How many times more each needs than Plume · {} pictures, median of {} runs · Chrome + SVG, Inkscape, p5.js, Manim\", size=18, font=\"sans\", anchor=\"left\", at=(60, 88)) | fill(\"#d6ccf2\")\n",
-        ntasks as usize, runs as usize
-    ));
-    let (x0, x1) = (380.0, 1130.0);
-    let pos = |r: f64| x0 + (r.max(1.0).log10() / 3.0).clamp(0.0, 1.0) * (x1 - x0);
-    for (q, (tv, tl)) in [(1.0, "1×"), (10.0, "10×"), (100.0, "100×"), (1000.0, "1000×")].iter().enumerate() {
-        let x = pos(*tv);
-        s.push_str(&format!("grid_{q} = rect(1.5, 470, anchor=\"top\", at=({:.1}, 168)) | fill(_line)\n", x));
-        s.push_str(&format!("tick_{q} = text(\"{}\", size=17, font=\"sans-bold\", at=({:.1}, 152)) | fill(_soft)\n", tl, x));
-    }
-    let unit = |k: &str, v: f64| match k {
-        "whole_run_ms" | "cold_start_ms" => format!("{} ms", sig3(v)),
-        "peak_mb" | "program_mb" => format!("{} MB", sig3(v)),
-        _ => format!("{}", v.round()),
+    let commas = |v: f64| {
+        let n = v.round() as i64;
+        let d = n.to_string();
+        let mut out = String::new();
+        for (i, ch) in d.chars().enumerate() {
+            if i > 0 && (d.len() - i) % 3 == 0 {
+                out.push(',');
+            }
+            out.push(ch);
+        }
+        out
     };
-    let rows: [(&str, &str, &str); 5] = [
-        ("whole_run_ms", "Time per picture", "start, draw, save PNG"),
-        ("cold_start_ms", "Start-up", "an empty picture"),
-        ("peak_mb", "Peak memory", "whole process tree"),
-        ("program_mb", "Program size", "what must be on disk"),
-        ("tokens", "Script size", "words and symbols"),
-    ];
-    for (i, (k, name, note)) in rows.iter().enumerate() {
-        let y = 205.0 + i as f64 * 80.0;
+    let mb = |v: f64| if v < 10.0 { format!("{:.1} MB", v) } else { format!("{} MB", commas(v)) };
+    let times = |r: f64| if r >= 10.0 { format!("{:.0}", r) } else { format!("{:.1}", r) };
+    let span = |k: &str| {
         let rs: Vec<f64> = others.iter().map(|x| ratio(x, k)).collect();
         let (lo, hi) = (rs.iter().copied().fold(f64::INFINITY, f64::min), rs.iter().copied().fold(0.0, f64::max));
-        s.push_str(&format!("name_{i} = text(\"{}\", size=23, font=\"sans-bold\", anchor=\"left\", at=(60, {})) | fill(_deep)\n", name, y - 11.0));
-        s.push_str(&format!(
-            "note_{i} = text(\"Plume {} · {}\", size=16, font=\"sans\", anchor=\"left\", at=(60, {})) | fill(_soft)\n",
-            esc(&unit(k, metric("plume", k))),
-            note,
-            y + 16.0
-        ));
-        s.push_str(&format!("track_{i} = rect({}, 2, anchor=\"left\", at=({}, {})) | fill(_line)\n", x1 - x0, x0, y));
-        let (bl, bh) = (pos(lo), pos(hi).max(pos(lo) + 22.0));
-        s.push_str(&format!("band_{i} = rect({:.1}, 22, r=11, anchor=\"left\", at=({:.1}, {})) | fill(_band)\n", bh - bl, bl, y));
-        s.push_str(&format!("dot_{i} = circle(12, at=({}, {})) | fill(_plume) | stroke(\"white\", w=3)\n", x0, y));
-        let times = |r: f64| if r >= 10.0 { format!("{:.0}", r) } else { format!("{:.1}", r) };
-        let txt = if hi / lo < 1.05 { format!("{}× more", times(lo)) } else { format!("{}–{}× more", times(lo), times(hi)) };
-        if bh > 960.0 {
-            s.push_str(&format!("val_{i} = text(\"{}\", size=20, font=\"sans-bold\", anchor=\"right\", at=({:.1}, {})) | fill(_deep)\n", txt, bl - 14.0, y));
-        } else {
-            s.push_str(&format!("val_{i} = text(\"{}\", size=20, font=\"sans-bold\", anchor=\"left\", at=({:.1}, {})) | fill(_deep)\n", txt, bh + 14.0, y));
-        }
-    }
-    // Planted mistakes: one square per mistake, filled when the tool said something about it.
-    let (hit, of) = caught(t("plume"));
-    let best_other = others.iter().map(|x| caught(t(x)).0).max().unwrap_or(0);
-    let my = 615.0;
-    s.push_str(&format!("name_m = text(\"Mistakes reported\", size=23, font=\"sans-bold\", anchor=\"left\", at=(60, {})) | fill(_deep)\n", my - 11.0));
-    s.push_str(&format!("note_m = text(\"{} planted, e.g. a part off the canvas\", size=16, font=\"sans\", anchor=\"left\", at=(60, {})) | fill(_soft)\n", of, my + 16.0));
-    for (r, (who, n, col)) in [("Plume", hit, "_plume"), ("best of the others", best_other, "\"#8f84a8\"")].iter().enumerate() {
-        let yy = my - 14.0 + r as f64 * 30.0;
-        for q in 0..of {
-            let x = x0 + q as f64 * 30.0;
-            if q < *n {
-                s.push_str(&format!("m_{r}_{q} = rect(22, 22, r=4, at=({:.1}, {})) | fill({})\n", x + 11.0, yy, col));
-            } else {
-                s.push_str(&format!("m_{r}_{q} = rect(20, 20, r=4, at=({:.1}, {})) | fill(\"none\") | stroke(_band, w=2)\n", x + 11.0, yy));
+        format!("{}–{}×", times(lo), times(hi))
+    };
+    let rows: Vec<(String, &str, Vec<f64>, Vec<String>, String)> = vec![
+        (
+            "Time to draw one picture".to_string(),
+            "start the tool, draw, save a PNG · shorter is better",
+            tools.iter().map(|x| metric(x, "whole_run_ms")).collect(),
+            tools.iter().map(|x| format!("{} ms", commas(metric(x, "whole_run_ms")))).collect(),
+            format!("{} faster", span("whole_run_ms")),
+        ),
+        (
+            "Memory used".to_string(),
+            "the most it holds at once · less is better",
+            tools.iter().map(|x| metric(x, "peak_mb")).collect(),
+            tools.iter().map(|x| mb(metric(x, "peak_mb"))).collect(),
+            format!("{} less", span("peak_mb")),
+        ),
+        (
+            "Size on disk".to_string(),
+            "everything that must be installed · smaller is better",
+            tools.iter().map(|x| metric(x, "program_mb")).collect(),
+            tools.iter().map(|x| mb(metric(x, "program_mb"))).collect(),
+            format!("{} smaller", span("program_mb")),
+        ),
+        (
+            "Length of the script an agent writes".to_string(),
+            "words and symbols, same picture · shorter is better",
+            tools.iter().map(|x| metric(x, "tokens")).collect(),
+            tools.iter().map(|x| commas(metric(x, "tokens"))).collect(),
+            format!("{} shorter", span("tokens")),
+        ),
+        (
+            "Planted mistakes it reported".to_string(),
+            "8 mistakes, such as a part off the canvas · more is better",
+            tools.iter().map(|x| caught(t(x)).0 as f64).collect(),
+            tools.iter().map(|x| format!("{} of {}", caught(t(x)).0, caught(t(x)).1)).collect(),
+            String::new(),
+        ),
+    ];
+    let (lab_x, bar_x, bar_max) = (250.0, 268.0, 700.0);
+    let (row_h, top) = (236.0, 150.0);
+    let height = top + rows.len() as f64 * row_h + 40.0;
+    let mut s = String::new();
+    s.push_str(&format!(
+        "# Drawn by bench-runner report from bench/results/results.json.\ncanvas(1200, {}, bg=\"white\")\nrender(scale=1.25)\n_ink = \"#1d1a26\"\n_soft = \"#6b6878\"\n_plume = \"#6a3fd0\"\n_other = \"#cfcbd8\"\n",
+        height
+    ));
+    s.push_str("title = text(\"Plume against the tools an agent would otherwise use\", size=36, font=\"sans-bold\", anchor=\"left\", at=(60, 52)) | fill(_ink)\n");
+    s.push_str(&format!(
+        "sub = text(\"The same {} pictures drawn with each tool · median of {} runs · AMD Ryzen 5 3600, Windows 11\", size=20, font=\"sans\", anchor=\"left\", at=(60, 94)) | fill(_soft)\n",
+        ntasks as usize, runs as usize
+    ));
+    for (r, (name, note, vals, shown, claim)) in rows.iter().enumerate() {
+        let y0 = top + r as f64 * row_h;
+        s.push_str(&format!("rule_{r} = rect(1080, 1.5, anchor=\"left\", at=(60, {})) | fill(\"#e6e3ec\")\n", y0 - 18.0));
+        s.push_str(&format!("name_{r} = text(\"{}\", size=26, font=\"sans-bold\", anchor=\"left\", at=(60, {})) | fill(_ink)\n", esc(name), y0 + 20.0));
+        s.push_str(&format!("note_{r} = text(\"{}\", size=18, font=\"sans\", anchor=\"left\", at=(60, {})) | fill(_soft)\n", esc(note), y0 + 50.0));
+        let max = vals.iter().copied().fold(0.0, f64::max).max(1e-9);
+        for (i, x) in tools.iter().enumerate() {
+            let y = y0 + 86.0 + i as f64 * 28.0;
+            let me = *x == "plume";
+            let w = (vals[i] / max * bar_max).max(if vals[i] > 0.0 { 3.0 } else { 0.0 });
+            let font = if me { "sans-bold" } else { "sans" };
+            s.push_str(&format!("lab_{r}_{i} = text(\"{}\", size=20, font=\"{}\", anchor=\"right\", at=({}, {})) | fill(_ink)\n", label(x), font, lab_x, y));
+            if w > 0.0 {
+                s.push_str(&format!(
+                    "bar_{r}_{i} = rect({:.1}, 20, r=3, anchor=\"left\", at=({}, {})) | fill({})\n",
+                    w,
+                    bar_x,
+                    y,
+                    if me { "_plume" } else { "_other" }
+                ));
             }
+            let mut val = shown[i].clone();
+            if me && !claim.is_empty() {
+                val = format!("{}   {}", val, claim);
+            }
+            s.push_str(&format!(
+                "val_{r}_{i} = text(\"{}\", size=20, font=\"{}\", anchor=\"left\", at=({:.1}, {})) | fill({})\n",
+                esc(&val),
+                font,
+                bar_x + w + 10.0,
+                y,
+                if me { "_plume" } else { "_ink" }
+            ));
         }
-        s.push_str(&format!("mw_{r} = text(\"{} of {}  {}\", size=18, font=\"sans-bold\", anchor=\"left\", at=({:.1}, {})) | fill(_deep)\n", n, of, who, x0 + of as f64 * 30.0 + 14.0, yy));
     }
-    let versions = "Plume 0.1 · Chrome 159 · Inkscape 1.4.4 · p5.js 2.4.0 · Manim 0.22.1 · AMD Ryzen 5 3600, Windows 11";
-    s.push_str(&format!("foot = text(\"{}\", size=15, font=\"sans\", anchor=\"left\", at=(60, 700)) | fill(_soft)\n", versions));
+    s.push_str(&format!(
+        "foot = text(\"Plume 0.1 · Chrome 159 · Inkscape 1.4.4 · p5.js 2.4.0 · Manim 0.22.1 · details in bench/results/BENCH.md\", size=16, font=\"sans\", anchor=\"left\", at=(60, {})) | fill(_soft)\n",
+        height - 24.0
+    ));
     std::fs::write(dir.join("summary.plume"), &s).unwrap();
     let st = Command::new(&p.plume).arg("eval").arg("--out").arg(dir.join("summary.png")).arg(dir.join("summary.plume")).output();
     match st {
