@@ -50,7 +50,8 @@ fn band(x: f64, half: f64, fw: f64) -> f64 {
 /// pixel spans `fw` pattern units.
 fn pattern_value(kind: PatternKind, u: V2, fw: f64, seed: u64) -> f64 {
     match kind {
-        PatternKind::Noise => (0.5 + 0.9 * noise::fbm(u.x, u.y, seed, 5)).clamp(0.0, 1.0),
+        // Octaves finer than about half a pixel are left out (fbm_lod): they cannot show.
+        PatternKind::Noise => (0.5 + 0.9 * noise::fbm_lod(u.x, u.y, seed, 5, fw)).clamp(0.0, 1.0),
         PatternKind::Grain => noise::hash01((u.x * 20.0).floor() as i64, (u.y * 20.0).floor() as i64, seed),
         PatternKind::Stripes => band(u.x, 0.25, fw),
         PatternKind::Checker => {
@@ -92,7 +93,7 @@ fn pattern_value(kind: PatternKind, u: V2, fw: f64, seed: u64) -> f64 {
             let (f1, f2, _) = noise::worley(u.x, u.y, seed);
             1.0 - aa_step(0.06, f2 - f1, fw * 2.0)
         }
-        PatternKind::Paper => (0.5 + noise::fbm(u.x * 3.0, u.y * 3.0, seed, 6) * 0.8 + (noise::hash01((u.x * 60.0) as i64, (u.y * 60.0) as i64, seed) - 0.5) * 0.3).clamp(0.0, 1.0),
+        PatternKind::Paper => (0.5 + noise::fbm_lod(u.x * 3.0, u.y * 3.0, seed, 6, fw * 3.0) * 0.8 + (noise::hash01((u.x * 60.0) as i64, (u.y * 60.0) as i64, seed) - 0.5) * 0.3).clamp(0.0, 1.0),
         PatternKind::Brick => {
             // Bricks 2 x 1; mortar on whole rows, and every other row shifted half a brick.
             let row = u.y.floor();
@@ -188,4 +189,39 @@ fn sample(img: &crate::scene::Image, u: f64, v: f64) -> Rgba {
         return crate::color::CLEAR;
     }
     rgba(o[0] / o[3], o[1] / o[3], o[2] / o[3], o[3])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Noise and Paper with every octave, as before octaves finer than a pixel were dropped.
+    fn all_octaves(kind: PatternKind, u: V2, seed: u64) -> f64 {
+        match kind {
+            PatternKind::Noise => (0.5 + 0.9 * noise::fbm(u.x, u.y, seed, 5)).clamp(0.0, 1.0),
+            _ => (0.5 + noise::fbm(u.x * 3.0, u.y * 3.0, seed, 6) * 0.8 + (noise::hash01((u.x * 60.0) as i64, (u.y * 60.0) as i64, seed) - 0.5) * 0.3).clamp(0.0, 1.0),
+        }
+    }
+
+    #[test]
+    fn dropping_subpixel_octaves_barely_changes_noise_and_paper() {
+        for kind in [PatternKind::Noise, PatternKind::Paper] {
+            let (mut worst, mut total, mut n) = (0.0f64, 0.0, 0);
+            for j in 0..200 {
+                for i in 0..200 {
+                    let u = v2(i as f64 * 0.173 - 7.0, j as f64 * 0.131 + 3.0);
+                    // Zoomed in far enough that every octave is wider than a pixel: unchanged.
+                    assert_eq!(pattern_value(kind, u, 1e-4, 5), all_octaves(kind, u, 5));
+                    // One pixel = 1/6 unit, as fill(pattern="paper", scale=6) at render scale 1.
+                    let d = (pattern_value(kind, u, 1.0 / 6.0, 5) - all_octaves(kind, u, 5)).abs();
+                    worst = worst.max(d);
+                    total += d;
+                    n += 1;
+                }
+            }
+            // Some octaves were dropped, but the mix between the two colours moves by at most a
+            // few hundredths.
+            assert!(worst > 0.0 && worst < 0.08 && total / (n as f64) < 0.02, "{kind:?}: worst {worst}, mean {}", total / n as f64);
+        }
+    }
 }
