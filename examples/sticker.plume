@@ -1,6 +1,0 @@
-# A round sticker: a scalloped badge with a dashed rim and a label.
-canvas(400, 400, bg="#f4efe6")
-_c = (200, 200)
-badge = star(12, 150, 128, at=_c) | round(6) | fill(linear("#f5821f", "#c4380a")) | shadow(dy=8, blur=18)
-rim = circle(108, at=_c) | fill("none") | stroke("white", w=6, dash=[2, 10])
-label = text("FRESH", size=64, weight=0.14, at=_c) | fill("white") | shadow(dy=3, blur=4, color=(0.6, 0.2, 0, 0.4))

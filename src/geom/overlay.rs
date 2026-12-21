@@ -693,9 +693,40 @@ pub fn union_all(contours: &[Contour]) -> Region {
     let mut parts: Vec<Region> = par_map(&groups, |g| normalize(&g.iter().map(|&i| contours[i].clone()).collect::<Vec<_>>(), FillRule::NonZero));
     while parts.len() > 1 {
         let pairs: Vec<&[Region]> = parts.chunks(2).collect();
-        parts = par_map(&pairs, |p| if p.len() == 2 { boolean(&p[0], &p[1], Op::Union) } else { p[0].clone() });
+        parts = par_map(&pairs, |p| if p.len() == 2 { union_pair(&p[0], &p[1]) } else { p[0].clone() });
     }
     parts.pop().unwrap_or_else(Region::empty)
+}
+
+/// The union of two clean regions, where only the loops near the other region take part in the
+/// overlay: a loop whose box misses the other region's box can neither cross it nor be covered by
+/// it, and goes through as it is. Two long arcs of many small pieces (the dashes round a huge
+/// circle) then meet only at their ends, instead of every loop of both going through the overlay.
+fn union_pair(a: &Region, b: &Region) -> Region {
+    let (ba, bb) = (a.bbox(), b.bbox());
+    let mut out: Vec<Contour> = Vec::new();
+    let mut near = |r: &Region, other: &Rect| -> Vec<Contour> {
+        let mut keep = Vec::new();
+        for c in &r.contours {
+            let mut cb = Rect::EMPTY;
+            c.iter().for_each(|&p| cb.add(p));
+            if cb.intersect(other).is_empty() {
+                out.push(c.clone());
+            } else {
+                keep.push(c.clone());
+            }
+        }
+        keep
+    };
+    let (na, nb) = (near(a, &bb), near(b, &ba));
+    if na.is_empty() || nb.is_empty() {
+        // Nothing of one side reaches the other: nothing overlaps.
+        out.extend(na);
+        out.extend(nb);
+        return Region { contours: out };
+    }
+    out.extend(boolean(&Region { contours: na }, &Region { contours: nb }, Op::Union).contours);
+    Region { contours: out }
 }
 
 /// `f` applied to every item, spread over the machine's threads, in order.
@@ -723,6 +754,30 @@ pub fn boolean(a: &Region, b: &Region, op: Op) -> Region {
             Op::Difference => a.clone(),
             Op::Intersection => Region::empty(),
         };
+    }
+    if op == Op::Intersection {
+        // A loop whose box misses the other side's box winds round no point inside it, so it adds
+        // nothing to the intersection: leave it out of the overlay (a huge dashed circle clipped
+        // to the canvas is then a handful of loops, not fifty thousand).
+        let within = |r: &Region, other: &Rect| -> Option<Vec<Contour>> {
+            let keep: Vec<Contour> = r
+                .contours
+                .iter()
+                .filter(|c| {
+                    let mut cb = Rect::EMPTY;
+                    c.iter().for_each(|&p| cb.add(p));
+                    !cb.intersect(other).is_empty()
+                })
+                .cloned()
+                .collect();
+            (keep.len() < r.contours.len()).then_some(keep)
+        };
+        let (ka, kb) = (within(a, &bb), within(b, &ba));
+        if ka.is_some() || kb.is_some() {
+            let a2 = ka.map(|c| Region { contours: c }).unwrap_or_else(|| a.clone());
+            let b2 = kb.map(|c| Region { contours: c }).unwrap_or_else(|| b.clone());
+            return boolean(&a2, &b2, Op::Intersection);
+        }
     }
     let r = overlay(&[&a.contours, &b.contours], |w| {
         let (x, y) = (w[0] != 0, w[1] != 0);
@@ -774,6 +829,33 @@ mod tests {
         // within that rounding.
         assert!(sa > 0.0 && ((sa - ua) / ua).abs() < 1e-7, "staged {} vs single {}", sa, ua);
         assert!(staged.xor(&single).area() < 1e-6 * ua);
+    }
+
+    #[test]
+    fn far_loops_change_nothing() {
+        // Small squares round a big ring, a few of them inside a box: the intersection and the
+        // pairwise union skip the far ones, and must agree with one overlay of everything.
+        let sq = |c: V2, h: f64| vec![c + v2(-h, -h), c + v2(h, -h), c + v2(h, h), c + v2(-h, h)];
+        let ring: Vec<Contour> = (0..400)
+            .map(|i| {
+                let a = i as f64 / 400.0 * std::f64::consts::TAU;
+                sq(v2(1000.0 * a.cos(), 1000.0 * a.sin()), 3.0)
+            })
+            .collect();
+        let ring = Region { contours: ring };
+        let boxr = Region { contours: vec![sq(v2(1000.0, 0.0), 40.0)] };
+        let trimmed = boolean(&ring, &boxr, Op::Intersection);
+        let whole = drop_specks(overlay(&[&ring.contours, &boxr.contours], |w| w[0] != 0 && w[1] != 0));
+        assert!(trimmed.contours.len() > 2 && trimmed.contours.len() < 20);
+        assert!((trimmed.area() - whole.area()).abs() < 1e-6 * whole.area());
+        // Each side clean on its own; the extra square overlaps the other side's square at 180°.
+        let half = Region { contours: ring.contours[..200].iter().cloned().chain(std::iter::once(sq(v2(-1000.0, 0.0), 10.0))).collect() };
+        let other = Region { contours: ring.contours[200..].to_vec() };
+        let u = union_pair(&half, &other);
+        let all: Vec<Contour> = half.contours.iter().chain(other.contours.iter()).cloned().collect();
+        let one = normalize(&all, FillRule::NonZero);
+        assert!((u.area() - one.area()).abs() < 1e-6 * one.area());
+        assert!(u.xor(&one).area() < 1e-6 * one.area());
     }
 
     #[test]
