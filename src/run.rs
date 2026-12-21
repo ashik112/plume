@@ -65,10 +65,35 @@ fn parse_under(s: &str, base: &Path) -> Result<Under, String> {
     Ok(Under { file, x, y, w })
 }
 
-/// The tracing picture: the reference faded to light grey, and every mark of the picture (what
-/// is darker than its paper) laid over it in red, so a line that misses the reference shows as
-/// red beside grey. `s` pixels per canvas unit.
-fn trace_over(u: &Under, pic: &[u8], pw: usize, ph: usize, s: f64) -> Result<Vec<u8>, String> {
+/// What `--under` makes: the tracing picture, the darkness-difference picture, and the areas
+/// that differ most, as sentences for the report.
+struct Traced {
+    over: Vec<u8>,
+    diff: Vec<u8>,
+    notes: Vec<String>,
+}
+
+/// How dark each pixel is against its paper, 0 (paper) to 1 (black). The paper is the most
+/// common lightness among the pixels that count, so a tinted paper or a grey photo of white
+/// paper is 0.
+fn darkness(lums: &[f64], counts: &[bool]) -> Vec<f32> {
+    let mut hist = [0usize; 64];
+    for (l, c) in lums.iter().zip(counts) {
+        if *c {
+            hist[((l * 63.0).round() as usize).min(63)] += 1;
+        }
+    }
+    let paper = (hist.iter().enumerate().max_by_key(|(_, n)| **n).map(|(i, _)| i).unwrap_or(63) as f64 / 63.0).max(0.3);
+    lums.iter().map(|l| ((paper - l) / paper).clamp(0.0, 1.0) as f32).collect()
+}
+
+/// Compares the picture with the reference under it (`s` pixels per canvas unit):
+/// - the tracing picture: the reference faded to grey and the picture's marks over it in red,
+///   lines strong and shading pale, so a line that misses shows as red beside grey;
+/// - the difference picture: both softened a little (tone, not exact lines), red where the
+///   picture is darker than the reference, blue where it is lighter, white where they match;
+/// - the cells of a grid where they differ most.
+fn trace_over(u: &Under, pic: &[u8], pw: usize, ph: usize, s: f64) -> Result<Traced, String> {
     let bytes = std::fs::read(&u.file).map_err(|e| format!("--under: cannot read {}: {}", u.file.display(), e))?;
     let (rw, rh, rgba) = crate::codec::png::decode_png(&bytes).map_err(|e| format!("--under: {}: {}", u.file.display(), e))?;
     let (rw, rh) = (rw as usize, rh as usize);
@@ -78,37 +103,113 @@ fn trace_over(u: &Under, pic: &[u8], pw: usize, ph: usize, s: f64) -> Result<Vec
         let l = (0.299 * p[0] as f64 + 0.587 * p[1] as f64 + 0.114 * p[2] as f64) / 255.0;
         l * a + (1.0 - a) // over white
     };
-    // The picture's paper: its most common lightness, so a tinted paper does not count as ink.
-    let mut hist = [0usize; 64];
-    for p in pic.chunks_exact(4) {
-        hist[((lum(p) * 63.0).round() as usize).min(63)] += 1;
-    }
-    let paper = (hist.iter().enumerate().max_by_key(|(_, n)| **n).map(|(i, _)| i).unwrap_or(63) as f64 / 63.0).max(0.5);
-    let mut out = vec![0u8; pw * ph * 4];
+    let n = pw * ph;
+    let mut plum = vec![1.0f64; n];
+    let mut rlum = vec![1.0f64; n];
+    let mut has_ref = vec![false; n];
     for py in 0..ph {
         for px in 0..pw {
+            let i = py * pw + px;
+            plum[i] = lum(&pic[i * 4..i * 4 + 4]);
             let (cx, cy) = ((px as f64 + 0.5) / s, (py as f64 + 0.5) / s);
             let (rx, ry) = ((cx - u.x) * k, (cy - u.y) * k);
-            let refl = if rx >= 0.0 && ry >= 0.0 && (rx as usize) < rw && (ry as usize) < rh {
-                let i = (ry as usize * rw + rx as usize) * 4;
-                lum(&rgba[i..i + 4])
-            } else {
-                1.0
-            };
-            let i = (py * pw + px) * 4;
-            let ink = ((paper - lum(&pic[i..i + 4])) / paper).clamp(0.0, 1.0);
-            let g = 1.0 - 0.55 * (1.0 - refl); // the reference, faded
-            // Lines strong, light shading pale; multiplied, so the grey still shows under the red.
-            let red = (0.92, 0.1, 0.1);
-            let m = (ink.powf(1.5) * 1.4).min(1.0);
-            let c = [g * (1.0 - m + red.0 * m), g * (1.0 - m + red.1 * m), g * (1.0 - m + red.2 * m)];
-            for ch in 0..3 {
-                out[i + ch] = (c[ch] * 255.0).round().clamp(0.0, 255.0) as u8;
+            if rx >= 0.0 && ry >= 0.0 && (rx as usize) < rw && (ry as usize) < rh {
+                let j = (ry as usize * rw + rx as usize) * 4;
+                rlum[i] = lum(&rgba[j..j + 4]);
+                has_ref[i] = true;
             }
-            out[i + 3] = 255;
         }
     }
-    Ok(out)
+    if !has_ref.iter().any(|&h| h) {
+        return Err(format!("--under: the reference ({} x {} pixels at {}, {}) misses the canvas; check @x,y", rw, rh, fmt(u.x), fmt(u.y)));
+    }
+    let all = vec![true; n];
+    let pd = darkness(&plum, &all);
+    let rd = darkness(&rlum, &has_ref);
+    let blurred = |d: &[f32], sigma: f64| {
+        let mut b = d.to_vec();
+        crate::render::fx::blur_buf(&mut b, pw, ph, sigma);
+        b
+    };
+    // Lines: what stands out from its surroundings, so a faint pencil line is as red as a dark one.
+    let pd_near = blurred(&pd, 2.0 * s);
+    // Tone: both softened over a few canvas units.
+    let (pt, rt) = (blurred(&pd, 3.0 * s), blurred(&rd, 3.0 * s));
+    let mut over = vec![0u8; n * 4];
+    let mut diff = vec![0u8; n * 4];
+    let put = |buf: &mut Vec<u8>, i: usize, c: [f64; 3]| {
+        for ch in 0..3 {
+            buf[i * 4 + ch] = (c[ch] * 255.0).round().clamp(0.0, 255.0) as u8;
+        }
+        buf[i * 4 + 3] = 255;
+    };
+    for i in 0..n {
+        let g = 1.0 - 0.55 * rd[i] as f64; // the reference, faded
+        let line = ((pd[i] - pd_near[i]).max(0.0) as f64 * 4.0).min(1.0);
+        let m = (line.max(pd[i] as f64 * 0.45)).min(1.0);
+        let red = (0.92, 0.1, 0.1);
+        put(&mut over, i, [g * (1.0 - m + red.0 * m), g * (1.0 - m + red.1 * m), g * (1.0 - m + red.2 * m)]);
+        let base = 1.0 - 0.18 * rd[i] as f64; // a faint copy of the reference, to see where you are
+        if !has_ref[i] {
+            put(&mut diff, i, [0.85, 0.85, 0.85]);
+            continue;
+        }
+        let d = (pt[i] - rt[i]) as f64;
+        let a = (d.abs() * 2.5).min(1.0);
+        let c = if d > 0.0 { [1.0, 1.0 - a * 0.85, 1.0 - a * 0.85] } else { [1.0 - a * 0.85, 1.0 - a * 0.55, 1.0] };
+        put(&mut diff, i, [c[0] * base, c[1] * base, c[2] * base]);
+    }
+    // The grid: ten cells along the long side; the cells that differ most, both ways.
+    let cell = (pw.max(ph) as f64 / 10.0).ceil().max(1.0) as usize;
+    let (gx, gy) = (pw.div_ceil(cell), ph.div_ceil(cell));
+    let mut cells: Vec<(f64, usize, usize)> = Vec::new();
+    let (mut tot_p, mut tot_r, mut cnt) = (0.0f64, 0.0f64, 0usize);
+    for cy in 0..gy {
+        for cx in 0..gx {
+            let (mut sp, mut sr, mut c) = (0.0f64, 0.0f64, 0usize);
+            for y in cy * cell..((cy + 1) * cell).min(ph) {
+                for x in cx * cell..((cx + 1) * cell).min(pw) {
+                    let i = y * pw + x;
+                    if has_ref[i] {
+                        sp += pt[i] as f64;
+                        sr += rt[i] as f64;
+                        c += 1;
+                    }
+                }
+            }
+            if c * 2 >= cell * cell {
+                cells.push(((sp - sr) / c as f64, cx, cy));
+            }
+            tot_p += sp;
+            tot_r += sr;
+            cnt += c;
+        }
+    }
+    let area = |cx: usize, cy: usize| {
+        let (x0, y0) = (cx * cell, cy * cell);
+        let (x1, y1) = (((cx + 1) * cell).min(pw), ((cy + 1) * cell).min(ph));
+        format!("x {}..{}, y {}..{}", fmt(x0 as f64 / s), fmt(x1 as f64 / s), fmt(y0 as f64 / s), fmt(y1 as f64 / s))
+    };
+    let mut notes = Vec::new();
+    if cnt > 0 {
+        let (mp, mr) = (tot_p / cnt as f64, tot_r / cnt as f64);
+        let rel = if mr > 1e-6 { (mp - mr) / mr * 100.0 } else { 0.0 };
+        notes.push(format!(
+            "--under: overall the picture holds {}% {} graphite than the reference; the cells off most are in {} (red: too dark, blue: too light)",
+            rel.abs().round(),
+            if rel >= 0.0 { "more" } else { "less" },
+            "the .diff.png"
+        ));
+        for (dark, word) in [(true, "darker"), (false, "lighter")] {
+            let mut list: Vec<&(f64, usize, usize)> = cells.iter().filter(|c| if dark { c.0 > 0.04 } else { c.0 < -0.04 }).collect();
+            list.sort_by(|a, b| b.0.abs().total_cmp(&a.0.abs()));
+            if !list.is_empty() {
+                let items: Vec<String> = list.iter().take(4).map(|c| format!("{} (by {} points of 100)", area(c.1, c.2), (c.0.abs() * 100.0).round())).collect();
+                notes.push(format!("--under: {} than the reference at {}", word, items.join("; ")));
+            }
+        }
+    }
+    Ok(Traced { over, diff, notes })
 }
 
 /// Frame `f` of a run as the script sees it: its animation, and its frame, frame count and fps
@@ -521,12 +622,15 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
             Err(e) => return fail(e, t0),
         };
         for p in job.outs.iter().filter(|p| ext(p) == "png") {
-            let up = p.with_extension("under.png");
-            if let Err(e) = write(&up, &crate::codec::png::encode_png(pw as u32, ph as u32, &tr, false)) {
-                return fail(e, t0);
+            for (suffix, img) in [("under.png", &tr.over), ("diff.png", &tr.diff)] {
+                let up = p.with_extension(suffix);
+                if let Err(e) = write(&up, &crate::codec::png::encode_png(pw as u32, ph as u32, img, false)) {
+                    return fail(e, t0);
+                }
+                written.push(up.display().to_string());
             }
-            written.push(up.display().to_string());
         }
+        notes.extend(tr.notes);
     }
     if job.keep_image {
         image = match (&sheet, sheet_rgba) {

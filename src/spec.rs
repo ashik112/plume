@@ -109,7 +109,8 @@ plume eval [options] --out-dir DIR [--ext png|svg|gif|apng]... [--variant "a=1;b
  --full: every field, exact (verts, perimeter, fill, eval_ms). --preview: 400 px on the long side. --ascii: a text picture, one letter per part, top part wins
  --set w=2 (or "w=2;c=\"red\""): the value, any expression, replaces the script's first top-level w = ...; an unknown name is an error
  --under ref.png@x,y,w: copying a reference? Each --out NAME.png also writes NAME.under.png: your marks in red over the reference in grey, so a line that misses
-  shows as red beside grey. The reference's top-left sits at canvas (x, y), w units wide (default: 1 unit per pixel). Never part of the picture itself
+  shows as red beside grey; and NAME.diff.png: red where your picture is darker than the reference, blue where lighter, white where the tone matches, plus
+  warnings naming the areas off most. The reference's top-left sits at canvas (x, y), w units wide (default: 1 unit per pixel). Never part of the picture itself
  Batch: several scripts, --out-dir, --ext or --variant run each script (and each variant, on top of --set) in one process, writing DIR/<stem>.<ext>
   (DIR/<stem>_<k>.<ext> for variant k; --ext defaults to png) and one JSON line each with "script" (and "set") first. A failing one does not stop the rest; any failure exits 1
  plume mcp: an MCP server on stdio with the tools spec, eval and render (render shows the picture)

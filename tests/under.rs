@@ -20,24 +20,35 @@ fn tracing_picture_shows_both() {
     let reference = d.join("ref.png");
     let r = go("canvas(100, 100, bg=\"white\")\nbar = rect(20, 100, anchor=\"top_left\", at=(10, 0)) | fill(\"black\")", vec![reference.clone()], None);
     assert!(r.ok, "{}", r.text);
-    // The picture: a black bar on the right, traced over the reference moved 5 units right.
+    // The picture: a thin black line on the right, traced over the reference moved 5 units right.
     let pic = d.join("pic.png");
-    let src = "canvas(100, 100, bg=\"#f4f0e6\")\nbar = rect(20, 100, anchor=\"top_left\", at=(70, 0)) | fill(\"black\")";
+    let src = "canvas(100, 100, bg=\"#f4f0e6\")\nbar = rect(3, 100, anchor=\"top_left\", at=(78, 0)) | fill(\"black\")";
     let r = go(src, vec![pic.clone()], Some(format!("{}@5,0", reference.display())));
     assert!(r.ok, "{}", r.text);
-    let (w, _, px) = decode_png(&std::fs::read(d.join("pic.under.png")).unwrap()).unwrap();
-    let at = |x: usize, y: usize| -> [u8; 3] {
-        let i = (y * w as usize + x) * 4;
-        [px[i], px[i + 1], px[i + 2]]
+    let look = |name: &str| {
+        let (w, _, px) = decode_png(&std::fs::read(d.join(name)).unwrap()).unwrap();
+        move |x: usize, y: usize| -> [u8; 3] {
+            let i = (y * w as usize + x) * 4;
+            [px[i], px[i + 1], px[i + 2]]
+        }
     };
+    let at = look("pic.under.png");
     let grey = at(25, 50); // the reference's bar, moved to 15..35: grey
     assert!(grey[0] < 160 && (grey[0] as i32 - grey[1] as i32).abs() < 10, "{:?}", grey);
-    let red = at(80, 50); // the picture's bar: red
+    let red = at(79, 50); // the picture's line: red
     assert!(red[0] > 150 && red[1] < 80, "{:?}", red);
     let paper = at(55, 50); // the picture's paper over the reference's white: light, not red
     assert!(paper[0] > 230 && paper[1] > 230, "{:?}", paper);
+    // The difference: blue where the picture is lighter (the reference's bar), red where it is
+    // darker (its own line), white where both are paper.
+    let at = look("pic.diff.png");
+    let (blue, red, same) = (at(25, 50), at(79, 50), at(55, 50));
+    assert!(blue[2] > 200 && blue[0] < 120, "{:?}", blue);
+    assert!(red[0] > 200 && red[2] < 200, "{:?}", red);
+    assert!(same.iter().all(|&c| c > 225), "{:?}", same);
+    assert!(r.warnings.iter().any(|w| w.contains("lighter than the reference")), "{:?}", r.warnings);
     // The picture itself is untouched.
-    let (_, _, plain) = decode_png(&std::fs::read(&pic).unwrap()).unwrap();
+    let (w, _, plain) = decode_png(&std::fs::read(&pic).unwrap()).unwrap();
     let i = (50 * w as usize + 25) * 4;
     assert!(plain[i] > 200, "the picture must not hold the reference");
     // Without a PNG output there is nothing to put it beside.

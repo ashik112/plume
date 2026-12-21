@@ -14,7 +14,9 @@
   makes the strokes run alongside a curve and bend with it, as hair strands follow a lock.
 - **Tracing preview:** `--under ref.png@x,y[,w]` writes `NAME.under.png` beside each PNG: the
   picture's marks in red over the reference in grey, so a line that misses shows as red beside
-  grey. The picture itself never includes the reference.
+  grey. It also writes `NAME.diff.png` (red where the picture is darker than the reference, blue
+  where lighter) and warns about the areas off most. The picture itself never includes the
+  reference.
 - **Corners and tapers:** a point written `(x, y, "corner")` in `curve()` or `spline()` stays
   sharp while the rest stays smooth. `line()` and `curve()` take `taper=`.
 - **Pixel art:** `render(pixel=true|N, palette=, dither=)` renders on a grid of art pixels with

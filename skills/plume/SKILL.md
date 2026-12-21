@@ -135,6 +135,14 @@ units wide. Where red runs beside grey instead of on it, that line is off: move 
 gap you see and render again. Check the small things this way first: the eyes and lids, the
 ears, the collar tips.
 
+It also writes `picture.diff.png`, which compares tone instead of lines. Red means your picture
+is darker than the reference there, and blue means lighter. The report warns about the areas
+that are off most, for example "darker than the reference at x 72..144, y 216..288 (by 9 points
+of 100)". A red block over the hair means you shaded too much. Blue along the outlines means your
+lines are too faint. A red and blue pair round an eye means the lid or iris is the wrong size or
+shape. Keep the style of the reference, not your own idea of the subject. Aim for a mostly white
+diff.
+
 ## Pixel art
 
 Add `render(pixel=true, scale=8)` to draw one art pixel per canvas unit with hard edges, scaled
