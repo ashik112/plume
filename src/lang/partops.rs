@@ -839,7 +839,7 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             if spine.is_none() {
                 p.spine = Some(Rc::new(Spine { paths, width: w, taper: None }));
             }
-            p.sketch = Some(Rc::new(Sketch { marks, grain, clip: false, smudge: 0.0, smudge_r: 0.0 }));
+            p.sketch = Some(Rc::new(Sketch { marks, grain, clip: false }));
             graphite_fill(&mut p);
             done(p)
         })(),
@@ -867,10 +867,6 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             if !(0.0..=1.0).contains(&grain) {
                 return Err(format!("hatch: grain= is from 0 (smooth) to 1 (the paper's tooth shows most), not {}", fmt_num(grain)));
             }
-            let smudge = a.num_or(None, "smudge", 0.0)?;
-            if !(0.0..=1.0).contains(&smudge) {
-                return Err(format!("hatch: smudge= is from 0 (bare strokes) to 1 (rubbed into a smooth tone), not {}", fmt_num(smudge)));
-            }
             let seed = a.num_or(None, "seed", 0.0)?;
             if !angle.is_finite() || !fade.is_finite() {
                 return Err("hatch: angle= and fade= are directions in degrees".into());
@@ -883,20 +879,15 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             }
             let o = HatchOpts { angle, tone, fade, cross, width: w, gap, len, seed: (seed * 1000.0) as i64 as u64 };
             let marks = pencil::hatch_marks(&p.region, &o).map_err(|e| format!("hatch: {}", e))?;
-            // Rubbed over about two rows of strokes, so the rows blend into one tone.
-            let smudge_r = (o.spacing() * 1.2).max(w * 2.0);
             // A second hatch() on the same part adds a layer.
             match &mut p.sketch {
                 Some(s) if s.clip => {
                     if s.marks.len() + marks.len() > MAX_MARKS {
                         return Err(format!("hatch: the part would hold {} strokes; at most {}: raise gap= or len=, or lower tone=", s.marks.len() + marks.len(), MAX_MARKS));
                     }
-                    let s = Rc::make_mut(s);
-                    s.marks.extend(marks);
-                    s.smudge = s.smudge.max(smudge);
-                    s.smudge_r = s.smudge_r.max(smudge_r);
+                    Rc::make_mut(s).marks.extend(marks);
                 }
-                _ => p.sketch = Some(Rc::new(Sketch { marks, grain, clip: true, smudge, smudge_r })),
+                _ => p.sketch = Some(Rc::new(Sketch { marks, grain, clip: true })),
             }
             p.spine = None;
             graphite_fill(&mut p);

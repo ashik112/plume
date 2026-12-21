@@ -101,14 +101,10 @@ shapes. See `plume spec look` and `examples/pencil.plume`.
 - Lashes and hair flicks are short curves with `pencil(taper=(0.05, 0.95))`: wide at the root,
   pointed at the tip. Give each lash its own length, angle and `seed=`. Even spacing looks
   mechanical; longer lashes toward the outer corner look natural.
-- Shade softly, as graphite rubbed into paper. Give each shaded area a shape that follows the
-  form: each lock of hair its own curved shape that tapers to its ends, the neck shadow a curve
-  under the chin. Never use a box or a straight band, which shows as a hard-edged patch. Fill it
-  with a grey `linear()` or `radial()` that fades to the paper, and add `| blur(3)`.
-- Then add texture with `hatch()` over the soft shape, kept light: `hatch(angle=80,
-  tone=(0.1, 0.5), fade=90, smudge=0.4)`. `fade=` is the direction the tone runs in, so the hair
-  is dark at the tips and light at the roots. Run the strokes along the form. Hatching alone,
-  with no soft tone under it, looks streaky and mechanical.
+- Shade with `shape | hatch(angle=60, tone=0.5)`, not with flat grey parts. To make it dark at
+  hair tips and light at the roots, use one call such as `hatch(tone=(0.1, 0.9), fade=90)`:
+  `fade=` is the direction the tone runs in. Add a second `hatch()` or `cross=true` for deeper
+  shadow. Run the strokes along the form, for example along a lock of hair.
 - A smooth curve rounds every point. Mark a point `(x, y, "corner")` to keep it sharp, such as a
   collar tip or the outer corner of an eye.
 - Put paper under everything: `rect(W, H, anchor="top_left") | fill("#f4f0e6", pattern="paper", color2="#e6dfcf", scale=6)`.
