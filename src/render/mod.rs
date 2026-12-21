@@ -6,6 +6,7 @@
 
 pub mod fx;
 pub mod paint;
+pub mod pixel;
 pub mod raster;
 
 use crate::color::{self, Rgba};
@@ -133,9 +134,18 @@ fn composite(cv: &mut Canvas, r: IRect, layer: &[Px], mode: Blend, opacity: f32,
 }
 
 /// Draws a shadow or glow: the silhouette grown by `spread`, blurred, moved, in one colour.
-fn draw_shadow(cv: &mut Canvas, sil: &Mask, s: &Shadow, scale: f64, opacity: f32) {
+/// For pixel art (`hard`) a shadow gets a hard edge again, so it is a flat shape, and a glow
+/// becomes two flat rings, the outer one half as strong.
+fn draw_shadow(cv: &mut Canvas, sil: &Mask, s: &Shadow, scale: f64, opacity: f32, hard: bool, glow: bool) {
     let m = fx::spread(sil, s.spread * scale);
-    let m = fx::blur_mask(&m, s.blur * scale / 2.0);
+    let mut m = fx::blur_mask(&m, s.blur * scale / 2.0);
+    if hard && glow {
+        for a in &mut m.a {
+            *a = if *a >= 0.3 { 1.0 } else if *a >= 0.08 { 0.5 } else { 0.0 };
+        }
+    } else if hard {
+        harden(&mut m);
+    }
     let (dx, dy) = ((s.offset.x * scale).round() as i32, (s.offset.y * scale).round() as i32);
     let r = IRect { x0: m.r.x0 + dx, y0: m.r.y0 + dy, x1: m.r.x1 + dx, y1: m.r.y1 + dy };
     let c = premul(s.color);
@@ -149,10 +159,93 @@ pub struct PartMasks {
     pub stroke: Option<Mask>,
 }
 
-pub fn part_masks(part: &Part, scale: f64, clip: IRect, tol: f64) -> PartMasks {
-    let fill = part.style.fill.as_ref().map(|_| rasterize(&part.region, scale, clip));
+/// Pixel art: a pixel is in a shape or out of it, by half coverage.
+fn harden(m: &mut Mask) {
+    for a in &mut m.a {
+        *a = if *a >= 0.5 { 1.0 } else { 0.0 };
+    }
+}
+
+/// `hard`: no anti-aliasing (pixel art).
+pub fn part_masks(part: &Part, scale: f64, clip: IRect, tol: f64, hard: bool) -> PartMasks {
+    let fill = part.style.fill.as_ref().map(|_| match &part.sketch {
+        Some(sk) => sketch_mask(part, sk, scale, clip, tol),
+        None => rasterize(&part.region, scale, clip),
+    });
     let stroke = stroke_region(part, tol).map(|r| rasterize(&r, scale, clip));
-    PartMasks { fill, stroke }
+    let mut pm = PartMasks { fill, stroke };
+    if hard {
+        pm.fill.iter_mut().chain(pm.stroke.iter_mut()).for_each(harden);
+    }
+    pm
+}
+
+/// The paper's tooth at a canvas point: 0 in its hollows, 1 on the peaks that catch graphite.
+/// It is the same paper under every part, so strokes that cross share their white specks.
+fn tooth(x: f64, y: f64) -> f32 {
+    let n = noise::perlin(x / 1.5, y / 1.1, 9001) * 0.6 + noise::perlin(x / 0.6, y / 0.7, 9002) * 0.4;
+    (0.5 + n * 1.25).clamp(0.0, 1.0) as f32
+}
+
+/// How much graphite a pencil part leaves on each pixel: its marks drawn one over another, so
+/// they darken where they cross, clipped to the part if asked, then broken up by the paper's
+/// tooth (light strokes catch only its peaks) and varied a little in darkness.
+fn sketch_mask(part: &Part, sk: &crate::scene::Sketch, scale: f64, clip: IRect, tol: f64) -> Mask {
+    let mut b = sk.marks.iter().fold(crate::geom::Rect::EMPTY, |r, m| r.union(&m.bbox()));
+    if sk.clip {
+        b = b.intersect(&part.region.bbox());
+    }
+    if b.is_empty() {
+        return Mask::empty(IRect { x0: clip.x0, y0: clip.y0, x1: clip.x0, y1: clip.y0 });
+    }
+    let c = |v: f64| v.clamp(-1e8, 1e8);
+    let r = IRect { x0: c((b.min.x * scale).floor()) as i32, y0: c((b.min.y * scale).floor()) as i32, x1: c((b.max.x * scale).ceil()) as i32 + 1, y1: c((b.max.y * scale).ceil()) as i32 + 1 }.intersect(&clip);
+    if r.is_empty() {
+        return Mask::empty(IRect { x0: clip.x0, y0: clip.y0, x1: clip.x0, y1: clip.y0 });
+    }
+    let w = r.w();
+    // What each pixel still lets through: every mark takes its share.
+    let mut through = vec![1.0f32; w * r.h()];
+    let mut pieces = Vec::new();
+    for mk in &sk.marks {
+        pieces.clear();
+        mk.pieces(tol, &mut pieces);
+        let reg = Region { contours: std::mem::take(&mut pieces) };
+        let mm = rasterize(&reg, scale, r);
+        pieces = reg.contours;
+        let i = mm.r.intersect(&r);
+        let mw = mm.r.w();
+        for y in i.y0..i.y1 {
+            for x in i.x0..i.x1 {
+                let a = mm.a[(y - mm.r.y0) as usize * mw + (x - mm.r.x0) as usize];
+                if a > 0.0 {
+                    through[(y - r.y0) as usize * w + (x - r.x0) as usize] *= 1.0 - mk.tone * a;
+                }
+            }
+        }
+    }
+    let cm = if sk.clip { Some(rasterize(&part.region, scale, r)) } else { None };
+    let g = sk.grain.clamp(0.0, 1.0) as f32;
+    let mut out = Mask::empty(r);
+    for (k, t) in through.iter().enumerate() {
+        let mut v = 1.0 - t;
+        if let Some(cm) = &cm {
+            v *= cm.get(r.x0 + (k % w) as i32, r.y0 + (k / w) as i32);
+        }
+        if v <= 0.0 {
+            continue;
+        }
+        let (x, y) = ((r.x0 as f64 + (k % w) as f64 + 0.5) / scale, (r.y0 as f64 + (k / w) as f64 + 0.5) / scale);
+        if g > 0.0 {
+            // Light pressure marks only the peaks; heavy pressure fills most hollows too.
+            let caught = ((tooth(x, y) - (1.0 - v) + 0.2) / 0.4).clamp(0.0, 1.0);
+            v *= 1.0 - g + g * (0.3 + 0.9 * caught);
+        }
+        // Pressure comes and goes along a stroke.
+        let shade = 1.0 + 0.6 * noise::fbm(x / 20.0, y / 20.0, 4242, 2) as f32;
+        out.a[k] = (v * shade).clamp(0.0, 1.0);
+    }
+    out
 }
 
 fn silhouette(pm: &PartMasks) -> Option<Mask> {
@@ -173,17 +266,18 @@ fn draw_part(cv: &mut Canvas, part: &Part, settings: &Settings, scale: f64, ligh
     let reach = (st.reach() * scale).ceil() as i32 + 2;
     let clip = cv.rect().grow(reach);
     let tol = (0.25 / scale).min(0.1);
-    let pm = part_masks(part, scale, clip, tol);
+    let hard = settings.pixel.is_some();
+    let pm = part_masks(part, scale, clip, tol, hard);
     let sil = match silhouette(&pm) {
         Some(s) if !s.r.is_empty() => s,
         _ => return,
     };
     let op = st.opacity as f32;
     for s in &st.shadows {
-        draw_shadow(cv, &sil, s, scale, op);
+        draw_shadow(cv, &sil, s, scale, op, hard, false);
     }
     if let Some(g) = &st.glow {
-        draw_shadow(cv, &sil, g, scale, op);
+        draw_shadow(cv, &sil, g, scale, op, hard, true);
     }
 
     // The part's own layer.
@@ -194,7 +288,8 @@ fn draw_part(cv: &mut Canvas, part: &Part, settings: &Settings, scale: f64, ligh
     }
     let (lw, lh) = (lr.w(), lr.h());
     let mut layer = vec![[0.0f32; 4]; lw * lh];
-    let px_size = 1.0 / scale;
+    // Patterns smooth their edges over a pixel; pixel art keeps them hard.
+    let px_size = if hard { 1e-6 } else { 1.0 / scale };
     if let (Some(fill), Some(fm)) = (&st.fill, &pm.fill) {
         let fm = fm.reframe(lr);
         let solid = fill.as_solid().map(premul);
@@ -216,7 +311,7 @@ fn draw_part(cv: &mut Canvas, part: &Part, settings: &Settings, scale: f64, ligh
             }
         });
         if let Some(sh) = &st.inner {
-            inner_shadow(&mut layer, lr, &fm, sh, scale);
+            inner_shadow(&mut layer, lr, &fm, sh, scale, hard);
         }
         if let Some(b) = &st.bevel {
             bevel(&mut layer, lr, &fm, b, light_dir, scale);
@@ -268,10 +363,18 @@ fn draw_part(cv: &mut Canvas, part: &Part, settings: &Settings, scale: f64, ligh
                 }
             }
         }
+        let amax = layer.iter().fold(0.0f32, |m, p| m.max(p[3]));
         for ch in chans.iter_mut() {
             fx::blur_buf(ch, w2, h2, st.blur * scale / 2.0);
         }
-        let out: Vec<Px> = (0..w2 * h2).map(|k| [chans[0][k], chans[1][k], chans[2][k], chans[3][k]]).collect();
+        let mut out: Vec<Px> = (0..w2 * h2).map(|k| [chans[0][k], chans[1][k], chans[2][k], chans[3][k]]).collect();
+        if hard {
+            // Pixel art: the blur rounds and grows the shape, which keeps a hard edge.
+            for p in out.iter_mut() {
+                let a = p[3];
+                *p = if a >= 0.5 * amax && a > 0.0 { [p[0] / a * amax, p[1] / a * amax, p[2] / a * amax, amax] } else { [0.0; 4] };
+            }
+        }
         (r2, out)
     } else {
         (lr, layer)
@@ -279,7 +382,7 @@ fn draw_part(cv: &mut Canvas, part: &Part, settings: &Settings, scale: f64, ligh
     composite(cv, lr, &layer, st.blend, op, st.unlit);
 }
 
-fn inner_shadow(layer: &mut [Px], lr: IRect, fm: &Mask, s: &Shadow, scale: f64) {
+fn inner_shadow(layer: &mut [Px], lr: IRect, fm: &Mask, s: &Shadow, scale: f64, hard: bool) {
     // The outside of the fill, moved and blurred, shows inside it.
     let (dx, dy) = ((s.offset.x * scale).round() as i32, (s.offset.y * scale).round() as i32);
     let pad = (s.blur * scale * 1.5).ceil() as i32 + dx.abs().max(dy.abs()) + 2;
@@ -291,7 +394,10 @@ fn inner_shadow(layer: &mut [Px], lr: IRect, fm: &Mask, s: &Shadow, scale: f64) 
         }
     }
     let inv = fx::spread(&inv, s.spread * scale);
-    let b = fx::blur_mask(&inv, s.blur * scale / 2.0);
+    let mut b = fx::blur_mask(&inv, s.blur * scale / 2.0);
+    if hard {
+        harden(&mut b);
+    }
     let c = premul(s.color);
     let lw = lr.w();
     for (k, out) in layer.iter_mut().enumerate() {
@@ -421,7 +527,7 @@ fn light(cv: &mut Canvas, scene: &Scene, scale: f64, threads: usize) {
         if !p.style.cast {
             continue;
         }
-        let pm = part_masks(p, scale, full, tol);
+        let pm = part_masks(p, scale, full, tol, scene.settings.pixel.is_some());
         if let Some(m) = silhouette(&pm) {
             let m = m.reframe(full);
             match &mut occ {
@@ -641,10 +747,16 @@ fn finish(cv: &mut Canvas, s: &Settings, threads: usize) {
 
 /// 8-bit RGBA, straight alpha, with a little ordered dither so gradients do not band.
 pub fn to_rgba8(cv: &Canvas, transparent: bool) -> Vec<u8> {
+    rgba8(cv, transparent, true)
+}
+
+/// 8-bit RGBA, straight alpha; `dither` adds the ordered dither (pixel art goes without, so a
+/// flat colour stays one exact colour).
+pub fn rgba8(cv: &Canvas, transparent: bool, dither: bool) -> Vec<u8> {
     let mut out = vec![0u8; cv.w * cv.h * 4];
     for (k, p) in cv.px.iter().enumerate() {
         let (x, y) = (k % cv.w, k / cv.w);
-        let d = (BAYER[(y & 3) * 4 + (x & 3)] - 7.5) / 16.0;
+        let d = if dither { (BAYER[(y & 3) * 4 + (x & 3)] - 7.5) / 16.0 } else { 0.0 };
         let a = p[3].clamp(0.0, 1.0);
         let (r, g, b, al) = if transparent {
             if a <= 0.0 {

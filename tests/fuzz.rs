@@ -155,7 +155,11 @@ fn scripts_never_panic() {
             let _ = std::fs::write(&p, format!("# case {}\n{}", case, src));
         }
         let job = Job { src: src.clone(), base_dir: root.join("examples"), ..Default::default() };
+        let tc = std::time::Instant::now();
         let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&job, &assets)));
+        if tc.elapsed().as_secs_f64() > 1.0 {
+            eprintln!("slow case {} ({:.1}s):\n{}\n", case, tc.elapsed().as_secs_f64(), src);
+        }
         match res {
             Ok(o) if o.ok => ok += 1,
             Ok(_) => err += 1,

@@ -4,11 +4,12 @@
 use super::interp::{Args, Interp};
 use super::value::{fmt_num, to_color, to_paint, Value};
 use crate::color;
-use crate::geom::curve::{parse_svg_path, spline};
+use crate::geom::curve::{parse_svg_path, spline_corners};
 use crate::geom::overlay::{normalize, union_all, FillRule};
+use crate::geom::pencil::{self, HatchOpts, PencilOpts, MAX_MARKS};
 use crate::geom::stroke::{self, Cap, Join, StrokeStyle};
 use crate::geom::{measure, shapes, v2, warp, Affine, Contour, Rect, Region, V2};
-use crate::scene::{Bevel, Blend, Image, Paint, PaintKind, Part, PatternKind, Shadow, Space, StrokeSpec, TextInfo};
+use crate::scene::{Bevel, Blend, Image, Paint, PaintKind, Part, PatternKind, Shadow, Sketch, Space, Spine, StrokeSpec, TextInfo};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -16,8 +17,84 @@ use std::sync::Arc;
 pub const PART_OPS: &[&str] = &[
     "add", "cut", "intersect", "xor", "clip", "move", "place", "align", "on", "rot", "scale", "skew", "flip", "mirror", "array", "grid",
     "around", "offset", "round", "round_corners", "outline", "smooth", "wobble", "wave", "bend", "taper", "twist", "hull", "fill",
-    "stroke", "opacity", "blend", "shadow", "glow", "inner", "blur", "bevel", "grain", "z", "cast", "unlit",
+    "stroke", "opacity", "blend", "shadow", "glow", "inner", "blur", "bevel", "grain", "z", "cast", "unlit", "pencil", "hatch",
 ];
+
+/// The ink line() and text() start with.
+const INK: color::Rgba = color::rgba(0.13, 0.13, 0.13, 1.0);
+/// The graphite pencil() and hatch() draw with unless the part has its own colour.
+const GRAPHITE: color::Rgba = color::rgba(0.17, 0.17, 0.18, 1.0);
+
+/// Points that may mark sharp corners: (x, y), or (x, y, "corner"). None when `v` is not a list
+/// of points at all.
+pub fn corner_points(f: &str, v: &Value) -> Result<Option<(Vec<V2>, Vec<bool>)>, String> {
+    let l = match v {
+        Value::List(l) => l,
+        _ => return Ok(None),
+    };
+    let mut pts = Vec::with_capacity(l.len());
+    let mut corners = Vec::with_capacity(l.len());
+    for item in l.iter() {
+        let p = match item {
+            Value::List(p) if p.len() == 2 || p.len() == 3 => p,
+            _ => return Ok(None),
+        };
+        let (Some(x), Some(y)) = (p[0].num(), p[1].num()) else { return Ok(None) };
+        let corner = match p.get(2) {
+            None => false,
+            Some(Value::Str(s)) if &**s == "corner" => true,
+            Some(_) => return Err(format!("{}: a point is (x, y), or (x, y, \"corner\") for a sharp point, not {}", f, item.show())),
+        };
+        pts.push(v2(x, y));
+        corners.push(corner);
+    }
+    Ok(Some((pts, corners)))
+}
+
+/// taper=: the share of the length over which both ends narrow (0 to 1), or (start, end).
+fn taper_arg(a: &mut Args) -> Result<Option<(f64, f64)>, String> {
+    let bad = |a: &Args| format!("{}: taper= is from 0 to 1 (the share of the length each end narrows over), or (start, end) such as (0, 1) for a lash", a.f);
+    let t = match a.get(None, "taper")? {
+        None => return Ok(None),
+        Some(Value::Num(t)) => (t, t),
+        Some(v) => match v.as_point() {
+            Some(p) => (p.x, p.y),
+            None => return Err(bad(a)),
+        },
+    };
+    if !((0.0..=1.0).contains(&t.0) && (0.0..=1.0).contains(&t.1)) {
+        return Err(bad(a));
+    }
+    Ok(Some(t))
+}
+
+/// tone=: 0 (none) to 1 (darkest), or (start, end) for a fade.
+fn tone_arg(a: &mut Args, d: f64) -> Result<(f64, f64), String> {
+    let bad = |a: &Args| format!("{}: tone= is from 0 (light) to 1 (dark), or (start, end) to fade from one to the other", a.f);
+    let t = match a.get(None, "tone")? {
+        None => (d, d),
+        Some(Value::Num(t)) => (t, t),
+        Some(v) => match v.as_point() {
+            Some(p) => (p.x, p.y),
+            None => return Err(bad(a)),
+        },
+    };
+    if !((0.0..=1.0).contains(&t.0) && (0.0..=1.0).contains(&t.1)) {
+        return Err(bad(a));
+    }
+    Ok(t)
+}
+
+/// pencil() and hatch() draw in graphite unless the part was given a colour of its own.
+fn graphite_fill(p: &mut Part) {
+    let plain = match &p.style.fill {
+        None => true,
+        Some(f) => f.as_solid().is_some_and(|c| c == INK || c == crate::scene::DEFAULT_FILL),
+    };
+    if plain {
+        p.style.fill = Some(Paint::solid(GRAPHITE));
+    }
+}
 
 const ANCHORS: &[&str] = &["center", "top_left", "top", "top_right", "left", "right", "bottom_left", "bottom", "bottom_right"];
 
@@ -138,15 +215,16 @@ fn place_by(it: &mut Interp, a: &mut Args, mut part: Part, origin: bool) -> Resu
             _ => return Err(format!("{}: at= must be a point (x, y) or a list of points, not {}", a.f, v.show())),
         },
     };
-    Ok(Value::Part(Rc::new(copies(it, &part, &pts))))
+    Ok(Value::Part(Rc::new(copies(it, &part, &pts)?)))
 }
 
 /// The part moved to each point, all in one part.
-fn copies(_it: &mut Interp, part: &Part, pts: &[V2]) -> Part {
+fn copies(_it: &mut Interp, part: &Part, pts: &[V2]) -> Result<Part, String> {
+    part.copies_fit(pts.len())?;
     let mut out = part.clone();
     if pts.len() == 1 {
         out.transform(&Affine::translate(pts[0].x, pts[0].y));
-        return out;
+        return Ok(out);
     }
     let mut all: Vec<Contour> = Vec::new();
     for p in pts {
@@ -155,7 +233,27 @@ fn copies(_it: &mut Interp, part: &Part, pts: &[V2]) -> Part {
     out.region = union_all(&all);
     // The look stays where the first copy is (gradients span the first copy).
     out.style.transform(&Affine::translate(pts[0].x, pts[0].y));
-    out
+    with_copies(&mut out, part, pts.iter().map(|p| Affine::translate(p.x, p.y)).collect())?;
+    Ok(out)
+}
+
+/// Gives `out` the centrelines and pencil marks of `part` copied by each map in `ms` (in place
+/// of its own), for ops that join several copies of one part.
+fn with_copies(out: &mut Part, part: &Part, ms: Vec<Affine>) -> Result<(), String> {
+    if part.spine.is_none() && part.sketch.is_none() {
+        return Ok(());
+    }
+    let mut base = part.clone();
+    if let Some(s) = &mut base.spine {
+        Rc::make_mut(s).paths.clear();
+    }
+    if let Some(s) = &mut base.sketch {
+        Rc::make_mut(s).marks.clear();
+    }
+    base.join_extras(part, &ms)?;
+    out.spine = base.spine;
+    out.sketch = base.sketch;
+    Ok(())
 }
 
 fn new_part(r: Region) -> Part {
@@ -319,26 +417,24 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
         })(),
         "line" | "curve" => (|| {
             let first = a.req(Some(0), "pts")?;
-            let mut idx = 1;
-            let mut pts = match (first.as_points(), first.as_point()) {
+            let (mut pts, corners) = match (corner_points(&a.f, &first)?, first.as_point()) {
                 (_, Some(p0)) => {
                     // line(p0, p1)
                     let p1 = a.point(Some(1), "p1")?.ok_or(format!("{}: give a list of points, or two points", a.f))?;
-                    idx = 2;
-                    vec![p0, p1]
+                    (vec![p0, p1], vec![false, false])
                 }
-                (Some(ps), _) => ps,
+                (Some(pc), _) => pc,
                 _ => return Err(format!("{}: needs a list of points [(x, y), ...]", a.f)),
             };
-            let _ = idx;
             let w = positive_size!(a, "w", a.num_or(None, "w", 2.0)?)?;
             let closed = a.bool_or(None, "closed", false)?;
             if name == "curve" {
                 let n = a.num_or(None, "n", 12.0)?.clamp(1.0, 256.0) as usize;
-                pts = spline(&pts, n, closed);
+                pts = spline_corners(&pts, &corners, n, closed);
             }
             let cap = cap_word(a, "round")?;
             let join = join_word(a, "round")?;
+            let taper = taper_arg(a)?;
             let mut paths = vec![(pts, closed)];
             if let Some(Value::List(d)) = a.get(None, "dash")? {
                 let pat: Vec<f64> = d.iter().filter_map(|v| v.num()).collect();
@@ -348,10 +444,14 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
                 }
                 paths = stroke::dash(&paths, &pat, 0.0);
             }
-            let r = stroke::stroke(&paths, &StrokeStyle { width: w, join, cap, miter_limit: 4.0, tol: t });
+            let r = match taper {
+                Some(tp) if tp != (0.0, 0.0) => pencil::tapered(&paths, w, tp, t),
+                _ => stroke::stroke(&paths, &StrokeStyle { width: w, join, cap, miter_limit: 4.0, tol: t }),
+            };
             // Lines are drawn where their points are.
             let mut p = new_part(r);
-            p.style.fill = Some(Paint::solid(color::rgba(0.13, 0.13, 0.13, 1.0)));
+            p.spine = Some(Rc::new(Spine { paths, width: w, taper }));
+            p.style.fill = Some(Paint::solid(INK));
             if let Some(q) = a.point(None, "at")? {
                 p.transform(&Affine::translate(q.x, q.y));
             }
@@ -370,6 +470,9 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             let mut out = (*ps[0]).clone();
             out.region = union_all(&all);
             out.src = None;
+            for q in &ps[1..] {
+                out.join_extras(q, &[Affine::ID])?;
+            }
             done(out)
         })(),
         "empty" => done(new_part(Region::empty())),
@@ -535,6 +638,7 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             let m = if ax == 'x' { Affine::scale(-1.0, 1.0).about(v2(at, 0.0)) } else { Affine::scale(1.0, -1.0).about(v2(0.0, at)) };
             let mut out = (*p).clone();
             out.region = p.region.union(&p.region.transform(&m));
+            with_copies(&mut out, &p, vec![Affine::ID, m])?;
             done(out)
         })(),
         "array" => (|| {
@@ -546,7 +650,7 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
                 None => v2(0.0, a.num_or(Some(3), "dy", 0.0)?),
             };
             let pts: Vec<V2> = (0..n).map(|i| d * i as f64).collect();
-            Ok(Value::Part(Rc::new(copies(it, &p, &pts))))
+            Ok(Value::Part(Rc::new(copies(it, &p, &pts)?)))
         })(),
         "grid" => (|| {
             let p = part0(a)?;
@@ -558,7 +662,7 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
                 return Err("grid: at most 100000 copies".into());
             }
             let pts: Vec<V2> = (0..ny).flat_map(|j| (0..nx).map(move |i| v2(dx * i as f64, dy * j as f64))).collect();
-            Ok(Value::Part(Rc::new(copies(it, &p, &pts))))
+            Ok(Value::Part(Rc::new(copies(it, &p, &pts)?)))
         })(),
         "around" => (|| {
             let p = part0(a)?;
@@ -566,12 +670,14 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             let c = a.point(None, "center")?.unwrap_or(v2(0.0, 0.0));
             let sweep = a.num_or(None, "angle", 360.0)?;
             let step = if (sweep.abs() - 360.0).abs() < 1e-9 || n == 1 { sweep / n as f64 } else { sweep / (n - 1) as f64 };
+            p.copies_fit(n)?;
             let mut all = Vec::new();
             for i in 0..n {
                 all.extend(p.region.transform(&Affine::rotate(step * i as f64).about(c)).contours);
             }
             let mut out = (*p).clone();
             out.region = union_all(&all);
+            with_copies(&mut out, &p, (0..n).map(|i| Affine::rotate(step * i as f64).about(c)).collect())?;
             done(out)
         })(),
 
@@ -581,7 +687,7 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             let d = a.req_num(Some(1), "d")?;
             let join = join_word(a, "round")?;
             let mut out = (*p).clone();
-            out.region = stroke::offset(&p.region, d, join, t);
+            out.reshape(stroke::offset(&p.region, d, join, t));
             if out.region.is_empty() && !p.region.is_empty() {
                 it.warn(format!("offset({}) leaves nothing: the part is thinner than {}", fmt_num(d), fmt_num(-2.0 * d)));
             }
@@ -607,7 +713,7 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
                         it.warn(format!("round({}) leaves nothing: the part is thinner than {}", fmt_num(r), fmt_num(2.0 * r)));
                     }
                     let mut out = (*p).clone();
-                    out.region = reg;
+                    out.reshape(reg);
                     done(out)
                 })(),
                 _ if name == "round" => return None,
@@ -624,14 +730,14 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             };
             let join = join_word(a, "round")?;
             let mut out = (*p).clone();
-            out.region = stroke::outline(&p.region, w, align, join, t);
+            out.reshape(stroke::outline(&p.region, w, align, join, t));
             done(out)
         })(),
         "smooth" => (|| {
             let p = part0(a)?;
             let n = a.num_or(Some(1), "passes", 2.0)?.clamp(1.0, 6.0) as usize;
             let mut out = (*p).clone();
-            out.region = warp::chaikin(&p.region, n);
+            out.reshape(warp::chaikin(&p.region, n));
             done(out)
         })(),
         "wobble" => (|| {
@@ -640,7 +746,7 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             let scale = a.num_or(None, "scale", 30.0)?;
             let seed = a.num_or(None, "seed", 0.0)?;
             let mut out = (*p).clone();
-            out.region = warp::wobble(&p.region, amp, scale, seed, t);
+            out.reshape(warp::wobble(&p.region, amp, scale, seed, t));
             done(out)
         })(),
         "wave" => (|| {
@@ -650,7 +756,7 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             let ax = axis_word(a, None, "y")?;
             let phase = a.num_or(None, "phase", 0.0)?;
             let mut out = (*p).clone();
-            out.region = warp::wave(&p.region, amp, len, phase, ax, t);
+            out.reshape(warp::wave(&p.region, amp, len, phase, ax, t));
             done(out)
         })(),
         "bend" => (|| {
@@ -661,7 +767,7 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             }
             let ax = axis_word(a, None, "x")?;
             let mut out = (*p).clone();
-            out.region = warp::bend(&p.region, ang, ax, t);
+            out.reshape(warp::bend(&p.region, ang, ax, t));
             done(out)
         })(),
         "taper" => (|| {
@@ -669,22 +775,123 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             let f = a.req_num(Some(1), "factor")?;
             let ax = axis_word(a, None, "y")?;
             let mut out = (*p).clone();
-            out.region = warp::taper(&p.region, f, ax, t);
+            out.reshape(warp::taper(&p.region, f, ax, t));
             done(out)
         })(),
         "twist" => (|| {
             let p = part0(a)?;
             let ang = a.req_num(Some(1), "angle")?;
             let mut out = (*p).clone();
-            out.region = warp::twist(&p.region, ang, t);
+            out.reshape(warp::twist(&p.region, ang, t));
             done(out)
         })(),
         "hull" => (|| {
             let p = part0(a)?;
             let pts: Vec<V2> = p.region.contours.iter().flatten().copied().collect();
             let mut out = (*p).clone();
-            out.region = Region::new(vec![convex_hull(pts)]);
+            out.reshape(Region::new(vec![convex_hull(pts)]));
             done(out)
+        })(),
+
+        // ---- pencil ----
+        "pencil" => (|| {
+            let mut p = (*part0(a)?).clone();
+            let spine = p.spine.clone();
+            let w = match a.num(None, "w")? {
+                Some(w) => positive_size!(a, "w", w)?,
+                None => spine.as_ref().map(|s| s.width).unwrap_or(1.5),
+            };
+            let taper = taper_arg(a)?.or(spine.as_ref().and_then(|s| s.taper)).unwrap_or((0.3, 0.3));
+            let wobble = a.num_or(None, "wobble", (0.25 * w).clamp(0.3, 1.5))?;
+            if !(0.0..=1000.0).contains(&wobble) {
+                return Err(format!("pencil: wobble= is how far the line strays, from 0 to 1000 canvas units, not {}", fmt_num(wobble)));
+            }
+            let tone = a.num_or(None, "tone", 0.85)?;
+            if !(0.0..=1.0).contains(&tone) {
+                return Err(format!("pencil: tone= is from 0 (light) to 1 (dark), not {}", fmt_num(tone)));
+            }
+            let grain = a.num_or(None, "grain", 0.5)?;
+            if !(0.0..=1.0).contains(&grain) {
+                return Err(format!("pencil: grain= is from 0 (smooth) to 1 (the paper's tooth shows most), not {}", fmt_num(grain)));
+            }
+            let passes = a.num_or(None, "passes", 1.0)?;
+            if !(1.0..=8.0).contains(&passes) || passes != passes.trunc() {
+                return Err(format!("pencil: passes= is a whole number from 1 to 8, not {}", fmt_num(passes)));
+            }
+            let seed = a.num_or(None, "seed", 0.0)?;
+            // Along the line's own centreline, or round the outline of any other part.
+            let paths: Vec<(Vec<V2>, bool)> = match &spine {
+                Some(s) => s.paths.clone(),
+                None => p.region.contours.iter().map(|c| (c.clone(), true)).collect(),
+            };
+            if paths.len() * passes as usize > MAX_MARKS {
+                return Err(format!("pencil: {} strokes ({} paths x {} passes); at most {}: draw fewer lines or pencil them in groups", paths.len() * passes as usize, paths.len(), passes, MAX_MARKS));
+            }
+            let o = PencilOpts { width: w, taper, wobble, tone, seed: (seed * 1000.0) as i64 as u64, passes: passes as usize };
+            let marks = pencil::pencil_marks(&paths, &o);
+            if marks.is_empty() {
+                it.warn("pencil: the part is empty: nothing to draw");
+            }
+            if p.sketch.is_some() && spine.is_none() {
+                it.warn("pencil: the part's hatching is replaced by its outline; draw the outline as a part of its own");
+            }
+            p.region = pencil::marks_region(&marks, t);
+            if spine.is_none() {
+                p.spine = Some(Rc::new(Spine { paths, width: w, taper: None }));
+            }
+            p.sketch = Some(Rc::new(Sketch { marks, grain, clip: false }));
+            graphite_fill(&mut p);
+            done(p)
+        })(),
+        "hatch" => (|| {
+            let mut p = (*part0(a)?).clone();
+            let angle = a.num_or(Some(1), "angle", 45.0)?;
+            let tone = tone_arg(a, 0.5)?;
+            let fade = a.num_or(None, "fade", 90.0)?;
+            let cross = match a.get(None, "cross")? {
+                None | Some(Value::Bool(false)) => None,
+                Some(Value::Bool(true)) => Some(90.0),
+                Some(Value::Num(d)) if d.is_finite() => Some(d),
+                Some(v) => return Err(format!("hatch: cross= is true (a second layer at right angles) or the angle between the layers in degrees, not {}", v.show())),
+            };
+            let w = positive_size!(a, "w", a.num_or(None, "w", 1.0)?)?;
+            let gap = match a.num(None, "gap")? {
+                Some(g) => Some(positive_size!(a, "gap", g)?),
+                None => None,
+            };
+            let len = match a.num(None, "len")? {
+                Some(l) => Some(positive_size!(a, "len", l)?),
+                None => None,
+            };
+            let grain = a.num_or(None, "grain", 0.5)?;
+            if !(0.0..=1.0).contains(&grain) {
+                return Err(format!("hatch: grain= is from 0 (smooth) to 1 (the paper's tooth shows most), not {}", fmt_num(grain)));
+            }
+            let seed = a.num_or(None, "seed", 0.0)?;
+            if !angle.is_finite() || !fade.is_finite() {
+                return Err("hatch: angle= and fade= are directions in degrees".into());
+            }
+            if p.region.is_empty() {
+                it.warn("hatch: the part is empty: nothing to shade");
+            }
+            if p.sketch.as_ref().is_some_and(|s| !s.clip) {
+                it.warn("hatch: this shades a pencil line's own strokes; hatch the shape as a part of its own (before pencil())");
+            }
+            let o = HatchOpts { angle, tone, fade, cross, width: w, gap, len, seed: (seed * 1000.0) as i64 as u64 };
+            let marks = pencil::hatch_marks(&p.region, &o).map_err(|e| format!("hatch: {}", e))?;
+            // A second hatch() on the same part adds a layer.
+            match &mut p.sketch {
+                Some(s) if s.clip => {
+                    if s.marks.len() + marks.len() > MAX_MARKS {
+                        return Err(format!("hatch: the part would hold {} strokes; at most {}: raise gap= or len=, or lower tone=", s.marks.len() + marks.len(), MAX_MARKS));
+                    }
+                    Rc::make_mut(s).marks.extend(marks);
+                }
+                _ => p.sketch = Some(Rc::new(Sketch { marks, grain, clip: true })),
+            }
+            p.spine = None;
+            graphite_fill(&mut p);
+            done(p)
         })(),
 
         // ---- look ----
@@ -935,9 +1142,18 @@ pub fn boolean(it: &mut Interp, op: &str, a: &Rc<Part>, tools: &[Rc<Part>], at: 
         _ => {}
     }
     let mut out = (**a).clone();
-    out.region = reg;
+    out.reshape(reg);
     out.src = None;
     if op == "add" {
+        // Pencil marks of added pencil parts come along.
+        for tp in tools.iter().filter(|_| at.is_none()) {
+            if let (Some(s), Some(ts)) = (&mut out.sketch, &tp.sketch) {
+                if s.marks.len() + ts.marks.len() > MAX_MARKS {
+                    return Err(format!("add: the part would hold {} pencil marks; at most {}", s.marks.len() + ts.marks.len(), MAX_MARKS));
+                }
+                Rc::make_mut(s).marks.extend(ts.marks.iter().cloned());
+            }
+        }
         for tp in tools {
             if let (Some(fa), Some(fb)) = (&a.style.fill, &tp.style.fill) {
                 if fa.average() != fb.average() && tp.style.fill.as_ref().map(|f| f.average()) != Some(crate::scene::DEFAULT_FILL) {
@@ -981,11 +1197,16 @@ fn text(it: &mut Interp, a: &mut Args) -> Result<Value, String> {
     }
     let contours: Vec<Vec<V2>> = shape.contours.iter().map(|c| c.iter().map(|p| v2(p[0], p[1])).collect()).collect();
     let mut region = normalize(&contours, FillRule::NonZero);
+    let mut spine = None;
     if !shape.strokes.is_empty() {
         let w = (weight * size).max(size * 0.01);
         let paths: Vec<(Vec<V2>, bool)> = shape.strokes.iter().map(|s| (s.iter().map(|p| v2(p[0], p[1])).collect(), false)).collect();
         let st = StrokeStyle { width: w, join: Join::Round, cap: Cap::Round, miter_limit: 4.0, tol: it.opts.tol };
         let r = stroke::stroke(&paths, &st);
+        if region.is_empty() {
+            // The built-in font is strokes: pencil() can write along them.
+            spine = Some(Rc::new(Spine { paths, width: w, taper: None }));
+        }
         region = if region.is_empty() { r } else { region.union(&r) };
     } else if weight > 0.0 {
         region = stroke::offset(&region, weight * size / 2.0, Join::Round, it.opts.tol);
@@ -1005,9 +1226,11 @@ fn text(it: &mut Interp, a: &mut Args) -> Result<Value, String> {
         Align::Center => (-shape.width / 2.0, shape.width / 2.0),
     };
     let c = v2((x0 + x1) / 2.0, (top + bottom) / 2.0);
-    let mut part = Part::new(region.translate(-c));
+    let mut part = Part::new(region);
+    part.spine = spine;
+    part.transform(&Affine::translate(-c.x, -c.y));
     part.text = Some(TextInfo { text: s, size });
-    part.style.fill = Some(Paint::solid(color::rgba(0.13, 0.13, 0.13, 1.0)));
+    part.style.fill = Some(Paint::solid(INK));
     // anchor= uses the layout box: build the box offsets for left/right alignment.
     let anchor = a.word(None, "anchor", ANCHORS, "center")?;
     let half = v2((x1 - x0) / 2.0, (bottom - top) / 2.0);
@@ -1025,7 +1248,7 @@ fn text(it: &mut Interp, a: &mut Args) -> Result<Value, String> {
             _ => return Err("text: at= must be a point (x, y) or a list of points".into()),
         },
     };
-    Ok(Value::Part(Rc::new(copies(it, &part, &at))))
+    Ok(Value::Part(Rc::new(copies(it, &part, &at)?)))
 }
 
 fn load_font(it: &mut Interp, name: &str) -> Result<Rc<crate::font::ttf::Font>, String> {

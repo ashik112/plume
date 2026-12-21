@@ -129,6 +129,51 @@ pub fn spline(pts: &[V2], n: usize, closed: bool) -> Vec<V2> {
     out
 }
 
+/// Like `spline`, but the curve comes to a point at every `corners[i]` that is true: it is smooth
+/// between corners and keeps the corner points sharp (a collar tip, a leaf's point).
+pub fn spline_corners(pts: &[V2], corners: &[bool], n: usize, closed: bool) -> Vec<V2> {
+    let m = pts.len();
+    let is_corner = |i: usize| corners.get(i).copied().unwrap_or(false);
+    let ks: Vec<usize> = (0..m).filter(|&i| is_corner(i)).collect();
+    if ks.is_empty() || m < 3 {
+        return spline(pts, n, closed);
+    }
+    // Runs from corner to corner, each an open spline.
+    let mut out: Vec<V2> = Vec::new();
+    let mut push_run = |run: &[V2]| {
+        let s = spline(run, n, false);
+        let skip = if out.is_empty() { 0 } else { 1 };
+        out.extend_from_slice(&s[skip.min(s.len())..]);
+    };
+    if closed {
+        // Start at the first corner and go all the way round to it.
+        let k0 = ks[0];
+        let order: Vec<usize> = (0..=m).map(|i| (k0 + i) % m).collect();
+        let mut run: Vec<V2> = vec![pts[order[0]]];
+        for &i in &order[1..] {
+            run.push(pts[i]);
+            if is_corner(i) {
+                push_run(&run);
+                run = vec![pts[i]];
+            }
+        }
+        // The loop closes on its first point.
+        if out.len() > 1 && out[0].dist(out[out.len() - 1]) < 1e-12 {
+            out.pop();
+        }
+    } else {
+        let mut run: Vec<V2> = vec![pts[0]];
+        for (i, &p) in pts.iter().enumerate().skip(1) {
+            run.push(p);
+            if is_corner(i) || i == m - 1 {
+                push_run(&run);
+                run = vec![p];
+            }
+        }
+    }
+    out
+}
+
 /// `n + 1` points evenly spaced by length along an open polyline (`n` points on a closed one).
 pub fn resample(pts: &[V2], n: usize, closed: bool) -> Vec<V2> {
     if pts.len() < 2 || n == 0 {
@@ -456,5 +501,25 @@ mod tests {
         }
         let r = resample(&s, 10, false);
         assert_eq!(r.len(), 11);
+    }
+
+    #[test]
+    fn a_corner_point_stays_sharp() {
+        // A collar: smooth sides that meet at a point at (10, 20).
+        let pts = [v2(0.0, 0.0), v2(4.0, 12.0), v2(10.0, 20.0), v2(16.0, 12.0), v2(20.0, 0.0)];
+        let s = spline_corners(&pts, &[false, false, true, false, false], 8, false);
+        let k = s.iter().position(|q| q.dist(v2(10.0, 20.0)) < 1e-9).expect("the corner is on the curve");
+        // The curve turns sharply there, where a smooth spline would round it off.
+        let (d0, d1) = ((s[k] - s[k - 1]).norm(), (s[k + 1] - s[k]).norm());
+        assert!(d0.dot(d1) < 0.5, "{:?} {:?}", d0, d1);
+        let smooth = spline(&pts, 8, false);
+        let j = smooth.iter().position(|q| q.dist(v2(10.0, 20.0)) < 1e-9).unwrap();
+        assert!((smooth[j] - smooth[j - 1]).norm().dot((smooth[j + 1] - smooth[j]).norm()) > 0.7);
+        // Closed, with one corner: still a loop through every point.
+        let c = spline_corners(&pts, &[false, false, true, false, false], 8, true);
+        for p in pts {
+            assert!(c.iter().any(|q| q.dist(p) < 1e-9));
+        }
+        assert!(c[0].dist(c[c.len() - 1]) > 1e-9);
     }
 }

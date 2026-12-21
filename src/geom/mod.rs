@@ -6,6 +6,7 @@
 pub mod curve;
 pub mod measure;
 pub mod overlay;
+pub mod pencil;
 pub mod shapes;
 pub mod stroke;
 pub mod warp;

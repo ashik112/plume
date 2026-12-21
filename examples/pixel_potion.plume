@@ -1,0 +1,21 @@
+# A pixel-art item icon: a 32 x 32 potion in the PICO-8 palette.
+# One canvas unit is one art pixel; shapes snap to whole pixels with hard edges and every colour
+# snaps to the palette. Strokes 1 wide make the one-pixel outlines.
+#   plume eval --out pixel_potion.png pixel_potion.plume
+canvas(32, 32)
+render(scale=8, pixel=true, palette="pico8")
+
+_ink = "#1d2b53"
+_c = (16, 20)
+
+floor = ellipse(10, 2.5, at=(16, 29.5)) | fill("#5f574f")
+glass = circle(9.5, at=_c) + rect(7, 8, at=(16, 9)) | fill("#c2c3c7") | stroke(_ink, w=1)
+# Flat bands of shade, as pixel art does it (a gradient would snap to a stray colour between).
+_liquid = circle(8.5, at=_c) * rect(20, 12, anchor="top", at=(16, 18))
+potion = _liquid | fill("#ff004d")
+potion_shade = _liquid - circle(9, at=(13.5, 17)) | fill("#7e2553")
+surface = ellipse(8, 1.5, at=(16, 18)) * circle(8.5, at=_c) | fill("#ff77a8")
+cork = rect(9, 4, r=1, at=(16, 4.5)) | fill("#ab5236") | stroke(_ink, w=1)
+shine = rect(2, 5, r=1, at=(11, 18), rot=20) | fill("#fff1e8")
+bubbles = circle(1, at=[(18, 23.5), (13.5, 24.5)]) | fill("#ffccaa")
+spark = star(4, 3.5, 1, at=(26, 8)) | fill("#ffec27")

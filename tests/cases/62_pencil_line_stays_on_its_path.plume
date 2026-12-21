@@ -1,0 +1,10 @@
+# A pencil line keeps to its points (give or take the wobble) and its part is the marks.
+canvas(200, 100)
+l = line([(10, 50), (190, 50)], w=4) | pencil(seed=3)
+# check: parts.l.bbox_min.0 >= 7
+# check: parts.l.bbox_max.0 <= 193
+# check: parts.l.bbox_min.1 > 44
+# check: parts.l.bbox_max.1 < 56
+# check: parts.l.area > 300
+# check: parts.l.area < 720
+# check: no warnings

@@ -1,6 +1,6 @@
 ---
 name: plume
-description: Draw 2D illustrations (icons, stickers, posters, logos, scenes, patterns, simple animations) with the Plume engine, checking every part by numbers before rendering. Use when asked to make a picture, icon, illustration, poster, badge, sprite or animated GIF from scratch, and the plume binary or its MCP server is available.
+description: Draw 2D illustrations (icons, stickers, posters, logos, scenes, patterns, pencil sketches, pixel art, simple animations) with the Plume engine, checking every part by numbers before rendering. Use when asked to make a picture, icon, illustration, poster, badge, sketch, sprite, pixel art or animated GIF from scratch, and the plume binary or its MCP server is available.
 ---
 
 # Drawing with Plume
@@ -90,3 +90,36 @@ this to explore a few options, then choose one.
   `width=` to wrap a paragraph.
 - Lights: `light(at=..., radius=..., size=...)` with `cast()` on the parts that should throw
   shadows, and `unlit()` on lamps and screens.
+
+## Pencil drawings
+
+For a sketch or a pencil portrait, use the pencil tools instead of building strokes from exact
+shapes. See `plume spec look` and `examples/pencil.plume`.
+
+- Draw lines with `curve(pts, w=2) | pencil()`. The stroke tapers to points, wobbles a little and
+  picks up the paper's grain. Use `taper=(start, end)` to say where it narrows.
+- Lashes and hair flicks are short curves with `pencil(taper=(0.05, 0.95))`: wide at the root,
+  pointed at the tip. Give each lash its own length, angle and `seed=`. Even spacing looks
+  mechanical; longer lashes toward the outer corner look natural.
+- Shade with `shape | hatch(angle=60, tone=0.5)`, not with flat grey parts. To make it dark at
+  hair tips and light at the roots, use one call such as `hatch(tone=(0.1, 0.9), fade=90)`:
+  `fade=` is the direction the tone runs in. Add a second `hatch()` or `cross=true` for deeper
+  shadow. Run the strokes along the form, for example along a lock of hair.
+- A smooth curve rounds every point. Mark a point `(x, y, "corner")` to keep it sharp, such as a
+  collar tip or the outer corner of an eye.
+- Put paper under everything: `rect(W, H, anchor="top_left") | fill("#f4f0e6", pattern="paper", color2="#e6dfcf", scale=6)`.
+- One part can hold many marks, for example `lashes = union([... | pencil() for ...])`. Keep it
+  to one part rather than hundreds.
+
+## Pixel art
+
+Add `render(pixel=true, scale=8)` to draw one art pixel per canvas unit with hard edges, scaled
+up 8 times. Add `palette="pico8"` (or `"gameboy"`, `"db16"`, a list of colours, or a count) to
+snap every colour to that palette. It works for sprite sheets, GIFs and SVG.
+
+- Plan on the grid: use a small canvas (16 to 64 units), whole-number positions, and strokes at
+  least `w=1` wide. A warning names any part too small or thin to show.
+- Shade with flat bands of colour rather than gradients, which snap to stray colours.
+- Shadows become flat shapes and glows become rings. Use them sparingly.
+- See `examples/pixel_hero.plume` (the hero sheet plus `pixel=true`) and
+  `examples/pixel_potion.plume`.

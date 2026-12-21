@@ -1,6 +1,6 @@
 # Plume
 
-**A 2D illustration engine built for AI agents.** One 1.34 MB program that turns a short script
+**A 2D illustration engine built for AI agents.** One 1.5 MB program that turns a short script
 into checked shapes and finished pictures: PNG, SVG, GIF, APNG and game sprite sheets.
 
 You ask your agent (Claude Code, Codex, Cursor) for a picture in plain words. It writes a Plume
@@ -70,6 +70,14 @@ Each is a script in [`examples/`](examples), rendered with no touch-ups:
 [hero](examples/hero.plume) (sprite sheet + [JSON](docs/gallery/hero.json)) ·
 [bounce](examples/bounce.plume) ([GIF](docs/gallery/bounce.gif)).
 
+**New in 0.2: pencil and pixel art.**
+
+<p align="center"><img src="docs/gallery/pencil.png" width="480" alt="Pencil studies: a lock of hair shaded with hatching, an eye with lashes, an ear drawn in line, on paper"> <img src="docs/gallery/pixel_potion.png" width="160" alt="A 32 x 32 pixel-art potion in the PICO-8 palette"></p>
+
+[pencil](examples/pencil.plume) · [pixel_potion](examples/pixel_potion.plume) ·
+[pixel_hero](examples/pixel_hero.plume) (the hero as a pixel-art sheet, with
+[picture](docs/gallery/pixel_hero.png) and [JSON](docs/gallery/pixel_hero.json)).
+
 ## How an agent uses it
 
 Every `eval` reports each part and warns about likely mistakes, before anyone looks at the
@@ -122,6 +130,12 @@ plume eval --out sticker.png --out sticker.svg sticker.plume
   rows, grids and round a point; warps (wobble, wave, bend, taper, twist).
 - **Look:** gradients, 14 patterns, dashes, shadows, glows, bevels, blur, grain, blend modes;
   point, spot and sun lights with soft shadows.
+- **Pencil:** `| pencil()` redraws lines, curves and text as graphite strokes that taper, wobble
+  and catch the paper's grain; `| hatch(tone=(0.1, 0.9))` shades a part with strokes that fade
+  across it; a point `(x, y, "corner")` keeps a smooth curve sharp there.
+- **Pixel art:** `render(pixel=true, palette="pico8")` draws on a grid of art pixels with hard
+  edges, snaps colours to a palette and scales up in whole blocks, for PNG, GIF, SVG and sprite
+  sheets.
 - **Programming:** functions, loops, conditions, palettes, seeded random and noise.
 - **Checks:** each part's area, box, pieces, holes, visible share and text contrast; warnings that
   name the mistake and the fix; errors with line, column and a did-you-mean. `--ascii` draws the
@@ -142,6 +156,11 @@ a row per animation, plus the JSON game engines read:
 | PixiJS | `Assets.load("hero.json")` gives the sheet and its `animations` |
 | Godot, Unity, GameMaker | slice by the grid in `meta.grid` |
 | Aseprite tools | frame tags in `meta.frameTags` |
+
+Add `pixel=true` to the same `render()` for pixel art: one art pixel per canvas unit, hard edges,
+scaled up by `scale=` in whole blocks, and `palette="pico8"` (or `"gameboy"`, `"db16"`, your own
+colours, or a number of colours) to snap every frame to a palette. The sheet, GIF and JSON work the
+same: [pixel_hero](examples/pixel_hero.plume) is the hero with that one setting.
 
 SVG output opens in browsers, Inkscape, Illustrator, Figma and Affinity.
 
@@ -222,7 +241,8 @@ every script and full results are in [bench/](bench); run it yourself with
 
 ## Limits
 
-- **Not a painting tool:** pictures are built from shapes; no brushes or photos.
+- **Not a painting tool:** pictures are built from shapes, with pencil strokes and hatching for
+  sketches; no brushes or photos.
 - **No editing window:** made for agents; open the SVG in an editor to work by hand.
 - **SVG output is flattened:** curves become fine straight segments, exact but larger than
   hand-written SVG.
@@ -239,8 +259,8 @@ cargo build --release      # target/release/plume
 cargo test --release
 ```
 
-Unit tests, 61 regression scripts in [`tests/cases/`](tests/cases) that state exactly what they
-must produce, sprite sheet tests, and a fuzz test of 400 random boolean cases and 1,500 mutated
+Unit tests, 72 regression scripts in [`tests/cases/`](tests/cases) that state exactly what they
+must produce, sprite sheet, pencil and pixel-art tests, and a fuzz test of 400 random boolean cases and 1,500 mutated
 scripts that must never crash. How it works inside: [docs/FAQ.md](docs/FAQ.md#how-it-works).
 
 ## More

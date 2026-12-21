@@ -1,0 +1,5 @@
+canvas(100, 100)
+c = curve([(10, 10), (50, 80, "sharp"), (90, 10)])
+# check: error ~ "line 2 col 5"
+# check: error ~ "corner"
+# check: error ~ "not (50, 80,"

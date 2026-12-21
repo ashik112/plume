@@ -208,7 +208,8 @@ pub fn svg(scene: &Scene, notes: &mut Vec<String>) -> String {
             let (f, a) = paint_ref(&mut defs, "bg", bg);
             let _ = write!(body, "<rect width=\"{}\" height=\"{}\" fill=\"{}\"{}/>", n(s.width), n(s.height), f, a.map(|a| format!(" fill-opacity=\"{}\"", n(a))).unwrap_or_default());
         } else {
-            let p = Part { region: Region::new(vec![vec![crate::geom::v2(0.0, 0.0), crate::geom::v2(s.width, 0.0), crate::geom::v2(s.width, s.height), crate::geom::v2(0.0, s.height)]]), style: crate::scene::Style { fill: Some(bg.clone()), ..Default::default() }, text: None, src: None };
+            let mut p = Part::new(Region::new(vec![vec![crate::geom::v2(0.0, 0.0), crate::geom::v2(s.width, 0.0), crate::geom::v2(s.width, s.height), crate::geom::v2(0.0, s.height)]]));
+            p.style.fill = Some(bg.clone());
             if let Some((b64, r)) = raster_part(scene, &p, 1.0) {
                 let _ = write!(body, "<image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" href=\"data:image/png;base64,{}\"/>", n(r.min.x), n(r.min.y), n(r.w()), n(r.h()), b64);
             }
@@ -231,7 +232,7 @@ pub fn svg(scene: &Scene, notes: &mut Vec<String>) -> String {
             let _ = write!(attrs, " filter=\"{}\"", f);
         }
         let _ = write!(body, "<g{}>", attrs);
-        let needs_raster = st.fill.as_ref().is_some_and(|f| !vector_paint(f)) || st.stroke.as_ref().is_some_and(|s| !vector_paint(&s.paint)) || st.bevel.is_some() || st.inner.is_some() || st.grain > 0.0;
+        let needs_raster = st.fill.as_ref().is_some_and(|f| !vector_paint(f)) || st.stroke.as_ref().is_some_and(|s| !vector_paint(&s.paint)) || st.bevel.is_some() || st.inner.is_some() || st.grain > 0.0 || part.sketch.is_some();
         if needs_raster {
             if let Some((b64, r)) = raster_part(scene, part, raster_scale) {
                 let _ = write!(body, "<image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"data:image/png;base64,{}\"/>", n(r.min.x), n(r.min.y), n(r.w()), n(r.h()), b64);

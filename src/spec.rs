@@ -22,7 +22,7 @@ name = shape(...) | op(...) | ...  (a line starting with | continues; _name: a h
  + - * / // % ** sqrt sin cos tan (radians) atan2 abs floor ceil round min max len sum range linspace zip str int clamp lerp ease rand(i,seed=) noise(x,y) polar(r,deg,c=) radians degrees pi
 Shapes are centred on (0, 0); all take at=(x,y)|[points] (a copy at each), anchor=top_left|top|top_right|left|right|bottom_left|bottom|bottom_right, rot=deg
  rect(w,h=w,r=radius|[tl,tr,br,bl]) square(s) circle(r) ellipse(rx,ry) ngon(n,r) star(n,r,ri=0.45*r) ring(r,ri) pie(r,start,end) arc(r,start,end,w=4) (pie and arc: at= is the circle's centre)
- poly([(x,y),...]) path("M10 10 C 20 0, 40 0, 50 10 Z") (SVG path data, kept where it is) line(pts,w=2,dash=[8,4]) curve(pts,w=2) (smooth, through pts)
+ poly([(x,y),...]) path("M10 10 C 20 0, 40 0, 50 10 Z") (SVG path data, kept where it is) line(pts,w=2,dash=[8,4],taper=) curve(pts,w=2) (smooth, through pts; a point (x,y,"corner") stays sharp)
  blob(r,n=7,wobble=0.25,seed=0) heart(size) drop(r,h) text("Hi",size=40,font="plume"|"sans"|"serif"|"mono"|"f.ttf",width=wrap) image("f.png",w=)
 Ops: add(b,at=) cut(b,at=) intersect(b) xor(b) (or a+b a-b a*b) move(dx,dy) place(x,y,anchor=) align(left=|right=|cx=, top=|bottom=|cy=) on(base)
  rot(deg) scale(s|sx,sy) skew(ax,ay) flip(x|y): about the part's own centre (origin=(x,y) for another point); mirror(x|y,at=0) reflects across x=at and adds
@@ -31,7 +31,8 @@ Ops: add(b,at=) cut(b,at=) intersect(b) xor(b) (or a+b a-b a*b) move(dx,dy) plac
 Look: fill(colour|gradient,pattern=) stroke(colour,w=2,dash=,align=inside|center|outside) opacity(a) blend("multiply") z(n) (more: plume spec look)
  shadow(dx=4,dy=6,blur=10,color=) glow(blur,color) inner(dy=3,blur=6) blur(r) bevel(w) grain(a). Colours: "#rrggbb", CSS names, (r,g,b) from 0 to 1, rgb(255,99,71), hsl(h,s,l)
  linear(c1,c2,...,angle=90) radial(c1,c2,center=(0.5,0.5)) conic(...): gradient positions are fractions of the part's box; palette("sunset") gives 5 colours
-Scene: canvas(w,h,bg=) light(at=,color=,power=,radius=) ambient(level) render(scale=,frames=,fps=) (more: plume spec scene)
+Pencil: | pencil() redraws a line, curve, text or outline as a tapered, wobbly graphite stroke; | hatch(angle=45,tone=0.5|(from,to)) shades a part with strokes (more: plume spec look)
+Scene: canvas(w,h,bg=) light(at=,color=,power=,radius=) ambient(level) render(scale=,frames=,fps=,pixel=true,palette=) (pixel art; more: plume spec scene)
 Check: plume eval --json f.plume (per part: area, bbox; pieces if not 1; holes; visible if partly hidden; outside if off the canvas; text contrast; warnings)
  Look: plume eval --ascii f.plume (a text picture) or --preview --out f.png (400 px). Final: --out f.png|.svg|.gif|.apng
 Pitfalls: shapes are centred: circle(20, at=(100,100)) is centred there; rect(200, 80, anchor="top_left", at=(10,10)) puts its corner there.
@@ -57,13 +58,23 @@ shadow(dx=4, dy=6, blur=10, color=(0,0,0,0.35), spread=0, opacity=): up to 4, un
 inner(dx=0, dy=3, blur=6, color=): a shadow inside the fill. bevel(w=6, depth=1, angle=-135): a rounded raised rim lit from angle (or from the brightest light)
 blur(r) softens the whole part; grain(0.1) speckles it; opacity(a); blend(normal|multiply|screen|overlay|darken|lighten|add|soft_light|difference)
 z(n): drawing order (default 0, higher on top, equal z keeps script order). add keeps the first part's look. text(...) is a part: fill, stroke and shadow it like any other
+Pencil: pencil(w=, taper=0.3|(start,end), wobble=, tone=0.85, grain=0.5, passes=1, seed=0) redraws a line, curve or "plume"-font text along its centreline (any other part
+ round its outline) as graphite: it swells, tapers to points, strays a little and catches the paper's tooth. taper=(0, 1): a lash or hair flick; passes=2 goes over it twice
+ hatch(angle=45, tone=0.5, fade=90, cross=false|deg, w=1, gap=, len=, grain=0.5, seed=0) shades a part with rows of strokes, clipped to it; tone from 0 to 1 (light tones: fewer,
+ lighter strokes); tone=(a, b) fades from a to b toward fade= degrees (90: top to bottom, as linear()); cross=true adds a layer at right angles; hatch again for another
+ Graphite grey unless the part has its own fill. curve([(x,y), (x,y,"corner"), ...]) and spline() keep a "corner" point sharp (a collar tip); line(pts, taper=) tapers a plain line
+ Paper: draw rect(W, H, anchor="top_left") | fill("#f4f0e6", pattern="paper", color2="#e6dfcf", scale=6) first. SVG output embeds pencil parts as pictures
 
 @scene
 canvas(w=800, h=600, bg=paint, scale=1): the drawing space in canvas units; scale= pixels per unit in the output; W and H hold the size
 background(paint): the same as bg=. With no background the picture is white (render(transparent=true) leaves it clear)
 light(kind=point|spot|sun, at=(x,y)|[points], color=, power=1, radius=250 (where it fades to half), size=12 (bigger: softer shadows; a sun's size is degrees), halo=0 (a visible glow), shadow=0.8 (how dark shadows get), fade=radius (shadows fade out over this distance behind their caster; 0: never), dir=deg (spot, sun), angle=50 (spot cone))
  With any light the whole picture is lit: ambient(level=0.25, color=) is the light everywhere; | cast() makes a part cast shadows; | unlit() keeps a part at full colour (lamps, screens, neon)
-render(scale=, frames=1, fps=24, vignette=0..1, grain=0..1, transparent=false, seed=, threads=, sheet=false|columns, anims=[("idle", 4), ("walk", 8, 12)])
+render(scale=, frames=1, fps=24, vignette=0..1, grain=0..1, transparent=false, seed=, threads=, sheet=false|columns, anims=[("idle", 4), ("walk", 8, 12)], pixel=, palette=, dither=false)
+Pixel art: render(pixel=true) draws one art pixel per canvas unit (pixel=N: N units each) with hard edges (a pixel is in a shape if half covered), scaled up by scale= in whole
+ blocks. palette="pico8"|"gameboy"|"db16"|a palette() name|["#hex", ...]|N (N colours chosen from the picture) snaps every colour to it; dither=true mixes neighbours
+ Works for PNG, GIF, APNG, numbered frames and sprite sheets; SVG is the grid as squares (crispEdges). Shadows become flat shapes, glows two flat rings, blur a grown shape;
+ translucent paint stays translucent. Draw on the grid: strokes at least one art pixel wide; a warning names parts too small or thin to show
 
 @anim
 render(frames=48, fps=24) reruns the script for each frame with t (seconds), frame (0..frames-1), frames and fps set (a still has t=0)

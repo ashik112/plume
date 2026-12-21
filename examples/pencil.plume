@@ -1,0 +1,51 @@
+# Pencil studies: a lock of hair, an eye and an ear, drawn with pencil() and shaded with hatch().
+#   plume eval --out pencil.png pencil.plume
+canvas(640, 360)
+render(scale=1.5)
+
+paper = rect(W, H, anchor="top_left") | fill("#f4f0e6", pattern="paper", color2="#e6dfcf", scale=6)
+
+# ---- a lock of hair: hatched dark at the tip and light at the root, strands drawn over it ----
+_left = [(70, 30), (54, 100), (62, 180), (86, 250), (104, 300), (96, 336)]
+_right = [(140, 32), (126, 98), (134, 176), (134, 244), (120, 296), (96, 336)]
+lock = poly(spline(_left) + reversed(spline(_right))) | hatch(angle=80, tone=(0.1, 0.9), w=1.1, seed=3)
+lock_edges = union([curve(_left, w=1.8) | pencil(taper=(0.3, 0.3), seed=1), curve(_right, w=1.6) | pencil(taper=(0.2, 0.4), seed=2)])
+def strand(x0, x1, x2, s) = curve([(x0, 36), (x0 - 12, 120), (x1, 210), (x2, 296)], w=1.1) | pencil(taper=(0.5, 0.6), tone=0.55, seed=s)
+strands = union([strand(86, 84, 100, 4), strand(106, 100, 110, 5), strand(124, 116, 118, 6)])
+
+# ---- an eye ----
+_upper = [(205, 200), (238, 162), (298, 141), (362, 146), (400, 170)]
+_lower = [(400, 170), (392, 194), (368, 214), (310, 230), (252, 222), (205, 200)]
+_open = poly(spline(_upper) + spline(_lower))
+_shine = circle(10, at=(322, 166)) + circle(4.5, at=(288, 210))
+
+# The iris: dark under the lid, a second layer of strokes that fades out halfway down.
+iris = ellipse(45, 50, at=(306, 186)) * _open - _shine | hatch(angle=74, tone=(0.95, 0.35), w=1.1, seed=7)
+  | hatch(angle=-25, tone=(0.7, 0), w=1, seed=17)
+pupil = ellipse(18, 23, at=(306, 189)) * _open - _shine | hatch(angle=74, tone=1, cross=true, w=1.2, seed=8)
+iris_rim = ellipse(45, 50, at=(306, 186)) * _open | pencil(w=1.3, tone=0.7, seed=9)
+
+# The lid swells toward the outer corner, comes to a sharp point there, then flicks down.
+lid = curve([(205, 200), (238, 162), (298, 141), (362, 146), (400, 170, "corner"), (392, 187)], w=6) | pencil(taper=(0.6, 0.15), passes=2, seed=10)
+crease = curve([(236, 150), (300, 120), (370, 128), (398, 146)], w=1.6) | pencil(taper=(0.4, 0.4), tone=0.55, seed=11)
+lower_lid = curve([(252, 222), (310, 231), (368, 214), (392, 196)], w=1.5) | pencil(taper=(0.5, 0.25), tone=0.5, seed=12)
+brow = curve([(212, 106), (290, 82), (386, 94)], w=13, taper=(0.15, 0.85)) | hatch(angle=-50, tone=(0.8, 0.25), fade=0, w=1.2, len=14, seed=13)
+
+# Lashes: flicks from the lid, uneven, longer and leaning out toward the outer corner.
+# Each is (where on the lid, 0 to 40 from the inner corner; length; angle; how far it curls).
+_lid = spline(_upper, 10)
+_lash = [(21, 12, -84, 12), (24, 18, -78, 14), (27, 22, -70, 16), (29, 18, -64, 18),
+  (31, 27, -58, 20), (33, 31, -50, 22), (34, 25, -42, 18), (36, 36, -36, 24), (38, 40, -26, 22), (39, 30, -16, 16), (40, 42, -8, 14)]
+def lash(i, l, a, c) = curve([_lid[i], polar(0.5 * l, a + 0.3 * c, c=_lid[i]), polar(l, a + c, c=_lid[i])], w=3.2) | pencil(taper=(0.05, 0.95), seed=i)
+lashes = union([lash(q[0], q[1] * (0.9 + 0.25 * rand(k, seed=4)), q[2] + 6 * rand(k, seed=5) - 3, q[3]) for k, q in enumerate(_lash)])
+lower_lashes = union([line([q, polar(4 + 3.5 * k, 104 - 16 * k, c=q)], w=1.2) | pencil(taper=(0.1, 1), tone=0.5, seed=50 + k) for k, q in enumerate([(328, 227), (350, 220), (368, 211), (383, 201)])])
+
+# ---- an ear, drawn as lines ----
+helix = curve([(508, 128), (548, 108), (584, 140), (586, 200), (566, 258), (538, 292), (518, 286), (512, 266)], w=2.2) | pencil(taper=(0.3, 0.4), seed=20)
+fold = curve([(522, 134), (552, 122), (574, 148), (576, 190)], w=1.3) | pencil(taper=(0.5, 0.6), tone=0.55, seed=24)
+antihelix = curve([(530, 150), (560, 158), (566, 200), (548, 244), (530, 262)], w=1.6) | pencil(taper=(0.4, 0.5), tone=0.7, seed=21)
+tragus = curve([(512, 206), (522, 222), (516, 240)], w=1.8) | pencil(taper=(0.3, 0.5), seed=22)
+concha = poly(spline([(524, 194), (542, 180), (556, 198), (550, 232), (532, 250), (524, 236)], closed=true)) | hatch(angle=-35, tone=(0.6, 0.1), fade=0, w=1, seed=23)
+rim_shade = curve([(530, 128), (556, 120), (576, 146), (578, 200)], w=7, taper=(0.4, 0.6)) | hatch(angle=30, tone=0.45, w=0.9, len=10, seed=25)
+
+note = text("studies", size=22, at=(570, 334)) | pencil(w=1.4, tone=0.6, seed=30)

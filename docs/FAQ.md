@@ -30,8 +30,25 @@ animation (`anim`) and its frame within it. See [`examples/hero.plume`](../examp
 **Can it draw characters and organic shapes?**
 Yes, from shapes: circles swept along a spline make a tapering body, blobs and smooth curves make
 leaves and clouds, warps make hand-drawn edges, and booleans join it all into clean outlines.
-The dragon and the sprite in the gallery are examples. It is not a painting tool: no brushes,
-photos or photoreal textures.
+For sketches, `| pencil()` redraws any line as a graphite stroke that tapers, wobbles slightly and
+catches the paper's grain. Short curves with `pencil(taper=(0.05, 0.95))` make lashes and hair
+flicks. `| hatch(tone=(0.1, 0.9))` shades a part with pencil strokes that fade across it, such as a
+lock of hair dark at the tip. A point written `(x, y, "corner")` keeps a curve sharp there, for
+example at a collar tip. The dragon, the sprite and the pencil studies in the gallery are examples
+([`examples/pencil.plume`](../examples/pencil.plume)). It is not a painting tool: there are no
+brushes, photos or photoreal textures.
+
+**Can Plume make pixel art?**
+Yes. Add `render(pixel=true, scale=8)` and each canvas unit becomes one art pixel. Shapes get hard
+edges with no anti-aliasing (a pixel is in a shape when half of it is covered), and the picture is
+scaled up in whole blocks. `palette="pico8"` (or `"gameboy"`, `"db16"`, a list of colours, or a
+number of colours to pick from the picture) snaps every colour to that palette. Dithering is off
+unless you set `dither=true`. It works for PNG, GIF, APNG, numbered frames and sprite sheets. SVG
+output is the grid as crisp squares. Shadows become flat shapes and glows become flat rings. A
+warning names any part too small or thin to show at that size.
+[`examples/pixel_hero.plume`](../examples/pixel_hero.plume) is the hero sprite sheet with
+`pixel=true` added, and [`examples/pixel_potion.plume`](../examples/pixel_potion.plume) is a
+32 x 32 icon.
 
 **Does it run on Windows, macOS and Linux?**
 It is plain Rust with no dependencies, so it builds natively anywhere Rust does. It is developed,
@@ -39,7 +56,7 @@ tested and benchmarked on Windows; the CI and release workflows build and test i
 and Windows.
 
 **What are the system requirements?**
-Any 64-bit machine. The binary is about 1.3 MB and checking a typical picture takes a few
+Any 64-bit machine. The binary is about 1.5 MB and checking a typical picture takes a few
 milliseconds and a few megabytes of memory. No GPU, network, fonts or libraries are needed.
 
 **Which formats does Plume write? What is missing?**

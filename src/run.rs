@@ -215,11 +215,21 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
     if job.preview {
         scale = scale.min(400.0 / scene.settings.width.max(scene.settings.height));
     }
-    let (pw, ph) = render::pixel_size(&scene.settings, scale);
-    if pw * ph > 100_000_000 || pw > 16384 || ph > 16384 {
+    // Pixel art renders on its own grid, one pixel per art pixel, then scales up in whole blocks.
+    let pixel = scene.settings.pixel;
+    let (rscale, block) = match pixel {
+        Some(n) => (1.0 / n, ((n * scale).round() as usize).max(1)),
+        None => (scale, 1),
+    };
+    let (gw, gh) = render::pixel_size(&scene.settings, rscale);
+    let (pw, ph) = (gw.saturating_mul(block), gh.saturating_mul(block));
+    if pw.saturating_mul(ph) > 100_000_000 || pw > 16384 || ph > 16384 {
+        if pixel.is_some() {
+            return fail(format!("the pixel art would be {} x {} pixels ({} x {} art pixels, each {} x {}); at most 16384 on a side and 100 million in all (lower scale, or raise pixel=)", pw, ph, gw, gh, block, block), t0);
+        }
         return fail(format!("the picture would be {} x {} pixels; at most 16384 on a side and 100 million in all (lower canvas size or scale)", pw, ph), t0);
     }
-    let tol = if scale > 4.0 { 0.2 / scale } else { 0.05 };
+    let tol = if rscale > 4.0 { 0.2 / rscale } else { 0.05 };
     // Re-run frame 0 when the script needs the real frame count, its animation or a finer tolerance.
     if frames != job.frames.unwrap_or(1) || tol != 0.05 || !anims.is_empty() {
         scene = match eval(frame_opts(0, tol)) {
@@ -229,13 +239,17 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
     }
     let eval_ms = ms(t0);
     let reports = check::check(&mut scene);
+    if let Some(n) = pixel {
+        check::pixel_check(&mut scene, n);
+    }
     let ascii = job.ascii.map(|c| check::ascii(&scene, c));
 
     // Outputs.
     let mut written: Vec<String> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
     let mut image = None;
-    let needs_raster = job.keep_image || job.outs.iter().any(|p| ext(p) != "svg");
+    // Pixel art's SVG is made from the rendered grid too.
+    let needs_raster = job.keep_image || job.outs.iter().any(|p| ext(p) != "svg") || (pixel.is_some() && !job.outs.is_empty());
     let animated = frames > 1 && job.outs.iter().any(|p| matches!(ext(p).as_str(), "gif" | "apng" | "png" | "svg"));
     if animated && pw * ph * 4 * frames > MAX_FRAME_BYTES && job.outs.iter().any(|p| matches!(ext(p).as_str(), "gif" | "apng")) {
         return fail(format!("{} frames of {} x {} is too much to hold for a GIF or APNG; use fewer frames, a smaller scale, or numbered PNG frames", frames, pw, ph), t0);
@@ -258,9 +272,9 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
     let transparent = scene.settings.transparent || (sheet.is_some() && scene.settings.background.is_none());
     scene.settings.transparent = transparent;
     let mut rgba0: Option<Vec<u8>> = None;
+    let raster = |sc: &Scene| render::rgba8(&render::render(sc, rscale), transparent, pixel.is_none());
     if needs_raster {
-        let cv = render::render(&scene, scale);
-        rgba0 = Some(render::to_rgba8(&cv, transparent));
+        rgba0 = Some(raster(&scene));
     }
     let mut all_frames: Vec<Vec<u8>> = Vec::new();
     let mut scenes: Vec<Scene> = Vec::new();
@@ -277,11 +291,41 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
                 }
             };
             sc.settings.transparent = transparent;
-            if job.outs.iter().any(|p| ext(p) != "svg") {
-                let rgba = if f == 0 { rgba0.clone().unwrap_or_default() } else { render::to_rgba8(&render::render(&sc, scale), transparent) };
+            if job.outs.iter().any(|p| ext(p) != "svg") || pixel.is_some() {
+                let rgba = if f == 0 { rgba0.clone().unwrap_or_default() } else { raster(&sc) };
                 all_frames.push(rgba);
             }
             scenes.push(sc);
+        }
+    }
+    // Pixel art: snap to the palette (chosen over every frame), keep the grid for SVG, and scale
+    // the rest up in blocks.
+    let mut grids: Vec<Vec<u8>> = Vec::new();
+    // The palette's size: as given until the picture chooses one (it may need fewer colours).
+    let mut palette_len = scene.settings.palette.as_ref().map(|p| match p {
+        crate::scene::PixelPalette::Colors(cs) => cs.len(),
+        crate::scene::PixelPalette::Count(n) => *n,
+    });
+    if pixel.is_some() && rgba0.is_some() {
+        let pal = scene.settings.palette.as_ref().map(|p| {
+            let fr: Vec<&[u8]> = if animated { all_frames.iter().map(|f| f.as_slice()).collect() } else { vec![rgba0.as_deref().unwrap_or(&[])] };
+            render::pixel::resolve(p, &fr)
+        });
+        palette_len = pal.as_ref().map(|p| p.len()).or(palette_len);
+        let finish = |f: &mut Vec<u8>, grids: &mut Vec<Vec<u8>>| {
+            if let Some(p) = &pal {
+                render::pixel::snap(f, gw, p, scene.settings.dither);
+            }
+            grids.push(f.clone());
+            *f = render::pixel::upscale(f, gw, gh, block);
+        };
+        if animated {
+            for f in all_frames.iter_mut() {
+                finish(f, &mut grids);
+            }
+            rgba0 = all_frames.first().cloned();
+        } else if let Some(f) = rgba0.as_mut() {
+            finish(f, &mut grids);
         }
     }
     let sheet_rgba = sheet.as_ref().map(|l| {
@@ -334,6 +378,16 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
                 "png" => {
                     write(p, &crate::codec::png::encode_png(pw as u32, ph as u32, rgba0.as_deref().unwrap_or(&[]), transparent))?;
                     written.push(p.display().to_string());
+                }
+                "svg" if pixel.is_some() => {
+                    let cell = pixel.unwrap_or(1.0);
+                    for (f, g) in grids.iter().enumerate() {
+                        let fp = if animated { numbered(p, f) } else { p.clone() };
+                        write(&fp, render::pixel::svg(g, gw, gh, cell).as_bytes())?;
+                        if f == 0 || f + 1 == grids.len() {
+                            written.push(fp.display().to_string());
+                        }
+                    }
                 }
                 "svg" if animated => {
                     for (f, sc) in scenes.iter().enumerate() {
@@ -416,6 +470,16 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
             ),
         );
     }
+    if let Some(n) = pixel {
+        let mut o = Json::obj();
+        o.set("grid", Json::Arr(vec![Json::Num(gw as f64), Json::Num(gh as f64)]));
+        o.set("cell", num(n, true));
+        o.set("block", Json::Num(block as f64));
+        if let Some(k) = palette_len {
+            o.set("palette", Json::Num(k as f64));
+        }
+        j.set("pixel", o);
+    }
     if let Some(l) = &sheet {
         let mut o = Json::obj();
         o.set("columns", Json::Num(l.cols as f64));
@@ -449,6 +513,16 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
     if !anims.is_empty() {
         let list: Vec<String> = anims.iter().map(|a| format!("{} {}{}", a.name, a.frames, a.fps.map(|f| format!(" at {} fps", fmt(f))).unwrap_or_default())).collect();
         text.push_str(&format!("anims: {}\n", list.join(", ")));
+    }
+    if pixel.is_some() {
+        text.push_str(&format!(
+            "pixel art: {} x {} art pixels, each {} x {} px{}\n",
+            gw,
+            gh,
+            block,
+            block,
+            palette_len.map(|k| format!(", {} colours", k)).unwrap_or_default()
+        ));
     }
     if let Some(l) = &sheet {
         text.push_str(&format!("sheet: {} x {} cells of {} x {} px ({} x {})\n", l.cols, l.rows, pw, ph, l.cols * pw, l.rows * ph));

@@ -1,0 +1,10 @@
+# (x, y, "corner") keeps a point sharp in a smooth curve: here the sides run straight into the
+# tip, so the triangle keeps its exact area, where a smooth spline would bulge past it.
+canvas(200, 200)
+tri = poly(spline([(0, 100), (50, 20, "corner"), (100, 100)]))
+round = poly(spline([(0, 100), (50, 20), (100, 100)]))
+collar = curve([(110, 40), (130, 90), (150, 130, "corner"), (170, 90), (190, 40)], w=2) | pencil(seed=1)
+# check: parts.tri.area ~ 4000 ±1
+# check: parts.round.area > 4400
+# check: parts.collar.bbox_max.1 > 129
+# check: parts.collar.bbox_max.1 < 133

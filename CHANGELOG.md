@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- **Pencil:** `| pencil(w=, taper=, wobble=, tone=, grain=, passes=, seed=)` redraws a line, curve
+  or built-in-font text along its centreline, and any other part round its outline, as graphite:
+  the stroke swells and tapers to points, strays a little, varies in darkness and catches the
+  paper's tooth. `taper=(0.05, 0.95)` makes lashes and hair flicks. One part can hold thousands of
+  marks, so a pencil drawing stays a few parts.
+- **Hatching:** `| hatch(angle=, tone=, fade=, cross=, w=, gap=, len=, grain=, seed=)` shades a
+  part with rows of pencil strokes clipped to it. The strokes vary slightly in length, angle and
+  darkness. `tone=(a, b)` fades across the part in one call; strokes that run into the fade lift
+  off there. `cross=` adds a second layer, and a second `hatch()` adds another.
+- **Corners and tapers:** a point written `(x, y, "corner")` in `curve()` or `spline()` stays
+  sharp while the rest stays smooth. `line()` and `curve()` take `taper=`.
+- **Pixel art:** `render(pixel=true|N, palette=, dither=)` renders on a grid of art pixels with
+  hard edges, snaps colours to a palette (`"pico8"`, `"gameboy"`, `"db16"`, any `palette()` name, a
+  list, or a count chosen by median cut over every frame) and scales up in whole blocks. It works
+  for PNG, GIF, APNG, numbered frames and sprite sheets. SVG output is the grid as crisp squares,
+  one path per colour. Shadows and blur get hard edges, and glows become two flat rings. A new
+  warning names parts too small or thin to show at the art-pixel size, and the report gives the
+  grid, block and palette size.
+- **Limits:** hatching, copies of pencil parts and pencil paths are capped at 50,000 strokes. Pixel
+  output has the same 16384-pixel limit as other output. All of these fail with an error that says
+  what to change.
+- **Examples:** `pencil.plume` (pencil studies), `pixel_hero.plume` (the hero sheet as pixel art)
+  and `pixel_potion.plume` (a 32 x 32 icon).
+- **Tests:** 11 more regression scripts (72 in all), and tests for pencil and hatch rendering, pixel
+  edges, palettes, sheets, GIF and SVG.
+
 ## 0.1.0 (2026-12-21)
 
 First release: a 2D illustration engine for AI agents. One static binary built from Rust's

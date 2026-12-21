@@ -33,6 +33,8 @@ pub const NAMES: &[&str] = &[
     "hull",
     // look
     "fill", "stroke", "opacity", "blend", "shadow", "glow", "inner", "blur", "bevel", "grain", "z", "cast", "unlit",
+    // pencil
+    "pencil", "hatch",
 ];
 
 pub fn is_builtin(n: &str) -> bool {
@@ -263,6 +265,45 @@ pub const PALETTES: &[(&str, [&str; 5])] = &[
     ("desert", ["#5c3c1e", "#a0522d", "#d9a066", "#edc9a0", "#fff1d6"]),
 ];
 
+/// A named palette's colours: the curated ones, then the pixel-art ones.
+fn named_palette(n: &str) -> Option<Vec<&'static str>> {
+    PALETTES
+        .iter()
+        .find(|(k, _)| *k == n)
+        .map(|(_, cs)| cs.to_vec())
+        .or_else(|| crate::render::pixel::PIXEL_PALETTES.iter().find(|(k, _)| *k == n).map(|(_, cs)| cs.to_vec()))
+}
+
+fn palette_names() -> Vec<&'static str> {
+    PALETTES.iter().map(|(k, _)| *k).chain(crate::render::pixel::PIXEL_PALETTES.iter().map(|(k, _)| *k)).collect()
+}
+
+/// render(palette=): colours, a palette's name, or how many colours to choose from the picture.
+fn pixel_palette(v: &Value) -> Result<crate::scene::PixelPalette, String> {
+    use crate::render::pixel::MAX_COLORS;
+    use crate::scene::PixelPalette;
+    let shape = || format!("render: palette= is a list of colours, a palette name ({}) or a number of colours from 2 to {} to choose from the picture, not {}", palette_names().join(" "), MAX_COLORS, v.show().chars().take(40).collect::<String>());
+    match v {
+        Value::Str(s) => {
+            if let Some(cs) = named_palette(s) {
+                return Ok(PixelPalette::Colors(cs.iter().filter_map(|c| color::parse(c)).collect()));
+            }
+            let names = palette_names();
+            let hint = super::value::closest(s, names.iter().copied()).map(|h| format!("; did you mean \"{}\"?", h)).unwrap_or_default();
+            Err(format!("render: no palette \"{}\"{} (have: {})", s, hint, names.join(" ")))
+        }
+        Value::List(l) => {
+            if !(2..=MAX_COLORS).contains(&l.len()) {
+                return Err(format!("render: palette= needs from 2 to {} colours, not {}", MAX_COLORS, l.len()));
+            }
+            let cs = l.iter().map(|c| to_color(c).map_err(|e| format!("render: palette=: {}", e))).collect::<Result<Vec<_>, _>>()?;
+            Ok(PixelPalette::Colors(cs))
+        }
+        Value::Num(n) if *n == n.trunc() && (2.0..=MAX_COLORS as f64).contains(n) => Ok(PixelPalette::Count(*n as usize)),
+        _ => Err(shape()),
+    }
+}
+
 pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, String>> {
     Some(match name {
         "sqrt" => num1(a, f64::sqrt),
@@ -479,10 +520,11 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             map_points(&v, &|p| c + (p - c).rot(deg)).ok_or_else(|| "rotate: needs a point or a list of points".to_string())
         })(),
         "spline" => (|| {
-            let pts = a.points(Some(0), "pts")?.ok_or("spline: missing argument 'pts'")?;
+            let v = a.req(Some(0), "pts")?;
+            let (pts, corners) = partops::corner_points("spline", &v)?.ok_or_else(|| format!("spline: pts must be a list of points [(x, y), ...], not {}", v.show().chars().take(40).collect::<String>()))?;
             let n = a.num_or(Some(1), "n", 8.0)?.clamp(1.0, 256.0) as usize;
             let closed = a.bool_or(None, "closed", false)?;
-            Ok(Value::points(&curve::spline(&pts, n, closed)))
+            Ok(Value::points(&curve::spline_corners(&pts, &corners, n, closed)))
         })(),
         "bezier" => (|| {
             let pts = a.points(Some(0), "pts")?.ok_or("bezier: missing argument 'pts'")?;
@@ -569,12 +611,9 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
         })(),
         "palette" => (|| {
             let n = a.str_opt(Some(0), "name")?.ok_or("palette: missing argument 'name'")?;
-            match PALETTES.iter().find(|(k, _)| **k == *n) {
-                Some((_, cs)) => Ok(Value::list(cs.iter().map(|c| Value::Str((*c).into())).collect())),
-                None => {
-                    let names: Vec<&str> = PALETTES.iter().map(|(k, _)| *k).collect();
-                    Err(format!("palette: no palette \"{}\" (have: {})", n, names.join(" ")))
-                }
+            match named_palette(&n) {
+                Some(cs) => Ok(Value::list(cs.iter().map(|c| Value::Str((*c).into())).collect())),
+                None => Err(format!("palette: no palette \"{}\" (have: {})", n, palette_names().join(" "))),
             }
         })(),
         "linear" | "radial" | "conic" => gradient(a, name),
@@ -680,6 +719,21 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
                     Some(c) if c >= 1.0 && c <= 1000.0 && c == c.trunc() => s.sheet = Some(c as usize),
                     _ => return Err(format!("render: sheet= is true, false or a column count from 1 to 1000, not {}", v.show())),
                 },
+            }
+            match a.get(None, "pixel")? {
+                None => {}
+                Some(Value::Bool(b)) => s.pixel = if b { Some(1.0) } else { None },
+                Some(v) => match v.num() {
+                    Some(n) if (0.1..=4096.0).contains(&n) => s.pixel = Some(n),
+                    _ => return Err(format!("render: pixel= is true (one art pixel per canvas unit), false, or the size of one art pixel in canvas units from 0.1 to 4096, not {}", v.show())),
+                },
+            }
+            if let Some(v) = a.get(None, "palette")? {
+                s.palette = Some(pixel_palette(&v)?);
+            }
+            s.dither = a.bool_or(None, "dither", s.dither)?;
+            if (s.palette.is_some() || s.dither) && s.pixel.is_none() {
+                return Err("render: palette= and dither= are for pixel art: add pixel=true".into());
             }
             if let Some(v) = a.get(None, "anims")? {
                 s.anims = parse_anims(&v)?;

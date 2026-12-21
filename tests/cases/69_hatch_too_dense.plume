@@ -1,0 +1,4 @@
+# Hatching is capped so a huge part or a tiny gap cannot hang the engine.
+canvas(100, 100)
+h = rect(5000, 5000) | hatch(gap=0.2)
+# check: error ~ "at most 50000: raise gap= or len="

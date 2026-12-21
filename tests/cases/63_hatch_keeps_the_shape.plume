@@ -1,0 +1,9 @@
+# Hatching shades a part without changing its shape: the strokes are clipped to it.
+canvas(200, 200)
+h = circle(60, at=(100, 100)) | hatch(angle=60, tone=(0.2, 0.9), cross=true)
+two = rect(40, 40, at=(30, 30)) | hatch(tone=0.4) | hatch(angle=-45, tone=0.4)
+# check: parts.h.area ~ 11309.7 ±0.5%
+# check: parts.h.bbox_min.0 ~ 40 ±0.01
+# check: parts.h.bbox_max.1 ~ 160 ±0.01
+# check: parts.two.area ~ 1600 ±0.01
+# check: no warnings

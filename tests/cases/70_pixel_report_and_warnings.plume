@@ -1,0 +1,17 @@
+# Pixel art reports its grid, warns about parts too small or thin for an art pixel, and has no
+# hairline seams (a pixel is one part or the other).
+canvas(64, 32)
+render(pixel=4, scale=2, palette="gameboy")
+big = rect(20, 20, at=(16, 16)) | fill("#306230")
+thin = line([(30, 4), (60, 28)], w=1)
+dot = circle(1, at=(50, 8))
+a = rect(10, 10, at=(40, 20)) | fill("red")
+b = rect(10, 10, at=(50.3, 20)) | fill("blue")
+# check: pixel.grid.0 == 16
+# check: pixel.grid.1 == 8
+# check: pixel.block == 8
+# check: pixel.palette == 4
+# check: warning ~ "part 'thin' vanishes in the pixel art"
+# check: warning ~ "part 'dot' vanishes in the pixel art"
+# check: no warning ~ "'big'"
+# check: no warning ~ "almost touch"

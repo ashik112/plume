@@ -4,3 +4,4 @@
 /devtests/font/specimen.svg
 bench/out
 bench/runner/target
+.claude/worktrees/

@@ -65,7 +65,46 @@ fn hiding(part: &Part) -> f64 {
         _ => 0.0,
     };
     let blur = if st.blur > 0.0 { 0.5 } else { 1.0 };
-    (a * st.opacity * blur).clamp(0.0, 1.0)
+    // Pencil marks cover only part of their area: hatching leaves paper between its strokes.
+    let marks = match &part.sketch {
+        Some(s) if s.clip => 0.3,
+        Some(_) => 0.8,
+        None => 1.0,
+    };
+    (a * st.opacity * blur * marks).clamp(0.0, 1.0)
+}
+
+/// Pixel art: warns about parts that vanish or break up on the art-pixel grid (`cell` canvas
+/// units per art pixel), where a pixel is drawn only if a part covers half of it.
+pub fn pixel_check(scene: &mut Scene, cell: f64) {
+    let s = scene.settings.clone();
+    let k = 1.0 / cell;
+    let grid = IRect { x0: 0, y0: 0, x1: (s.width * k).round().max(1.0) as i32, y1: (s.height * k).round().max(1.0) as i32 };
+    let tol = (0.25 * cell).min(0.1);
+    let mut warnings = Vec::new();
+    for (name, p) in &scene.parts {
+        let sil = silhouette(p, tol);
+        let area = sil.area() * k * k;
+        if !(area > 0.0) || hiding(p) <= 0.0 {
+            continue;
+        }
+        let m = raster::rasterize(&sil, k, grid);
+        let soft = m.sum();
+        if soft < 0.05 {
+            continue; // off the grid: the other checks say so
+        }
+        let hard = m.a.iter().filter(|&&a| a >= 0.5).count() as f64;
+        if hard == 0.0 {
+            warnings.push(format!("part '{}' vanishes in the pixel art: it is smaller or thinner than one art pixel ({} canvas units); make it bigger or thicker", name, fmt(cell)));
+        } else if hard < 0.35 * soft && soft > 2.0 {
+            warnings.push(format!("part '{}' breaks up in the pixel art: only {} of about {} art pixels are drawn, as it is thinner than one art pixel ({} canvas units); make lines at least that wide", name, hard, soft.round(), fmt(cell)));
+        }
+    }
+    for w in warnings {
+        if !scene.warnings.contains(&w) {
+            scene.warnings.push(w);
+        }
+    }
 }
 
 pub fn check(scene: &mut Scene) -> Vec<PartReport> {
@@ -233,13 +272,18 @@ pub fn check(scene: &mut Scene) -> Vec<PartReport> {
 
     // Hairline seams: parts that nearly touch but leave a sliver of background between them.
     // Outlines count (a stroke that closes the gap closes the seam), and so do parts drawn later
-    // that cover the sliver.
+    // that cover the sliver. Pixel art has no hairlines: a pixel is one part or another.
     let lim = 0.75;
     let mut pairs = 0;
-    'outer: for i in 0..n {
+    let seams = if scene.settings.pixel.is_some() { 0 } else { n };
+    'outer: for i in 0..seams {
         for j in i + 1..n {
             let (a, b) = (&sils[i], &sils[j]);
             if a.is_empty() || b.is_empty() || a.bbox().gap(&b.bbox()) > lim {
+                continue;
+            }
+            // Pencil strokes are meant to be loose: nearly touching is no mistake there.
+            if scene.parts[i].1.sketch.is_some() || scene.parts[j].1.sketch.is_some() {
                 continue;
             }
             pairs += 1;

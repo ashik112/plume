@@ -2,6 +2,7 @@
 //! settings.
 
 use crate::color::Rgba;
+use crate::geom::pencil::{Mark, MAX_MARKS};
 use crate::geom::stroke::{Cap, Join};
 use crate::geom::{Affine, Region, V2};
 use std::rc::Rc;
@@ -294,6 +295,27 @@ pub struct TextInfo {
     pub size: f64,
 }
 
+/// The centrelines a line(), curve() or built-in-font text() part was stroked along, so
+/// pencil() can draw along them again.
+#[derive(Clone, Debug)]
+pub struct Spine {
+    pub paths: Vec<(Vec<V2>, bool)>,
+    pub width: f64,
+    /// line(taper=): the fractions of the length over which the start and the end narrow.
+    pub taper: Option<(f64, f64)>,
+}
+
+/// Pencil marks (pencil(), hatch()): a part that has them is drawn as these strokes, in its fill
+/// colour, instead of as a filled area.
+#[derive(Clone, Debug)]
+pub struct Sketch {
+    pub marks: Vec<Mark>,
+    /// How much of the paper's tooth shows through the graphite, 0 to 1.
+    pub grain: f64,
+    /// Clip the marks to the part's region (hatching, or a pencil part reshaped later).
+    pub clip: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct Part {
     pub region: Region,
@@ -301,15 +323,86 @@ pub struct Part {
     pub text: Option<TextInfo>,
     /// The script name this part was last bound to (for warnings about reuse).
     pub src: Option<Rc<str>>,
+    pub spine: Option<Rc<Spine>>,
+    pub sketch: Option<Rc<Sketch>>,
 }
 
 impl Part {
     pub fn new(region: Region) -> Part {
-        Part { region, style: Style::default(), text: None, src: None }
+        Part { region, style: Style::default(), text: None, src: None, spine: None, sketch: None }
     }
     pub fn transform(&mut self, m: &Affine) {
         self.region = self.region.transform(m);
         self.style.transform(m);
+        if let Some(s) = &mut self.spine {
+            let s = Rc::make_mut(s);
+            for (pts, _) in &mut s.paths {
+                for p in pts.iter_mut() {
+                    *p = m.apply(*p);
+                }
+            }
+            s.width *= m.det().abs().sqrt();
+        }
+        if let Some(s) = &mut self.sketch {
+            for mk in &mut Rc::make_mut(s).marks {
+                mk.transform(m);
+            }
+        }
+    }
+    /// Gives the part a new outline from an operation that reshapes it: its centrelines no
+    /// longer describe it, and its pencil marks are clipped to the new outline.
+    pub fn reshape(&mut self, r: Region) {
+        self.region = r;
+        self.spine = None;
+        if let Some(s) = &mut self.sketch {
+            Rc::make_mut(s).clip = true;
+        }
+    }
+    /// Adds copies of `o`'s centrelines and pencil marks, moved by each of `ms`, to this part
+    /// (for copies, unions and mirrors). When either part lacks them, the joined part has none
+    /// either: it is drawn as a plain fill, and pencil() outlines it.
+    /// Fails when `n` copies of this part would hold too many pencil marks; ops that copy check
+    /// it before the copies' shapes are joined, which takes long for many copies.
+    pub fn copies_fit(&self, n: usize) -> Result<(), String> {
+        match &self.sketch {
+            Some(s) if s.marks.len().saturating_mul(n) > MAX_MARKS => {
+                Err(format!("the copies would hold {} pencil marks; at most {}: make fewer copies, or pencil or hatch after copying", s.marks.len().saturating_mul(n), MAX_MARKS))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    pub fn join_extras(&mut self, o: &Part, ms: &[Affine]) -> Result<(), String> {
+        let too_many = self.spine.as_ref().map_or(0, |s| s.paths.len()) + o.spine.as_ref().map_or(0, |s| s.paths.len()).saturating_mul(ms.len()) > MAX_MARKS;
+        match (&mut self.spine, &o.spine) {
+            (Some(s), Some(os)) if !too_many => {
+                let s = Rc::make_mut(s);
+                for m in ms {
+                    for (pts, closed) in &os.paths {
+                        s.paths.push((pts.iter().map(|p| m.apply(*p)).collect(), *closed));
+                    }
+                }
+            }
+            _ => self.spine = None,
+        }
+        match (&mut self.sketch, &o.sketch) {
+            (Some(s), Some(os)) => {
+                if s.marks.len() + os.marks.len() * ms.len() > MAX_MARKS {
+                    return Err(format!("the copies would hold {} pencil marks; at most {}: make fewer copies, or pencil or hatch after copying", s.marks.len() + os.marks.len() * ms.len(), MAX_MARKS));
+                }
+                let s = Rc::make_mut(s);
+                s.clip |= os.clip;
+                for m in ms {
+                    for mk in &os.marks {
+                        let mut mk = mk.clone();
+                        mk.transform(m);
+                        s.marks.push(mk);
+                    }
+                }
+            }
+            _ => self.sketch = None,
+        }
+        Ok(())
     }
 }
 
@@ -362,6 +455,20 @@ pub struct Settings {
     pub sheet: Option<usize>,
     /// Named animations, played one after another; their frames add up to `frames`.
     pub anims: Vec<Anim>,
+    /// Pixel art: the size of one art pixel in canvas units. Shapes are rendered without
+    /// anti-aliasing on that grid and scaled up with nearest neighbour.
+    pub pixel: Option<f64>,
+    /// Pixel art: the colours every pixel snaps to.
+    pub palette: Option<PixelPalette>,
+    /// Pixel art: ordered dithering between palette colours.
+    pub dither: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum PixelPalette {
+    Colors(Vec<Rgba>),
+    /// This many colours, chosen from the picture.
+    Count(usize),
 }
 
 /// One named animation of a sprite: `frames` frames at its own fps (None: the render fps).
@@ -391,6 +498,9 @@ impl Default for Settings {
             canvas_set: false,
             sheet: None,
             anims: Vec::new(),
+            pixel: None,
+            palette: None,
+            dither: false,
         }
     }
 }

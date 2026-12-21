@@ -1,0 +1,4 @@
+canvas(100, 100)
+render(palette="pico8")
+# check: error ~ "line 2"
+# check: error ~ "add pixel=true"
