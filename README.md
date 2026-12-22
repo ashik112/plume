@@ -37,16 +37,18 @@ Make a 64 px adventurer sprite: idle 4 frames, walk 8, jump 6. One sprite sheet 
 <details>
 <summary><b>Install it yourself</b></summary>
 
-Ready-made binaries for Linux, macOS and Windows are on the
-[Releases](https://github.com/ashik112/plume/releases) page. Or build it: the installer builds Plume (it needs [Rust](https://rustup.rs)), puts it on your PATH and saves
-the agent skill for Claude Code.
+The installer downloads Plume for your machine from the latest release, checks it against the
+release's checksums, puts it on your PATH and saves the agent skill for Claude Code. No Rust needed.
 
 ```sh
-git clone https://github.com/ashik112/plume && cd plume
-sh tools/install.sh                                        # Linux, macOS
-powershell -ExecutionPolicy Bypass -File tools\install.ps1 # Windows
+curl -fsSL https://raw.githubusercontent.com/ashik112/plume/main/tools/install.sh | sh       # Linux, macOS
+irm https://raw.githubusercontent.com/ashik112/plume/main/tools/install.ps1 | iex           # Windows (PowerShell)
 ```
 
+Or download the binary yourself from [Releases](https://github.com/ashik112/plume/releases/latest):
+Linux (x86_64, ARM64), macOS (Apple Silicon, Intel) and Windows (x86_64). To build from source
+instead, with [Rust](https://rustup.rs): clone the repo and run
+`PLUME_FROM_SOURCE=1 sh tools/install.sh` (Windows: `$env:PLUME_FROM_SOURCE=1; .\tools\install.ps1`).
 Then connect it to your agent, in a new terminal:
 
 ```sh

@@ -3,9 +3,10 @@
 ## Using Plume
 
 **How do I install Plume and connect it to Claude, Codex, Cursor or another MCP client?**
-Run the installer from a checkout: `tools/install.sh` on Linux and macOS, `tools\install.ps1` in
-PowerShell on Windows. It builds Plume (you need [Rust](https://rustup.rs)), puts `plume` on your
-PATH, saves the agent skill for Claude Code, and prints the MCP line for your machine. For Claude
+Run the installer: `curl -fsSL https://raw.githubusercontent.com/ashik112/plume/main/tools/install.sh | sh`
+on Linux and macOS, `irm https://raw.githubusercontent.com/ashik112/plume/main/tools/install.ps1 | iex`
+in PowerShell on Windows. It downloads Plume from the latest release (no Rust needed), puts `plume`
+on your PATH, saves the agent skill for Claude Code, and prints the MCP line for your machine. For Claude
 Code that line is `claude mcp add --scope user plume -- plume mcp`. Other clients:
 [docs/MCP.md](MCP.md). Without MCP, any agent with a shell can run `plume eval` directly.
 
