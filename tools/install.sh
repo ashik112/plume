@@ -57,8 +57,11 @@ else
 fi
 
 mkdir -p "$bin"
-cp "$tmp/plume" "$bin/plume"
-chmod +x "$bin/plume"
+# Copy beside it, then move into place: a plume that is running (an agent's MCP server) keeps
+# its old file until it restarts, where copying over it fails ("Text file busy") or kills it.
+cp "$tmp/plume" "$bin/plume.new"
+chmod +x "$bin/plume.new"
+mv -f "$bin/plume.new" "$bin/plume"
 echo "installed $bin/plume ($("$bin/plume" version))"
 
 case ":$PATH:" in

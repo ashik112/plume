@@ -454,27 +454,63 @@ fn quoted(names: &[&str], most: usize) -> String {
     q.join(", ")
 }
 
-/// The warnings for parts that do not show: one line for each group of parts the same part
-/// covers, the group with the biggest part first, so a whole hidden object is read before a
-/// hidden sliver; past `HIDDEN_LINES` the smallest groups share a last line. `frames` are the
-/// frames looked at, for an animation.
+/// The object a part belongs to when it came from a list (`legs_2` from `legs = [...]`): the
+/// name before the last `_` and digits.
+fn list_base(name: &str) -> Option<&str> {
+    let (base, n) = name.rsplit_once('_')?;
+    (!base.is_empty() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then_some(base)
+}
+
+/// The warnings for parts that do not show, one line per object: a part, or the parts of a list
+/// (`bars_2`, `bars_3` of `bars`). Whole objects that do not show come first, the biggest first:
+/// those are the likeliest mistakes. Then objects that lose some of their parts, by the share
+/// lost times how well the rest shows: two bars of a chart that shows clearly, gone behind a
+/// computer, before the bottom face of a mattress that is mostly under a blanket anyway. Unless
+/// `all`, past `HIDDEN_LINES` the rest share a last line. `parts` are every part with how much
+/// of it shows; `frames` are the frames looked at, for an animation.
 ///
 /// A part nobody sees is a mistake or dead weight, never a style choice: the lines say so, and
 /// what to do either way, so they are not waved off as "intentional layering".
-pub fn hidden_warnings(hidden: &[Hidden], animated: bool, frames: &[usize]) -> Vec<String> {
-    let mut groups: Vec<(&str, Vec<&Hidden>)> = Vec::new();
-    for h in hidden {
-        let key = h.covers.first().map(|c| c.as_str()).unwrap_or("");
-        match groups.iter_mut().find(|(k, _)| *k == key) {
-            Some((_, g)) => g.push(h),
-            None => groups.push((key, vec![h])),
+pub fn hidden_warnings(hidden: &[Hidden], parts: &[(&str, f64)], animated: bool, frames: &[usize], all: bool) -> Vec<String> {
+    // Each list object's parts and how well its parts show.
+    let mut lists: std::collections::HashMap<&str, (usize, f64)> = std::collections::HashMap::new();
+    for &(n, v) in parts {
+        if let Some(b) = list_base(n) {
+            let e = lists.entry(b).or_insert((0, 0.0));
+            e.0 += 1;
+            e.1 += v;
         }
     }
-    let biggest = |g: &[&Hidden]| g.iter().map(|h| h.size).fold(0.0, f64::max);
-    groups.sort_by(|a, b| biggest(&b.1).total_cmp(&biggest(&a.1)));
-    for (_, g) in &mut groups {
-        g.sort_by(|a, b| b.size.total_cmp(&a.size));
+    struct Group<'a> {
+        object: &'a str,
+        members: usize,
+        hidden: Vec<&'a Hidden>,
+        rank: f64,
     }
+    let mut groups: Vec<Group> = Vec::new();
+    for h in hidden {
+        let (object, members) = match list_base(&h.name).and_then(|b| lists.get(b).map(|e| (b, e.0))) {
+            Some((b, m)) if m > 1 => (b, m),
+            _ => (h.name.as_str(), 1),
+        };
+        match groups.iter_mut().find(|g| g.object == object) {
+            Some(g) => g.hidden.push(h),
+            None => groups.push(Group { object, members, hidden: vec![h], rank: 0.0 }),
+        }
+    }
+    for g in &mut groups {
+        let gone = g.hidden.len() as f64 / g.members as f64;
+        // How well the parts still showing show: the hidden ones count with what little shows.
+        let shown = if g.hidden.len() >= g.members {
+            1.0
+        } else {
+            let sum = lists.get(g.object).map(|e| e.1).unwrap_or(0.0) - g.hidden.iter().map(|h| h.visible).sum::<f64>();
+            sum / (g.members - g.hidden.len()) as f64
+        };
+        g.rank = if g.hidden.len() >= g.members { 2.0 } else { gone * shown };
+    }
+    let biggest = |g: &Group| g.hidden.iter().map(|h| h.size).fold(0.0, f64::max);
+    groups.sort_by(|a, b| b.rank.total_cmp(&a.rank).then(biggest(b).total_cmp(&biggest(a))));
     let (when, to) = match (animated, frames.len()) {
         (false, _) => (String::new(), "the picture"),
         (true, 0 | 1) => (" in frame 0".to_string(), "that frame"),
@@ -482,42 +518,57 @@ pub fn hidden_warnings(hidden: &[Hidden], animated: bool, frames: &[usize]) -> V
     };
     let fix_one = "If it should show, move it later in the script or give it z=1; if not, delete it";
     let fix_many = "If they should show, move them later in the script or give them z=1; if not, delete them";
-    let keep = if groups.len() > HIDDEN_LINES { HIDDEN_LINES - 1 } else { groups.len() };
+    let keep = if all || groups.len() <= HIDDEN_LINES { groups.len() } else { HIDDEN_LINES - 1 };
     let mut out = Vec::new();
-    for (_, g) in &groups[..keep] {
-        // What covers the group: not its own members, which may lie over one another.
+    for g in &groups[..keep] {
+        // What covers them: not their own object's parts, which may lie over one another.
         let mut covers: Vec<&str> = Vec::new();
-        for c in g.iter().flat_map(|h| h.covers.iter()) {
-            if !covers.contains(&c.as_str()) && !g.iter().any(|h| h.name == *c) {
+        for c in g.hidden.iter().flat_map(|h| h.covers.iter()) {
+            let own = c == g.object || list_base(c) == Some(g.object) && g.members > 1;
+            if !covers.contains(&c.as_str()) && !own {
                 covers.push(c);
             }
         }
         let covers = &covers[..covers.len().min(3)];
-        if let [h] = g[..] {
-            let by = if covers.is_empty() { "parts drawn after it cover".to_string() } else { format!("{} drawn after it cover{}", quoted(covers, 3), if covers.len() == 1 { "s" } else { "" }) };
-            let pct = (h.visible * 100.0).round();
-            let what = if pct < 1.0 {
-                format!("does not show at all{when}: {by} all of it")
-            } else if animated && frames.len() > 1 {
-                format!("barely shows in the frames checked ({}), at most {pct}% visible: {by} almost all of it", list(frames))
-            } else {
-                format!("barely shows{when} ({pct}% visible): {by} almost all of it")
-            };
-            out.push(format!("part '{}' {what}, so it adds nothing to {to}. {fix_one}", h.name));
-        } else {
-            let by = if covers.is_empty() { "parts drawn after them cover them".to_string() } else { format!("{} drawn after them cover{} them", quoted(covers, 3), if covers.len() == 1 { "s" } else { "" }) };
-            let what = if g.iter().all(|h| h.visible < 0.005) { "do not show at all" } else { "do not show or barely show" };
-            let names: Vec<&str> = g.iter().map(|h| h.name.as_str()).collect();
-            out.push(format!("{} parts {what}{when}: {}; {by}, so they add nothing to {to}. {fix_many}", g.len(), quoted(&names, 8)));
+        if let [h] = g.hidden[..] {
+            if g.members == 1 {
+                let by = if covers.is_empty() { "parts drawn after it cover".to_string() } else { format!("{} drawn after it cover{}", quoted(covers, 3), if covers.len() == 1 { "s" } else { "" }) };
+                let pct = (h.visible * 100.0).round();
+                let what = if pct < 1.0 {
+                    format!("does not show at all{when}: {by} all of it")
+                } else if animated && frames.len() > 1 {
+                    format!("barely shows in the frames checked ({}), at most {pct}% visible: {by} almost all of it", list(frames))
+                } else {
+                    format!("barely shows{when} ({pct}% visible): {by} almost all of it")
+                };
+                out.push(format!("part '{}' {what}, so it adds nothing to {to}. {fix_one}", h.name));
+                continue;
+            }
         }
+        let (k, n) = (g.hidden.len(), g.members);
+        let (it, they, does, adds, fix) = if k == 1 { ("it", "it", "does", "adds", fix_one) } else { ("them", "they", "do", "add", fix_many) };
+        let by = if covers.is_empty() { format!("parts drawn after {it} cover {it}") } else { format!("{} drawn after {it} cover{} {it}", quoted(covers, 3), if covers.len() == 1 { "s" } else { "" }) };
+        let none = g.hidden.iter().all(|h| h.visible < 0.005);
+        let what = match (k >= n, none) {
+            (true, true) => format!("all {n} parts of '{}' do not show at all", g.object),
+            (true, false) => format!("all {n} parts of '{}' do not show or barely show", g.object),
+            (false, _) => format!("{k} of the {n} parts of '{}' {does} not show", g.object),
+        };
+        let names: Vec<&str> = g.hidden.iter().map(|h| h.name.as_str()).collect();
+        out.push(format!("{what}{when}: {}; {by}, so {they} {adds} nothing to {to}. {fix}", quoted(&names, 8)));
     }
-    let rest: Vec<&str> = groups[keep..].iter().flat_map(|(_, g)| g.iter().map(|h| h.name.as_str())).collect();
+    // The rest in one line, by object, so every object is named.
+    let rest = &groups[keep..];
     if !rest.is_empty() {
-        out.push(format!("{} more parts, all smaller, do not show{when}: {}. {fix_many}", rest.len(), quoted(&rest, 8)));
+        let n: usize = rest.iter().map(|g| g.hidden.len()).sum();
+        let mut objs: Vec<String> = rest.iter().take(12).map(|g| if g.members == 1 { format!("'{}'", g.object) } else { format!("{} of '{}'", g.hidden.len(), g.object) }).collect();
+        if rest.len() > 12 {
+            objs.push(format!("and {} more", rest.len() - 12));
+        }
+        out.push(format!("{n} more parts do not show{when}: {}. {fix_many}; --full lists each one", objs.join(", ")));
     }
     out
 }
-
 pub fn fmt(x: f64) -> String {
     crate::lang::value::fmt_num((x * 100.0).round() / 100.0)
 }
@@ -578,24 +629,48 @@ mod tests {
         Hidden { name: name.into(), visible: 0.0, size, covers: vec![cover.into()] }
     }
 
-    #[test]
-    fn hidden_parts_biggest_first_and_capped() {
-        // Eight parts, each under a different cover: six lines, the biggest first, the three
-        // smallest folded into the last.
-        let parts: Vec<Hidden> = (0..8).map(|i| h(&format!("p{}", i), (i + 1) as f64, &format!("c{}", i))).collect();
-        let w = hidden_warnings(&parts, false, &[0]);
-        assert_eq!(w.len(), HIDDEN_LINES);
-        assert!(w[0].starts_with("part 'p7' does not show at all: 'c7' drawn after it covers"), "{}", w[0]);
-        assert!(w[4].starts_with("part 'p3' "), "{}", w[4]);
-        assert!(w[5].starts_with("3 more parts, all smaller, do not show: 'p2', 'p1', 'p0'."), "{}", w[5]);
+    fn shows<'a>(hidden: &'a [Hidden], also: &[(&'a str, f64)]) -> Vec<(&'a str, f64)> {
+        hidden.iter().map(|h| (h.name.as_str(), h.visible)).chain(also.iter().copied()).collect()
     }
 
     #[test]
-    fn hidden_parts_under_one_cover_share_a_line() {
+    fn hidden_parts_biggest_first_and_capped() {
+        // Eight single parts: six lines, the biggest first, the three smallest in the last one,
+        // which says how to see each.
+        let parts: Vec<Hidden> = (0..8).map(|i| h(&format!("p{}", i), (i + 1) as f64, &format!("c{}", i))).collect();
+        let w = hidden_warnings(&parts, &shows(&parts, &[]), false, &[0], false);
+        assert_eq!(w.len(), HIDDEN_LINES);
+        assert!(w[0].starts_with("part 'p7' does not show at all: 'c7' drawn after it covers"), "{}", w[0]);
+        assert!(w[4].starts_with("part 'p3' "), "{}", w[4]);
+        assert!(w[5].starts_with("3 more parts do not show: 'p2', 'p1', 'p0'."), "{}", w[5]);
+        // The last line names objects: a part, or how many of a list's parts.
+        let many: Vec<Hidden> = (0..6).map(|i| h(&format!("big{}", i), 9.0, "x")).chain((0..3).map(|i| h(&format!("leg_{}", i), 1.0, "rug"))).collect();
+        let w = hidden_warnings(&many, &shows(&many, &[("leg_3", 1.0)]), false, &[0], false);
+        assert!(w[5].starts_with("4 more parts do not show: 'big5', 3 of 'leg'."), "{}", w[5]);
+        assert!(w[5].ends_with("--full lists each one"), "{}", w[5]);
+        assert_eq!(hidden_warnings(&parts, &shows(&parts, &[]), false, &[0], true).len(), 8);
+    }
+
+    #[test]
+    fn a_hidden_list_is_one_line() {
         let parts: Vec<Hidden> = (0..10).map(|i| h(&format!("leg_{}", i), 1.0, "rug")).collect();
-        let w = hidden_warnings(&parts, false, &[0]);
+        let w = hidden_warnings(&parts, &shows(&parts, &[]), false, &[0], false);
         assert_eq!(w.len(), 1);
-        assert!(w[0].starts_with("10 parts do not show at all: 'leg_0', "), "{}", w[0]);
-        assert!(w[0].contains("'leg_7', and 2 more; 'rug' drawn after them covers them"), "{}", w[0]);
+        assert!(w[0].starts_with("all 10 parts of 'leg' do not show at all: 'leg_0', "), "{}", w[0]);
+        assert!(w[0].contains("'leg_7', and 2 more; 'rug' drawn after them covers them, so they add nothing"), "{}", w[0]);
+    }
+
+    #[test]
+    fn gaps_in_a_clear_object_rank_above_a_covered_one() {
+        // Two bars of a chart that otherwise shows, behind a computer, before the bigger faces
+        // of a mattress that is mostly under a blanket anyway; a whole hidden monitor first.
+        let hidden = vec![h("mattress_0", 50.0, "blanket"), h("mattress_1", 40.0, "blanket"), h("bars_2", 2.0, "pc"), h("bars_3", 2.0, "pc"), h("monitor", 30.0, "pc")];
+        let w = hidden_warnings(&hidden, &shows(&hidden, &[("mattress_2", 0.24), ("bars_0", 1.0), ("bars_1", 1.0)]), false, &[0], false);
+        assert!(w[0].starts_with("part 'monitor' does not show at all"), "{}", w[0]);
+        assert!(w[1].starts_with("2 of the 4 parts of 'bars' do not show: 'bars_2', 'bars_3'; 'pc' drawn after them covers them"), "{}", w[1]);
+        assert!(w[2].starts_with("2 of the 3 parts of 'mattress' do not show"), "{}", w[2]);
+        let one = vec![h("stand_1", 1.0, "headboard")];
+        let w = hidden_warnings(&one, &shows(&one, &[("stand_0", 0.4), ("stand_2", 0.1)]), false, &[0], false);
+        assert!(w[0].starts_with("1 of the 3 parts of 'stand' does not show: 'stand_1'; 'headboard' drawn after it covers it, so it adds nothing"), "{}", w[0]);
     }
 }

@@ -1589,7 +1589,8 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
     }
     looked.sort_unstable();
     // These lead: a whole part nobody sees is the likeliest mistake.
-    let hw: Vec<String> = check::hidden_warnings(&hidden, frames > 1, &looked).into_iter().filter(|w| !scene.warnings.contains(w)).collect();
+    let shows: Vec<(&str, f64)> = reports.iter().map(|r| (r.name.as_str(), r.visible)).collect();
+    let hw: Vec<String> = check::hidden_warnings(&hidden, &shows, frames > 1, &looked, job.full).into_iter().filter(|w| !scene.warnings.contains(w)).collect();
     scene.warnings.splice(first..first, hw);
     if let Some(n) = pixel {
         check::pixel_check(&mut scene, n);

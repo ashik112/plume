@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Hidden-part warnings by object:** the parts of a list share a line ("2 of the 4 parts of
+  'bars' do not show: 'bars_2', 'bars_3'; 'pc' drawn after them covers them"). Whole objects
+  that do not show come first; then objects that lose some parts, by the share lost times how
+  well the rest shows, so gaps in something that otherwise shows clearly rank above a face of
+  something mostly covered anyway. The last line names every remaining object, and `--full`
+  lists them all one by one.
+- **Updating while an agent runs Plume works:** on Windows the installer sets the running
+  `plume.exe` aside (as `plume-<version>.old.exe`, deleted by the next update) instead of
+  failing; on macOS and Linux it moves the new file into place instead of copying over the
+  running one.
 ## 0.2.4 (2026-12-22)
 
 - **Update notes:** once a day Plume asks GitHub, in the background, whether a newer release is

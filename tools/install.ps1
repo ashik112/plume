@@ -44,8 +44,30 @@ try {
 
     New-Item -ItemType Directory -Force $dest | Out-Null
     $exe = Join-Path $dest 'plume.exe'
+    # Old copies an earlier update set aside while they ran: delete the ones no longer running.
+    Get-ChildItem $dest -Filter 'plume-*.old.exe' -ErrorAction SilentlyContinue | ForEach-Object {
+        Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue
+    }
+    $running = $false
+    if (Test-Path $exe) {
+        try {
+            Remove-Item $exe -Force -ErrorAction Stop
+        } catch {
+            # Windows will not replace a program that is running (an agent's MCP server), but it
+            # lets it be renamed: that copy keeps running until the agent restarts, and the next
+            # update deletes it.
+            $ver = try { ((& $exe version) -split ' ')[1] } catch { 'old' }
+            $old = Join-Path $dest "plume-$ver.old.exe"
+            if (Test-Path $old) { $old = Join-Path $dest ("plume-$ver-" + [IO.Path]::GetRandomFileName().Split('.')[0] + '.old.exe') }
+            Move-Item $exe $old
+            $running = $true
+        }
+    }
     Copy-Item (Join-Path $tmp 'plume.exe') $exe -Force
     Write-Host "installed $exe ($(& $exe version))"
+    if ($running) {
+        Write-Host 'the old plume was still running (an MCP server): restart your agent, or Reconnect plume in /mcp, to use the new one'
+    }
 
     # Add the folder to the user's PATH (only this entry; nothing else is touched).
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
