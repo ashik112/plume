@@ -1,0 +1,199 @@
+# PLUME-07 escaping a black hole, doodled in a notebook. The lines are redrawn every frame, so they "boil".
+canvas(1600, 900, bg="#fbf8ee")
+render(frames=18, fps=6)
+p = frame / frames
+_k = frame % 3
+def cyc(n, o=0) = sin(2 * pi * (n * p + o))
+def rnd(i, s, a=0, b=1) = a + (b - a) * rand(i, seed=s)
+
+_ink = "#25263f"
+_paper = "#fbf8ee"
+_orange = "#f47a2a"
+_yellow = "#f9c22e"
+_red = "#d9412f"
+_blue = "#2f7fe0"
+_sky = "#74c4f2"
+
+# ---- pens: ink() is a shaky pen line, twice() goes over it again, crayon() colours in, a little outside the lines
+def ink(pts, s, w=3, c=_ink) = line(pts, w=w) | wobble(2.2, scale=34, seed=s * 7 + _k) | fill(c)
+def loop(pts, s, w=3, c=_ink) = ink(pts + [pts[0], pts[1]], s, w, c)
+def twice(pts, s, w=3.4) = [loop(pts, s, w), loop(pts, s + 400, w * 0.45)]
+def soft(pts, s, w=3, c=_ink) = curve(pts, w=w) | wobble(1.8, scale=40, seed=s * 7 + _k) | fill(c)
+def crayon(pts, s, c, a=0.95, deg=-35, sc=4) = [poly([(q[0] + 3, q[1] + 3) for q in pts]) | wobble(4, scale=60, seed=s + 50) | fill(alpha(c, a * 0.62)), poly(pts) | wobble(5, scale=60, seed=s) | fill(alpha(c, a), pattern="streak", angle=deg, scale=sc, fray=10, seed=s)]
+def white(pts) = poly(pts) | fill(_paper)
+def dots(c, r, n=22) = [(c[0] + r * cos(2 * pi * i / n), c[1] + r * sin(2 * pi * i / n)) for i in range(n)]
+def say(s, x, y, size, deg=0, c=_ink, sd=1) = text(s, size=size, weight=0.075, rot=deg, at=(x, y)) | wobble(1.3, scale=18, seed=sd * 5 + _k) | fill(c)
+
+# ================================================================ notebook page
+page = rect(1600, 900, at=(800, 450)) | fill(_paper, pattern="paper", color2="#f3eedd", scale=6)
+rules = [line([(0, 70 + 46 * i), (1600, 70 + 46 * i)], w=1.6) | fill("#c3d9ee") for i in range(18)]
+margin = line([(92, 0), (92, 900)], w=2) | fill("#f0a9a4")
+
+# ================================================================ the hungry black hole
+_C = (520, 362)
+_R = 132
+_ca = cos(radians(-13))
+_sa = sin(radians(-13))
+def rt(x, y) = (_C[0] + x * _ca - y * _sa, _C[1] + x * _sa + y * _ca)
+def front(q, d) = rt(q * cos(radians(d)), q * 0.17 * sin(radians(d)))
+def bent(q, h, d, k, s) = rt((h + (q - h) * abs(cos(radians(d))) ** k) * cos(radians(d)), s * (h + (q - h) * abs(cos(radians(d))) ** k) * sin(radians(d)))
+def arch(q, d) = bent(q, _R * 1.2 + (q - 200) * 0.3, d, 4, -1)
+def under(q, d) = bent(q, _R * 1.1 + (q - 200) * 0.1, d, 9, 1)
+def orbit(q, d) = front(q, d % 360) if d % 360 < 180 else arch(q, 360 - d % 360)
+_deg = [6 * i for i in range(31)]
+_bands = [[200, 270, _yellow], [262, 370, _orange], [360, 455, _red]]
+_rings = [200, 236, 270, 312, 352, 398, 452]
+
+col_far = [crayon([arch(b[1], d) for d in _deg] + reversed([arch(b[0], d) for d in _deg]), 11 + i, b[2], 0.95, -20) for i, b in enumerate(_bands)]
+col_low = [crayon([under(b[1], d) for d in _deg] + reversed([under(b[0], d) for d in _deg]), 21 + i, b[2], 0.8, -20) for i, b in enumerate(_bands)]
+ring_far = [soft([arch(q, 180 * j / 26) for j in range(27)], 30 + i, 3 if i % 2 == 0 else 1.8) for i, q in enumerate(_rings)]
+ring_low = [soft([under(q, 180 * j / 26) for j in range(27)], 40 + i, 2.4 if i % 2 == 0 else 1.5) for i, q in enumerate([200, 270, 352, 452])]
+
+hole_white = circle(_R, at=_C) | fill(_paper)
+hole_dark = circle(_R - 3, at=_C) | wobble(3, scale=50, seed=4) | fill(_ink)
+hole_scribble = [soft([(_C[0] + (_R - 6 + 7 * sin(j * 1.9 + i)) * cos(2 * pi * j / 18 + i), _C[1] + (_R - 6 + 7 * cos(j * 2.3 + i)) * sin(2 * pi * j / 18 + i)) for j in range(20)], 50 + i, 3) for i in range(3)]
+hole_shine = [soft([(_C[0] + (_R - 22 - 12 * i) * cos(radians(a)), _C[1] + (_R - 22 - 12 * i) * sin(radians(a))) for a in range(196 + 8 * i, 236 - 4 * i, 5)], 60 + i, 3, "#8f90ab") for i in range(2)]
+
+# its face
+_blinkk = frame == 8
+def eye(x, y, r, s) = [circle(r, at=(_C[0] + x, _C[1] + y)) | wobble(2, scale=20, seed=s + _k) | fill(_paper), circle(r * 0.46, at=(_C[0] + x + r * 0.42 + 1.5 * cyc(1), _C[1] + y + r * 0.34 + cyc(2))) | fill(_ink), circle(r * 0.14, at=(_C[0] + x + r * 0.56, _C[1] + y + r * 0.16)) | fill(_paper)]
+eyes = [ink([(_C[0] - 66, _C[1] - 38), (_C[0] - 22, _C[1] - 36)], 70, 5, _paper), ink([(_C[0] + 24, _C[1] - 48), (_C[0] + 64, _C[1] - 48)], 71, 5, _paper)] if _blinkk else eye(-44, -38, 27, 71) + eye(42, -48, 24, 72)
+brows = [ink([(_C[0] - 82, _C[1] - 84), (_C[0] - 20, _C[1] - 66)], 73, 6, _paper), ink([(_C[0] + 18, _C[1] - 74), (_C[0] + 74, _C[1] - 100)], 74, 6, _paper)]
+_mo = 5 * abs(cyc(1.5))
+_mouth = [(-52, 58 - _mo), (-10, 66 - _mo), (52, 48 - _mo), (46, 92 + _mo), (4, 112 + _mo), (-38, 96 + _mo)]
+
+col_near = [poly([front(b[1], d) for d in _deg] + reversed([front(b[0], d) for d in _deg])) | fill(_paper) for b in _bands]
+col_near2 = [crayon([front(b[1], d) for d in _deg] + reversed([front(b[0], d) for d in _deg]), 81 + i, b[2], 1, -13) for i, b in enumerate(_bands)]
+ring_near = [soft([front(q, 180 * j / 26) for j in range(27)], 90 + i, 3.2 if i % 2 == 0 else 1.8) for i, q in enumerate(_rings)]
+
+# little strokes whizzing round the disc
+def lane(i) = rnd(i, 101, 212, 446)
+whizz = [union([curve([orbit(lane(i), rnd(i, 102, 0, 360) + 360 / (3 + i % 2) * (j - p) + 3 * m) for m in range(5)], w=2.6) for j in range(3 + i % 2)]) | wobble(1.4, scale=30, seed=i * 3 + _k) | fill(_ink if i % 3 else _paper) for i in range(16)]
+mouth = poly([(_C[0] + a[0], _C[1] + a[1]) for a in _mouth]) | round(8) | wobble(2, scale=26, seed=75 + _k) | fill(_red)
+teeth_up = [poly([(_C[0] - 48 + 20 * i, _C[1] + 59 - 2.4 * i + 5 * (i % 4 > 0) - _mo), (_C[0] - 30 + 20 * i, _C[1] + 60 - 2.8 * i + 5 * (i % 4 > 0) - _mo), (_C[0] - 39 + 20 * i, _C[1] + 79 - 2.4 * i - _mo)]) | fill(_paper) for i in range(5)]
+teeth_low = [poly([(_C[0] - 26 + 22 * i, _C[1] + 103 - 1.5 * i + _mo), (_C[0] - 8 + 22 * i, _C[1] + 106 - 2.5 * i + _mo), (_C[0] - 17 + 22 * i, _C[1] + 88 - 2 * i + _mo)]) | fill(_paper) for i in range(3)]
+mouth_ink = loop([(_C[0] + a[0], _C[1] + a[1]) for a in _mouth], 76, 3.6)
+
+# ================================================================ sky full of doodles
+def pentagram(x, y, r, a, s, c=_ink) = loop([(x + r * cos(radians(a + 144 * i)), y + r * sin(radians(a + 144 * i))) for i in range(5)], s, 2.4, c)
+_st = [(1180, 90, 22), (1392, 228, 17), (960, 62, 14), (1540, 330, 15), (1262, 806, 18), (140, 180, 18), (292, 590, 15), (1105, 236, 12), (1530, 640, 20), (1010, 838, 13)]
+star_col = [star(5, s[2] * 1.02, rot=8 * cyc(1, i * 0.21) + 7 * i, at=(s[0] + 2, s[1] + 2)) | fill(_yellow, pattern="hatch", color2="#ffe27a", scale=6) for i, s in enumerate(_st)]
+star_ink = [pentagram(s[0], s[1], s[2], -90 + 8 * cyc(1, i * 0.21) + 7 * i, 110 + i) for i, s in enumerate(_st)]
+def plus_(x, y, r, s) = [ink([(x - r, y), (x + r, y)], s, 2.2), ink([(x, y - r), (x, y + r)], s + 1, 2.2)]
+twinkles = [plus_(q[0], q[1], 7 + 3 * cyc(1 + i % 2, i * 0.3), 130 + 2 * i) for i, q in enumerate([(560, 52), (1300, 150), (1050, 130), (1450, 90), (1570, 480), (436, 66), (1150, 700), (620, 840), (1420, 800), (150, 560)])]
+specks = circle(2.2, at=[(rnd(i, 141, 110, 1590), rnd(i, 142, 15, 825)) for i in range(60) if rnd(i, 142, 15, 825) > 125 or rnd(i, 141, 110, 1590) > 870]) | fill(_ink) | opacity(0.7)
+
+# a ringed planet watching from the corner
+_Pl = (1478, 148)
+planet_col = crayon(dots(_Pl, 45), 151, "#b48ae0", 1, 30)
+planet = [loop(dots(_Pl, 46), 152, 3.4), soft([(_Pl[0] - 40, _Pl[1] - 12), (_Pl[0] - 8, _Pl[1] - 4), (_Pl[0] + 42, _Pl[1] - 18)], 153, 2), soft([(_Pl[0] - 34, _Pl[1] + 26), (_Pl[0], _Pl[1] + 32), (_Pl[0] + 34, _Pl[1] + 22)], 154, 2)]
+planet_ring = [soft([(_Pl[0] + q * cos(radians(a)) * 0.97, _Pl[1] + q * 0.24 * sin(radians(a)) - q * 0.22 * cos(radians(a))) for a in range(-22, 203, 9)], 155 + i, 2.8) for i, q in enumerate([74, 86])]
+
+# asteroids tumbling toward the mouth
+_ast = [(168, 668, 40), (296, 762, 26), (420, 700, 20), (944, 146, 30), (1268, 262, 20), (1376, 716, 30), (210, 800, 16)]
+def ax(i) = (_ast[i][0] + 7 * cyc(1, i * 0.19), _ast[i][1] + 6 * cyc(1, i * 0.31))
+def rockp(i) = [(ax(i)[0] + _ast[i][2] * rnd(i * 13 + j, 161, 0.78, 1.14) * cos(2 * pi * j / 9), ax(i)[1] + 0.85 * _ast[i][2] * rnd(i * 13 + j, 161, 0.78, 1.14) * sin(2 * pi * j / 9)) for j in range(9)]
+rock_bg = [white(rockp(i)) for i in range(7)]
+rock_col = [crayon(rockp(i), 170 + i, "#b9977c", 0.95, 50, 3) for i in range(7)]
+rock_ink = [twice(rockp(i), 180 + i, 3) for i in range(7)]
+craters = [loop(dots((ax(i)[0] + _ast[i][2] * c[0], ax(i)[1] + _ast[i][2] * c[1]), _ast[i][2] * c[2], 9), 190 + i, 1.8) for i in range(6) for c in [(-0.3, -0.15, 0.2)]]
+craters2 = [loop(dots((ax(i)[0] + _ast[i][2] * 0.32, ax(i)[1] + _ast[i][2] * 0.2), _ast[i][2] * 0.14, 8), 200 + i, 1.6) for i in range(6)]
+
+# ================================================================ the ship
+_S = 1.12
+_A = radians(-17 + 0.9 * cyc(1))
+_O = (960 + 5 * cyc(2, 0.1), 590 + 6 * cyc(1, 0.3))
+def dep(x) = 1 - 0.0005 * x
+def V(x, y) = (_O[0] + _S * (x * cos(_A) - y * sin(_A)) / dep(x), _O[1] + _S * (x * sin(_A) + y * cos(_A)) / dep(x))
+def T(pts) = [V(a[0], a[1]) for a in pts]
+def at_(x, y, r, n=16) = T([(x + r * cos(2 * pi * i / n), y + r * sin(2 * pi * i / n)) for i in range(n)])
+
+# cartoon flames, licking back toward the hole
+def pull(x0, y0, len, t, off) = V(x0 - len * t, y0 + off - 95 * t * t * (len / 420))
+def flame(x0, y0, r, len, s) = [pull(x0, y0, len, a[0], r * a[1]) for a in [(0, -1), (0.16, -1.5), (0.34, -1.35), (0.5, -0.75 + 0.3 * cyc(3, s)), (0.7, -1.0 + 0.3 * cyc(3, s + 0.2)), (1.0, 0.1), (0.74, 0.55), (0.56, 0.35 + 0.3 * cyc(3, s + 0.4)), (0.44, 1.05), (0.2, 1.5), (0, 1)]]
+def lick(i) = 1 + 0.1 * cyc(3, i * 0.27) + 0.06 * (_k - 1)
+_noz = [(-268, -176, 12, 200), (-330, -32, 21, 330), (-330, 22, 21, 300), (-322, 164, 18, 280)]
+def fire(i) = [poly(spline(flame(_noz[i][0], _noz[i][1], _noz[i][2], _noz[i][3] * lick(i), i * 0.3), n=5)) | fill(_paper),
+  crayon(spline(flame(_noz[i][0], _noz[i][1], _noz[i][2], _noz[i][3] * lick(i), i * 0.3), n=5), 210 + i, _blue, 1, 8),
+  soft(flame(_noz[i][0], _noz[i][1], _noz[i][2], _noz[i][3] * lick(i), i * 0.3), 220 + i, 3.4),
+  poly(spline(flame(_noz[i][0], _noz[i][1], _noz[i][2] * 0.5, _noz[i][3] * 0.55 * lick(i + 1), i * 0.3 + 0.5), n=5)) | fill(_yellow),
+  soft(flame(_noz[i][0], _noz[i][1], _noz[i][2] * 0.5, _noz[i][3] * 0.55 * lick(i + 1), i * 0.3 + 0.5), 230 + i, 2)]
+def bellp(x, y, r) = T([(x + 44, y - r * 0.6), (x, y - r * 1.15), (x, y + r * 1.15), (x + 44, y + r * 0.6)])
+def nozzle(i) = [white(bellp(_noz[i][0], _noz[i][1], _noz[i][2])), crayon(bellp(_noz[i][0], _noz[i][1], _noz[i][2]), 240 + i, "#8d93a8", 1, 60, 3), loop(bellp(_noz[i][0], _noz[i][1], _noz[i][2]), 250 + i, 3.2), ink(T([(_noz[i][0] + 20, _noz[i][1] - _noz[i][2] * 0.86), (_noz[i][0] + 20, _noz[i][1] + _noz[i][2] * 0.86)]), 260 + i, 2)]
+
+# puffs of smoke left behind
+def puffq(i) = (i / 7 + p) % 1
+def puffc(i) = (lerp(640, 330, puffq(i)) + 10 * sin(i * 2.1), lerp(812, 640, puffq(i)) + 16 * sin(i * 3.7))
+puffs = [soft([(puffc(i)[0] + (9 + 22 * puffq(i)) * (0.8 + 0.32 * abs(sin(3 * a))) * cos(a), puffc(i)[1] + (9 + 22 * puffq(i)) * (0.8 + 0.32 * abs(sin(3 * a))) * sin(a)) for a in [2 * pi * j / 48 for j in range(49)]], 270 + i, 2.2) | opacity(clamp(2.4 * (1 - puffq(i)), 0, 1) * clamp(6 * puffq(i), 0, 1)) for i in range(7)]
+
+# far wing
+_fw = T([(20, -56), (-150, -60), (-222, -172), (-150, -176)])
+_fp = T([(-56, -176), (-92, -190), (-226, -191), (-234, -176), (-226, -161), (-92, -162)])
+far_fire = fire(0)
+far_nozzle = nozzle(0)
+far_wing = [white(_fw), crayon(_fw, 281, "#8d93a8", 1, 30), twice(_fw, 282)]
+far_pod = [white(_fp), crayon(_fp, 283, "#8d93a8", 1, -17), twice(_fp, 284)]
+
+main_fire = fire(1) + fire(2)
+_bk = T([(-228, -58), (-292, -50), (-292, 42), (-228, 50)])
+main_nozzles = nozzle(1) + nozzle(2)
+block = [white(_bk), crayon(_bk, 290, "#8d93a8", 1, 70), twice(_bk, 291), [ink(T([(-282 + 13 * i, -42), (-282 + 13 * i, 34)]), 292 + i, 2.4, _red) for i in range(4)]]
+
+# glass dome with a pilot who has seen enough
+_dome = [(-60 + 66 * cos(radians(a)), -66 - 74 * sin(radians(a))) for a in range(0, 181, 12)]
+_hp = V(-60, -96 + 2 * cyc(3))
+dome_bg = white(T(_dome))
+dome_col = crayon(T(_dome), 300, _sky, 0.55, -50, 5)
+arms = [soft(T([(-78, -72), (-98, -88), (-92, -112 + 4 * cyc(3))]), 301, 3.4), soft(T([(-42, -72), (-20, -88), (-26, -114 - 4 * cyc(3))]), 302, 3.4)]
+body = [white(T([(-80, -64), (-74, -82), (-46, -82), (-40, -64)])), crayon(T([(-80, -64), (-74, -82), (-46, -82), (-40, -64)]), 303, _orange, 1, 40, 3), ink(T([(-80, -64), (-74, -82), (-46, -82), (-40, -64)]), 304, 2.6)]
+head = [circle(21, at=_hp) | fill(_paper), loop(dots(_hp, 21, 14), 305, 2.8)]
+face = [circle(5, at=[(_hp[0] - 7, _hp[1] - 5), (_hp[0] + 8, _hp[1] - 7)]) | fill(_ink), circle(1.7, at=[(_hp[0] - 6, _hp[1] - 7), (_hp[0] + 9, _hp[1] - 9)]) | fill(_paper), ellipse(5, 7 + cyc(3), at=(_hp[0] + 2, _hp[1] + 9)) | fill(_red) | stroke(_ink, w=1.8)]
+sweat = [drop(3.4, 11, at=(_hp[0] - 29 - 3 * ((p * 3 + 0.5 * i) % 1), _hp[1] - 14 + 16 * i)) | fill(_blue) for i in range(2)]
+dome_ink = [ink(T(_dome), 306, 3.6), ink(T(_dome), 706, 1.6), soft(T([(-108, -98), (-98, -118), (-82, -130)]), 307, 2.4)]
+
+# hull
+_hull = T([(404, 3), (290, -30), (150, -54), (40, -66), (-130, -72), (-232, -62), (-240, 30), (-222, 52), (-110, 65), (60, 57), (230, 35)])
+_belly = T([(404, 5), (240, 14), (60, 28), (-120, 36), (-240, 28), (-222, 52), (-110, 65), (60, 57), (230, 35)])
+_nose = T([(404, 3), (300, -27), (288, 26)])
+hull_bg = white(_hull)
+hull_belly = crayon(_belly, 310, "#a9b2c8", 1, 60, 4)
+hull_nose = crayon(_nose, 311, _red, 1, 70, 4)
+_band = T([(296, 2), (60, 5), (-238, 6), (-238, 26), (60, 24), (296, 13)])
+hull_band = crayon(_band, 312, _orange, 1, -17, 4)
+band_ink = [ink(T([(296, 2), (60, 5), (-238, 6)]), 313, 2.2), ink(T([(296, 13), (60, 24), (-238, 26)]), 314, 2.2)]
+hull_ink = twice(_hull, 315, 4.4)
+nose_ink = ink(T([(300, -27), (292, 0), (288, 25)]), 316, 3)
+seams = [ink(T([(x, -66 + 0.0009 * (x + 130) ** 2 * 0.35), (x - 4, 4)]), 317 + i, 1.8) for i, x in enumerate([-186, 66, 214])]
+port_bg = [white(at_(x, -30, 16)) for x in [-206, -158, -20, 28]]
+port_col = [crayon(at_(x, -30, 15), 320 + i, _sky, 1, 45, 3) for i, x in enumerate([-206, -158, -20, 28])]
+port_ink = [twice(at_(x, -30, 16), 325 + i, 3) for i, x in enumerate([-206, -158, -20, 28])]
+port_cat = [circle(6.5, at=V(-20, -26)) | fill(_ink), poly(T([(-26, -28), (-26, -38), (-20, -32)])) | fill(_ink), poly(T([(-14, -28), (-13, -38), (-20, -32)])) | fill(_ink), circle(1.6, at=[V(-22.5, -27), V(-17.5, -27)]) | fill(_yellow)]
+label = text("PLUME-07", size=33, weight=0.12, rot=-17.5, at=V(146, -23)) | wobble(1.2, scale=20, seed=_k) | fill(_ink)
+rivets = [D_ | fill(_ink) for D_ in [circle(2, at=T([(-226, -52 + 14 * i) for i in range(4)])), circle(2, at=T([(-60 + 22 * i, 46) for i in range(6)]))]]
+bandaid = [poly(T([(176, 20), (222, 8), (226, 20), (180, 32)])) | round(4) | fill("#f3c6a0"), loop(T([(176, 20), (222, 8), (226, 20), (180, 32)]), 330, 2.2), circle(1.5, at=T([(196, 19), (202, 22), (206, 16)])) | fill(_ink)]
+probe = [ink(T([(404, 3), (446, 1)]), 331, 3), circle(5, at=V(449, 1)) | fill(_red) | stroke(_ink, w=2)]
+aerial = [ink(T([(-176, -68), (-190, -118)]), 332, 2.8), circle(6, at=V(-191, -122)) | fill(_yellow if frame % 6 < 3 else _paper) | stroke(_ink, w=2.2)]
+
+# near wing and pod
+near_fire = fire(3)
+near_nozzle = nozzle(3)
+_wg = T([(56, 30), (-168, 34), (-250, 152), (-140, 156)])
+_wb = T([(-32, 84), (-204, 86), (-216, 106), (-56, 104)])
+wing_ = [white(_wg), crayon(_wg, 340, "#c9d0e0", 1, 40, 5), crayon(_wb, 341, _orange, 1, -17, 4), ink(T([(-32, 84), (-204, 86)]), 342, 2), ink(T([(-56, 104), (-216, 106)]), 343, 2), twice(_wg, 344, 4)]
+wing_star = [star(5, 17, rot=-17, at=V(-122, 125)) | fill(_yellow), pentagram(V(-122, 125)[0], V(-122, 125)[1], 18, -107, 345)]
+_pd = T([(-18, 164), (-46, 148), (-96, 141), (-262, 140), (-284, 150), (-284, 178), (-262, 188), (-96, 187), (-46, 180)])
+_pn = T([(-18, 164), (-46, 148), (-78, 143), (-78, 185), (-46, 180)])
+pod = [white(_pd), crayon(_pd, 350, "#c9d0e0", 1, -17, 4), crayon(_pn, 351, _red, 1, 70, 4), twice(_pd, 352, 4), ink(T([(-78, 143), (-80, 186)]), 353, 2.8), ink(T([(-236, 141), (-238, 187)]), 354, 2.4), ink(T([(-222, 141), (-224, 187)]), 355, 2.4)]
+pod_faces = [circle(3.2, at=[V(-150, 158), V(-132, 158)]) | fill(_ink), soft(T([(-152, 172), (-141, 167), (-130, 172)]), 356, 2.4)]
+
+# whoosh lines
+whoosh = [ink([(a[0] + 34 * ((p * 3 + 0.37 * i) % 1), a[1] - 10 * ((p * 3 + 0.37 * i) % 1)), (a[0] - a[2] + 34 * ((p * 3 + 0.37 * i) % 1), a[1] + a[2] * 0.3 - 10 * ((p * 3 + 0.37 * i) % 1))], 360 + i, 2.6) for i, a in enumerate([(1330, 396, 90), (1210, 402, 60), (1170, 660, 80), (1290, 640, 110), (1090, 790, 70), (820, 440, 46)])]
+
+# ================================================================ notes in the margin
+note_nope = say("NOPE NOPE NOPE!", 1160, 340, 40, -8, _red, 3)
+note_nope_arrow = [soft([(1006, 372), (968, 392), (958, 432)], 370, 3, _red), ink([(944, 416), (957, 435), (974, 420)], 371, 3, _red)]
+note_nom = [say("nom", 800, 84, 36, -12, _ink, 4), say("nom", 722, 66 + 3 * cyc(1), 27, -6, _ink, 5)]
+note_hole = say("black hole\n(very hungry)", 252, 96, 30, -5, _blue, 6)
+note_hole_arrow = [soft([(300, 134), (330, 176), (392, 214)], 372, 3, _blue), ink([(372, 216), (395, 216), (388, 194)], 373, 3, _blue)]
+note_stars = say("1 star. would not orbit again", 318, 868, 27, -2, _ink, 7)
+note_math = say("speed > gravity ... hopefully", 1330, 868, 25, -2, _blue, 8)

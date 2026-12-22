@@ -1,0 +1,173 @@
+# Frog knight, 64 x 64 px a frame, facing right. Feet stand on y = 60.
+canvas(64, 64)
+render(pixel=true, scale=1, sheet=true, transparent=true, anims=[("idle", 6, 7), ("walk", 8, 12), ("jump", 6, 10), ("swing", 8, 14)])
+
+# colours
+ink = "#1d1a2f"
+g0 = "#1f5a38"
+g1 = "#2f7a3e"
+g2 = "#56b145"
+g3 = "#a4e05c"
+belly = "#eef0a8"
+s1 = "#56648a"
+s2 = "#93a5c6"
+s3 = "#dbe6f4"
+gold = "#f4b93f"
+gold2 = "#b36a25"
+red = "#d83a4a"
+red2 = "#8f2145"
+blue = "#3d5fc4"
+blue2 = "#2b3a86"
+
+# One row per frame:
+#  body dx, dy | head dx, dy (on top of body) | near foot x, y, heel lift | far foot x, y, heel lift | sword hand x, y | sword angle | shield x, y | plume dx, dy | eyes (1 open, 0 shut, 2 fierce)
+idle_p = [[0, 0, 0, 0,  25, 0, 0,  38, 0, 0,  19, 47, -104,  44, 47,  0, 0, 1],
+          [0, 0, 0, 1,  25, 0, 0,  38, 0, 0,  19, 47, -104,  44, 47,  0, 0, 1],
+          [0, 1, 0, 0,  25, 0, 0,  38, 0, 0,  19, 48, -104,  44, 48,  0, -1, 1],
+          [0, 1, 0, 0,  25, 0, 0,  38, 0, 0,  19, 48, -104,  44, 48,  -1, -1, 0],
+          [0, 1, 0, -1, 25, 0, 0,  38, 0, 0,  19, 48, -104,  44, 48,  -1, 0, 1],
+          [0, 0, 0, 0,  25, 0, 0,  38, 0, 0,  19, 47, -104,  44, 47,  0, 1, 1]]
+walk_p = [[1, 0, 0, 0,   38, 0, -2,  22, 0, 2,  17, 46, -112,  46, 46,  0, 0, 1],
+          [1, 1, 0, 0,   35, 0, 0,    20, -2, 2, 18, 47, -112,  45, 47,  0, -1, 1],
+          [1, 0, 0, 0,   31, 0, 0,    24, -3, 1, 19, 47, -104,  44, 47,  -1, 0, 1],
+          [1, -1, 0, 0,  26, 0, 0,    34, -2, 0,  21, 46, -102,  43, 46,  -1, 1, 1],
+          [1, 0, 0, 0,   22, 0, 2,   39, 0, -2, 22, 46, -100,  42, 46,  0, 0, 1],
+          [1, 1, 0, 0,   20, -2, 2,  36, 0, 0,   21, 47, -102,  43, 47,  0, -1, 1],
+          [1, 0, 0, 0,   24, -3, 1,  32, 0, 0,   19, 47, -104,  44, 47,  -1, 0, 1],
+          [1, -1, 0, 0,  33, -2, 0,   27, 0, 0,   18, 46, -112,  45, 46,  -1, 1, 1]]
+jump_p = [[0, 3, 0, 2,   20, 0, 0,    41, 0, 0,   17, 49, -140,  45, 50,  0, 1, 1],
+          [2, -5, 1, -1, 20, 0, 3,   31, 0, 3,  20, 41, -128,  46, 39,  -1, 4, 1],
+          [2, -7, 0, 0,  18, -4, 4,  28, -4, 4, 19, 42, -134,  46, 38,  -1, 4, 1],
+          [1, -6, 0, 0,  25, -5, 0,   37, -7, 0,  18, 38, -112,  46, 39,  0, 0, 1],
+          [0, -5, 0, 0,  25, -2, -2, 38, -3, -2, 17, 35, -100, 47, 36,  0, -4, 1],
+          [0, 3, 0, 2,   19, 0, 0,    42, 0, 0,   16, 49, -128,  46, 50,  1, -3, 0]]
+swing_p = [[0, 1, 0, 0,  24, 0, 0,    39, 0, 0,   18, 45, -118,  44, 47,  0, 0, 1],
+           [-1, 1, -1, 0, 23, 0, 0,   39, 0, 0,   16, 39, -124,  43, 46,  1, 0, 2],
+           [-2, 1, -1, 0, 23, 0, 0,   40, 0, 0,   18, 34, -136,  42, 46,  1, 0, 2],
+           [3, 1, 1, 0,  20, 0, 2,   41, 0, 0,   41, 43, -12,   43, 50,  -2, 1, 2],
+           [4, 2, 1, 0,  20, 0, 2,   42, 0, 0,   40, 47, 24,    43, 51,  -2, -1, 2],
+           [4, 2, 1, 1,  20, 0, 2,   42, 0, 0,   38, 48, 28,    43, 51,  0, -1, 2],
+           [2, 1, 0, 0,  23, 0, 0,    40, 0, 0,   29, 49, -24,   44, 48,  0, 0, 1],
+           [0, 1, 0, 0,  25, 0, 0,    39, 0, 0,   20, 49, -92,   44, 47,  0, 0, 1]]
+_P = walk_p if anim == "walk" else jump_p if anim == "jump" else swing_p if anim == "swing" else idle_p
+_p = _P[frame]
+_sw = anim == "swing"
+
+# pixel outline: the shape and its copies one pixel up, down, left and right
+def ol(p) = union([p, p | move(1, 0), p | move(-1, 0), p | move(0, 1), p | move(0, -1)])
+
+_bx = _p[0]
+_by = _p[1]
+_hx = _bx + _p[2]
+_hy = _by + _p[3]
+_G = 59
+
+# ---- legs: hip -> knee (pushed forward) -> ankle, and a long webbed foot
+def ankle(x, y) = (x, _G - 4 + y)
+def knee(a, b) = ((a[0] + b[0]) / 2 + 3, (a[1] + b[1]) / 2 - 0.5)
+def leg(h, a) = line([h, knee(h, a), a], w=5)
+# r: heel lifted r px (r > 0), or toes lifted -r px (r < 0)
+def foot(a, r) = poly([(a[0] + q[0], a[1] + q[1]) for q in ([(-3, 0 - r), (2, -1 - r / 2), (8, 2), (8, 4), (3, 4), (-3, 4 - r)] if r >= 0 else [(-3, 0), (2, -1), (8, 1 + r), (8, 4 + r), (2, 4), (-3, 4)])])
+def toes(a, r) = rect(1, 2, anchor="top_left", at=[(a[0] + 3, a[1] + 2 + min(r, 0) // 2), (a[0] + 6, a[1] + 2 + min(r, 0))])
+_ha = (28 + _bx, 50 + _by)
+_hb = (36 + _bx, 50 + _by)
+_aa = ankle(_p[4], _p[5])
+_ab = ankle(_p[7], _p[8])
+_legb = leg(_hb, _ab)
+_footb = foot(_ab, _p[9])
+_lega = leg(_ha, _aa)
+_foota = foot(_aa, _p[6])
+
+legb_ink = ol(_legb + _footb) | fill(ink)
+legb = _legb | fill(g1)
+footb = _footb | fill(g1)
+toesb = toes(_ab, _p[9]) | fill(g0)
+lega_ink = ol(_lega + _foota) | fill(ink)
+lega = _lega | fill(g2)
+foota = _foota | fill(g2)
+toesa = toes(_aa, _p[6]) | fill(g1)
+
+# ---- torso: breastplate, belt, tabard
+_torso = poly([(25, 39), (39, 39), (41, 44), (39, 49), (25, 49), (23, 44)]) | move(_bx, _by)
+_skirt = poly([(25, 49), (39, 49), (41, 53), (23, 53)]) | move(_bx, _by)
+torso_ink = ol(_torso + _skirt) | fill(ink)
+skirt = _skirt | fill(blue)
+skirt_dark = rect(2, 3, anchor="top_left", at=[(28 + _bx, 50 + _by), (34 + _bx, 50 + _by)]) | fill(blue2)
+plate = _torso | fill(s2)
+plate_dark = _torso - (_torso | move(4, -1)) | fill(s1)
+belt = rect(14, 2, anchor="top_left", at=(25 + _bx, 48 + _by)) | fill(gold)
+
+# ---- shield on the far arm
+_sx = _p[13]
+_sy = _p[14]
+_shield = poly([(_sx - 6, _sy - 7), (_sx + 6, _sy - 7), (_sx + 6, _sy + 1), (_sx + 3, _sy + 5), (_sx, _sy + 8), (_sx - 3, _sy + 5), (_sx - 6, _sy + 1)])
+shield_ink = ol(_shield) | fill(ink)
+shield_rim = _shield | fill(gold)
+_field = poly([(_sx - 4, _sy - 5), (_sx + 4, _sy - 5), (_sx + 4, _sy + 1), (_sx + 2, _sy + 4), (_sx, _sy + 6), (_sx - 2, _sy + 4), (_sx - 4, _sy + 1)])
+shield_field = _field | fill(red)
+shield_cross = rect(2, 9, anchor="top_left", at=(_sx - 1, _sy - 5)) + rect(8, 2, anchor="top_left", at=(_sx - 4, _sy - 3)) | fill(s3)
+
+# ---- plume (trails behind the motion), helmet, head
+_lx = _p[15]
+_ly = _p[16]
+_plume = poly(spline([(35, 23), (33, 15), (26, 11 + _ly // 2), (18 + _lx, 13 + _ly), (13 + _lx, 20 + _ly), (20 + _lx, 18 + _ly), (27, 18 + _ly // 2), (31, 23)], closed=true)) | move(_hx, _hy)
+plume_ink = ol(_plume) | fill(ink)
+plume = _plume | fill(red)
+plume_dark = _plume - (_plume | move(0, -2)) | fill(red2)
+
+_head = ellipse(14, 9, at=(33 + _hx, 32 + _hy))
+_dome = ellipse(14, 16, at=(33 + _hx, 32 + _hy)) * rect(40, 14, anchor="top_left", at=(13 + _hx, 15 + _hy))
+_eyes = circle(5, at=[(28 + _hx, 23 + _hy), (41 + _hx, 23 + _hy)])
+head_ink = ol(_head + _dome + _eyes) | fill(ink)
+head = _head | fill(g2)
+jaw = _head - (_head | move(0, -4)) | fill(belly)
+dome = _dome | fill(s2)
+dome_dark = _dome - (_dome | move(4, 0)) | fill(s1)
+# steel cheek guard behind the jaw
+cheek = _head * rect(6, 7, anchor="top_left", at=(18 + _hx, 30 + _hy)) | fill(s2)
+cheek_dark = _head * rect(3, 7, anchor="top_left", at=(18 + _hx, 30 + _hy)) | fill(s1)
+cheek_line = rect(1, 7, anchor="top_left", at=(24 + _hx, 30 + _hy)) | fill(ink)
+brim = rect(28, 2, anchor="top_left", at=(19 + _hx, 28 + _hy)) | fill(gold)
+eye_ink = ol(_eyes) | fill(ink)
+lids = _eyes | fill(g2)
+lid_light = _eyes - (_eyes | move(0, 1)) | fill(g3)
+_open = _p[17]
+eye_white = [circle(3.5, at=(x + _hx, 23.5 + _hy)) | fill("#fffbe0") for x in [29, 42]] if _open else []
+pupil = [rect(3, 4, anchor="top_left", at=(x + _hx, 22 + _hy)) | fill(ink) for x in [29, 42]] if _open else []
+glint = [square(1, anchor="top_left", at=(x + _hx, 22 + _hy)) | fill("white") for x in [31, 44]] if _open else []
+shut = [rect(6, 1, anchor="top_left", at=(x + _hx, 24 + _hy)) | fill(ink) for x in [26, 39]] if not _open else []
+brow = [poly([(x - 5 + _hx, 18 + _hy), (x + 4 + _hx, 18 + _hy), (x + 4 + _hx, 22 + _hy), (x - 4 + _hx, 20 + _hy)]) * _eyes | fill(g2) for x in [28, 41]] if _open == 2 else []
+brow_line = [line([(x - 4 + _hx, 20.5 + _hy), (x + 4 + _hx, 22.5 + _hy)], w=1.2) | fill(ink) for x in [28, 41]] if _open == 2 else []
+mouth = rect(15, 1, anchor="top_left", at=(29 + _hx, 36 + _hy)) + square(1, anchor="top_left", at=[(28 + _hx, 35 + _hy), (44 + _hx, 35 + _hy)]) | fill(ink)
+nostrils = square(1, anchor="top_left", at=[(37 + _hx, 32 + _hy), (40 + _hx, 32 + _hy)]) | fill(g1)
+
+# ---- sword: built pointing right from the hand, then turned
+_h = (_p[10], _p[11])
+_a = _p[12]
+def sw(pts) = poly(rotate([(_h[0] + q[0], _h[1] + q[1]) for q in pts], _a, c=_h))
+_blade = sw([(3, -2), (17, -2), (20, 0), (17, 2), (3, 2)])
+_edge = sw([(3, 0), (20, 0), (17, 2), (3, 2)])
+_guard = sw([(2, -4), (4, -4), (4, 4), (2, 4)])
+_grip = sw([(-4, -1), (2, -1), (2, 1), (-4, 1)])
+_back = -5 if _sw and (frame == 1 or frame == 2) else 0
+
+# swoosh of the cut
+def swoosh(c, r, a0, a1, w) = poly(arc_pts(r, a0, a1, n=20, c=c) + [polar(r - w * (1 - i / 19), a1 + (a0 - a1) * i / 19, c) for i in range(20)])
+trail = [swoosh((33, 44), 28.5, -120, -12, 8) | fill(s3) | z(-6)] if _sw and frame == 3 else [swoosh((33, 45), 28, -55, 16, 6) | fill(s2) | z(-6)] if _sw and frame == 4 else []
+
+sword_ink = ol(_blade + _guard + _grip) | fill(ink) | z(_back)
+blade = _blade | fill(s3) | z(_back)
+blade_edge = _edge | fill(s2) | z(_back)
+guard = _guard | fill(gold) | z(_back)
+grip = _grip | fill(gold2) | z(_back)
+
+# ---- sword arm: pauldron, sleeve, green hand
+_s = (26 + _bx, 43 + _by)
+_arm = line([_s, _h], w=4)
+arm_ink = ol(_arm + circle(2.5, at=_h)) | fill(ink)
+arm = _arm | fill(g2)
+hand = circle(2.5, at=_h) | fill(g3)
+_paul = ellipse(4.5, 4, at=(_s[0], _s[1] - 0.5))
+paul_ink = ol(_paul) | fill(ink)
+paul = _paul | fill(s2)
+paul_light = _paul - (_paul | move(1, 2)) | fill(s3)

@@ -1,0 +1,192 @@
+# Cozy developer's room: isometric pixel art, a seamless 4 second loop
+canvas(388, 218, bg="#1a1530")
+render(pixel=true, scale=4, frames=48, fps=12)
+
+# ---- loop clock: every motion is a whole number of cycles per loop
+p = frame / frames
+def cyc(n, o=0) = sin(2 * pi * (n * p + o))
+
+# ---- isometric helpers: x runs right-down, y runs left-down, z is up
+def P(x, y, z=0) = (194 + x - y, 102 + (x + y) / 2 - z)
+def Q(x, y, z=0) = (floor(194 + x - y), floor(102 + (x + y) / 2 - z))
+def top_(x, y, z, dx, dy, c) = poly([P(x, y, z), P(x + dx, y, z), P(x + dx, y + dy, z), P(x, y + dy, z)]) | fill(c)
+def fy(x0, x1, y, z0, z1, c) = poly([P(x0, y, z1), P(x1, y, z1), P(x1, y, z0), P(x0, y, z0)]) | fill(c)
+def fx(x, y0, y1, z0, z1, c) = poly([P(x, y0, z1), P(x, y1, z1), P(x, y1, z0), P(x, y0, z0)]) | fill(c)
+def box(x, y, z, dx, dy, dz, c) = [top_(x, y, z + dz, dx, dy, lighten(c, 0.07)), fy(x, x + dx, y + dy, z, z + dz, c), fx(x + dx, y, y + dy, z, z + dz, darken(c, 0.08))]
+def dot(q, w, h, c) = rect(w, h, anchor="top_left", at=(floor(q[0]), floor(q[1]))) | fill(c)
+
+# ---- light
+_flick = 1 + 0.05 * cyc(2) + 0.03 * cyc(5, 0.3)
+ambient(0.62, color="#b7a6ea")
+light(at=P(9, 35, 26), color="#ffb45e", power=0.72 * _flick, radius=46, shadow=0)
+light(at=P(76, 74, 26), color="#ffa860", power=0.4, radius=48, shadow=0)
+light(at=P(48, 20, 38), color="#6fc3ff", power=0.42 + 0.03 * cyc(3), radius=30, shadow=0)
+light(at=P(89, 3, 62), color="#ff5fa8", power=0.5 + 0.04 * cyc(1), radius=24, shadow=0)
+
+# ---- shell
+floor_ = box(0, 0, -6, 100, 100, 6, "#a4683f")
+planks = [poly([P(0, 10 * i), P(100, 10 * i), P(100, 10 * i, -1), P(0, 10 * i, -1)]) | fill("#875131") for i in range(1, 10)]
+joints = [poly([P((i * 37) % 90 + 5, 10 * i), P((i * 37) % 90 + 5, 10 * i + 10), P((i * 37) % 90 + 5, 10 * i + 10, -1), P((i * 37) % 90 + 5, 10 * i, -1)]) | fill("#875131") for i in range(10)]
+wall_r = box(-4, -4, -6, 104, 4, 86, "#66527f")
+wall_l = box(-4, -4, -6, 4, 104, 86, "#66527f")
+base_r = fy(0, 100, 0, 0, 4, "#8b74a3")
+base_l = fx(0, 0, 100, 0, 4, "#7a6493")
+
+# ---- window: snowy night
+glass = fx(0, 52, 88, 34, 66, linear("#1d2a5c", "#4c5a9c")) | unlit()
+moon = circle(4, at=Q(0, 61, 58)) | fill("#fff3c9") | unlit()
+moon_bite = circle(3, at=Q(0, 59, 59)) | fill("#27366c") | unlit()
+city = [fx(0, 52 + 4 * i, 56 + 4 * i, 34, 40 + floor(9 * rand(i, seed=4)), "#161d42") | unlit() for i in range(9)]
+city_lit = [dot(P(0, 53 + 4 * i, 37 + (i * 5) % 4), 1, 1, "#ffd27a" if (i != 4 or p < 0.6) else "#33396b") | unlit() for i in range(9)]
+def fall(i) = 65 - (30 * (((1 + i % 2) * p + rand(i, seed=9)) % 1))
+snow = [dot(P(0, 54 + 32 * rand(i, seed=2) + 1.5 * cyc(1, i / 7), fall(i)), 1, 1, "#e8efff") | unlit() for i in range(24)]
+win_frame = [fx(0, 50, 90, 66, 68, "#d9b58c"), fx(0, 50, 52, 34, 66, "#d9b58c"), fx(0, 88, 90, 34, 66, "#d9b58c"), fx(0, 69, 71, 34, 66, "#d9b58c"), fx(0, 52, 88, 50, 51, "#d9b58c")]
+sill = box(0, 49, 32, 4, 42, 2, "#d9b58c")
+curtains = [fx(1, 46, 54, 30, 70, "#c4574f"), fx(1, 86, 94, 30, 70, "#c4574f")]
+folds = [fx(1, y, y + 1, 30, 70, "#9c3f45") for y in [48, 51, 88, 91]]
+rod = fx(1, 44, 96, 70, 71, "#e8c07a")
+
+# ---- poster above the nightstand
+poster = [fx(0, 31, 43, 42, 60, "#f0dfc0"), fx(0, 32, 42, 43, 59, "#2f6f7a"), fx(0, 32, 42, 43, 48, "#1e4654")]
+poster_sun = circle(2.5, at=Q(0, 37, 53)) | fill("#ffb35c")
+
+# ---- bookshelf
+shelf = box(0, 3, 0, 12, 25, 58, "#7d4a30")
+bays = [fx(12, 5, 26, 3 + 14 * i, 15 + 14 * i, "#3f2430") for i in range(4)]
+_bc = ["#e2725b", "#f0c05a", "#5aa58f", "#6a86c9", "#d98cab", "#efe0c4", "#8f6bb8"]
+books = [fx(12, 6 + 2 * (i % 9), 8 + 2 * (i % 9), 3 + 14 * (i // 9), 10 + 14 * (i // 9) + floor(4 * rand(i, seed=3)), _bc[floor(6.99 * rand(i, seed=8))]) for i in range(36) if i % 9 != (i // 9) * 3 + 1]
+
+# ---- string lights on both walls
+def sag(u) = 76 - 6 * sin(pi * ((u % 25) / 25))
+wire_l = line([P(0, 4 * i, sag(4 * i)) for i in range(25)], w=1) | fill("#2c2140")
+wire_r = line([P(4 * i, 0, sag(4 * i)) for i in range(25)], w=1) | fill("#2c2140")
+_warm = ["#ffd98a", "#ffb35c", "#ff8f70", "#ffe9b8"]
+def bulb(q, i) = dot(q, 2, 2, mix("#9a6a4a", _warm[i % 4], 0.72 + 0.28 * cyc(1 + i % 2, i * 0.37))) | glow(2, alpha("#ffb35c", 0.22 + 0.12 * cyc(1 + i % 2, i * 0.37))) | unlit()
+bulbs_l = [bulb(P(0, 5 + 8 * i, sag(5 + 8 * i)), i) for i in range(12)]
+bulbs_r = [bulb(P(5 + 8 * i, 0, sag(5 + 8 * i)), i + 2) for i in range(12)]
+
+# ---- pothos trailing off the bookshelf
+pot_a = box(4, 11, 58, 7, 7, 5, "#e8dcc8")
+_s = round(cyc(1))
+pothos = [ellipse(3, 2, at=(Q(8, 14, 65)[0] + d[0], Q(8, 14, 65)[1] + d[1]), rot=d[2]) | fill(d[3]) for d in [(-5, 0, 20, "#3f8a55"), (5, 0, -20, "#3f8a55"), (-2, -3, 50, "#5bab62"), (3, -3, -50, "#5bab62"), (0, 1, 0, "#78c46d")]]
+vine = [dot((Q(12, 18, 60)[0] - i % 2 + (_s if i > 4 else 0), Q(12, 18, 60)[1] + 2 * i), 2, 2, "#5bab62" if i % 2 == 0 else "#3f8a55") for i in range(9)]
+
+# ---- wall shelf over the desk
+wshelf = box(32, 0, 56, 38, 8, 2, "#b87a4b")
+wbooks = [box(35 + 3 * i, 1, 58, 3, 5, 7 + (i * 5) % 4, _bc[(i * 3) % 7]) for i in range(5)]
+wpot = box(59, 2, 58, 6, 5, 4, "#d9775a")
+cactus = rect(4, 7, r=2, anchor="bottom", at=(Q(62, 4, 62)[0], Q(62, 4, 62)[1] + 1)) | fill("#62b06b")
+cactus_flower = dot((Q(62, 4, 62)[0] - 1, Q(62, 4, 62)[1] - 7), 2, 2, "#ff9ab8")
+
+# ---- neon </>
+_neon = mix("#ff5fa8", "#ffc1dc", 0.35 + 0.2 * cyc(1))
+neon = [line(pts, w=1.5) | fill(_neon) | glow(3, alpha("#ff5fa8", 0.3)) | unlit() for pts in [[P(81, 0, 65), P(75, 0, 60), P(81, 0, 55)], [P(88, 0, 67), P(84, 0, 53)], [P(91, 0, 65), P(97, 0, 60), P(91, 0, 55)]]]
+
+# ---- nightstand and lamp
+stand = box(2, 29, 0, 14, 12, 14, "#8d5636")
+lamp_foot = box(7, 33, 14, 5, 4, 1, "#e8c07a")
+_lx = Q(9, 35, 0)[0]
+_ly = Q(9, 35, 15)[1]
+lamp_pole = dot((_lx, _ly - 6), 1, 7, "#e8c07a")
+lamp_shade = poly([(_lx - 3, _ly - 14), (_lx + 4, _ly - 14), (_lx + 7, _ly - 5), (_lx - 6, _ly - 5)]) | fill(mix("#ffcf7d", "#fff0bd", 0.5 + 0.3 * cyc(2))) | glow(5, alpha("#ffb45e", 0.2)) | unlit()
+
+# ---- bed
+headboard = box(2, 42, 0, 34, 3, 21, "#8d5636")
+bed_frame = box(2, 45, 0, 34, 52, 7, "#8d5636")
+mattress = box(3, 45, 7, 32, 51, 6, "#efe4d2")
+pillow = box(5, 47, 13, 13, 9, 4, "#fff6e6")
+pillow2 = box(20, 47, 13, 13, 9, 4, "#f2c6a0")
+blanket = box(2, 61, 5, 34, 36, 10, "#3f7f8c")
+fold_ = box(2, 58, 6, 34, 5, 10, "#f0dfc0")
+stripes_t = [top_(2, y, 15, 34, 2, "#f0c05a") for y in [70, 80, 90]]
+stripes_s = [fx(36, y, y + 2, 5, 15, "#cf9d48") for y in [70, 80, 90]]
+
+# ---- sleeping cat
+_c = Q(19, 77, 16)
+_b = 1 if cyc(2) > 0 else 0
+cat_shade = ellipse(10, 4, at=(_c[0], _c[1] + 2)) | fill("#2f6270")
+cat_body = ellipse(9, 5 + 0.5 * _b, at=(_c[0], _c[1] - 2 - 0.5 * _b)) | fill("#e8934a")
+cat_marks = [dot((_c[0] - 3 + 3 * i, _c[1] - 7 - _b), 1, 3, "#b9662f") for i in range(3)]
+cat_head = ellipse(4.5, 3.5, at=(_c[0] + 8, _c[1] - 1)) | fill("#f2a55c")
+cat_ears = [poly([(_c[0] + e, _c[1] - 3), (_c[0] + e, _c[1] - 8), (_c[0] + e + 4, _c[1] - 3)]) | fill("#f2a55c") for e in [4, 9]]
+cat_eyes = [dot((_c[0] + e, _c[1] - 1), 2, 1, "#5a2f22") for e in [5, 9]]
+_tw = round(1.4 * cyc(1))
+cat_tail = curve([(_c[0] - 6, _c[1] + 1), (_c[0] - 11, _c[1] + 1), (_c[0] - 14, _c[1] - 2), (_c[0] - 14 + _tw, _c[1] - 6)], w=2.4) | fill("#c9743a")
+def zed(x, y) = union([rect(3, 1, anchor="top_left", at=(x, y)), rect(1, 1, anchor="top_left", at=(x + 1, y + 1)), rect(3, 1, anchor="top_left", at=(x, y + 2))])
+zzz = [zed(_c[0] + 11 + 4 * i + round(cyc(1, i / 3)), _c[1] - 9 - 5 * i) | fill("#6b4a8c") | opacity(clamp(0.5 + 0.7 * cyc(1, -i / 4), 0, 1)) | unlit() for i in range(3)]
+
+# ---- desk
+desk_legs = [box(29, 23, 0, 2, 2, 24, "#6e4129"), box(77, 3, 0, 2, 2, 24, "#6e4129")]
+drawers = box(62, 4, 0, 16, 20, 24, "#9a5f3b")
+drawer_lines = [fy(63, 77, 24, z, z + 1, "#6e4129") for z in [8, 16]]
+drawer_knobs = [dot(P(70, 24, z), 2, 1, "#f0c05a") for z in [5, 13, 21]]
+desk = box(28, 2, 24, 52, 24, 3, "#c08450")
+
+# main monitor: code scrolls one row every 4 frames, 12 rows per loop
+mon_stand = box(44, 8, 27, 6, 5, 1, "#3a3350")
+mon_neck = fy(46, 48, 10, 28, 33, "#2a243c")
+mon = box(31, 8, 31, 28, 2, 20, "#2a243c")
+screen = fy(32, 58, 10, 32, 50, "#172038") | unlit()
+_cc = ["#7fe3c4", "#ff8fb4", "#ffd27a", "#8fb8ff", "#c9a2ff"]
+_r = frame // 4
+def row(k) = (k + _r) % 12
+code_a = [fy(34 + 2 * (row(k) % 3), 38 + 2 * (row(k) % 3) + floor(5 * rand(row(k), seed=5)), 10, 47 - 3 * k, 48 - 3 * k, _cc[row(k) % 5]) | unlit() for k in range(5)]
+code_b = [fy(44 + 2 * (row(k) % 3), 47 + 2 * (row(k) % 3) + floor(6 * rand(row(k), seed=6)), 10, 47 - 3 * k, 48 - 3 * k, _cc[(row(k) * 3 + 1) % 5]) | unlit() for k in range(5)]
+cursor = fy(34, 36, 10, 32.5, 34.5, "#ffffff" if frame % 12 < 6 else "#172038") | unlit()
+
+# second monitor: a little live chart
+mon2 = box(60, 7, 29, 10, 2, 20, "#2a243c")
+screen2 = fy(61, 69, 9, 30, 48, "#2b1c40") | unlit()
+bars = [fy(61.5 + 2 * i, 62.5 + 2 * i, 9, 31, 37 + round(4 * cyc(1 + i % 2, i * 0.23)), _cc[i]) | unlit() for i in range(4)]
+chat = [fy(62, 65 + (i * 2) % 4, 9, 43 + 2 * i, 44 + 2 * i, "#c9a2ff") | unlit() for i in range(2)]
+
+# PC with a colour-cycling fan side
+pc = box(72, 4, 27, 7, 12, 19, "#2a243c")
+pc_glass = fx(79, 5, 15, 29, 44, "#17132a") | unlit()
+fans = [circle(2.6, at=P(79, 10, z)) | cut(circle(1.2, at=P(79, 10, z))) | fill(hsl((360 * p + z * 9) % 360, 0.85, 0.65)) | unlit() for z in [33, 40]]
+pc_led = fy(74, 75, 16, 31, 43, hsl((360 * p + 120) % 360, 0.85, 0.65)) | unlit()
+
+keyboard = box(37, 17, 27, 17, 6, 1, "#efe4d2")
+keys = [top_(38 + 3 * i, 18, 28, 2, 4, _cc[i] if [2, 0, 4, 1][(frame // 3) % 4] == i else "#b9a9c4") for i in range(5)]
+mouse = ellipse(2, 1.5, at=Q(58, 20, 28)) | fill("#efe4d2")
+
+# ---- mugs and steam
+def mug(q, c) = [rect(6, 6, r=[0, 0, 2, 2], anchor="top_left", at=q) | fill(c), rect(6, 2, r=1, anchor="top_left", at=(q[0], q[1] - 1)) | fill(lighten(c, 0.15)), rect(4, 1, anchor="top_left", at=(q[0] + 1, q[1])) | fill("#4a2618"), rect(2, 3, anchor="top_left", at=(q[0] + 6, q[1] + 1)) | fill(darken(c, 0.12))]
+def puff(q, i, n) = dot((q[0] + round(1.6 * sin(2 * pi * (((2 * p + i / n) % 1) * 1.3 + i * 0.1))), q[1] - 14 * ((2 * p + i / n) % 1)), 2 if (2 * p + i / n) % 1 < 0.6 else 1, 2, "#fff4e6") | opacity(0.75 * (1 - (2 * p + i / n) % 1)) | unlit()
+_m1 = (Q(67, 20, 27)[0] - 3, Q(67, 20, 27)[1] - 4)
+mug_desk = mug(_m1, "#e2725b")
+steam_desk = [puff((_m1[0] + 2, _m1[1] - 3), i, 6) for i in range(6)]
+
+# ---- big plant in the right corner
+_g = Q(93, 11, 0)
+plant_shadow = ellipse(9, 4, at=(_g[0], _g[1])) | fill("#7a4a30")
+stems = [line([(_g[0], _g[1] - 10), (_g[0] + d[0] * 0.6 + round(d[3] * cyc(1, d[4])), _g[1] - 10 + d[1] * 0.8)], w=1) | fill("#2f6b45") for d in [(-9, -20, 0, 1, 0), (9, -21, 0, 1, 0.1), (0, -33, 0, 1, 0.2)]]
+plant_pot = poly([(_g[0] - 7, _g[1] - 11), (_g[0] + 7, _g[1] - 11), (_g[0] + 5, _g[1] + 2), (_g[0] - 5, _g[1] + 2)]) | fill("#d9775a")
+pot_rim = rect(16, 3, anchor="top_left", at=(_g[0] - 8, _g[1] - 13)) | fill("#ec9270")
+leaves = [ellipse(d[2], 3.2, rot=d[3], at=(_g[0] + d[0] + round(cyc(1, d[1] / 60)), _g[1] - 10 + d[1])) | fill(d[4]) for d in [(-9, -9, 6, 25, "#2f7a50"), (8, -8, 6, -25, "#2f7a50"), (-8, -18, 7, 40, "#3f8f5a"), (8, -19, 7, -40, "#3f8f5a"), (-4, -28, 7, 65, "#57a865"), (5, -29, 7, -60, "#57a865"), (0, -14, 6, 80, "#6dbd70")]]
+
+# ---- rug
+rug = top_(40, 34, 0, 54, 60, "#b5524f")
+rug_in = top_(43, 37, 0, 48, 54, "#efcf9a")
+rug_mid = top_(45, 39, 0, 44, 50, "#a34a55")
+rug_dia = [top_(49 + 10 * (i % 4), 44 + 11 * (i // 4), 0, 5, 5, "#e29a62") for i in range(16)]
+
+# ---- chair
+_h = Q(54, 45, 0)
+chair_feet = [line([(_h[0] - 7, _h[1] - 1), (_h[0] + 7, _h[1] + 4)], w=2) | fill("#2a243c"), line([(_h[0] + 7, _h[1] - 1), (_h[0] - 7, _h[1] + 4)], w=2) | fill("#2a243c")]
+chair_pole = dot((_h[0] - 1, _h[1] - 12), 2, 13, "#4a4163")
+chair_seat = box(46, 38, 12, 16, 14, 4, "#e0a458")
+chair_back = box(46, 51, 17, 16, 3, 17, "#e0a458")
+chair_seam = fy(48, 60, 54, 25, 26, "#b97d3c")
+
+# ---- low table: laptop and more coffee
+t_legs = (box(68, 82, 0, 2, 2, 8, "#6e4129") + box(90, 82, 0, 2, 2, 8, "#6e4129") + box(90, 64, 0, 2, 2, 8, "#6e4129")) | move(-4, 5)
+table = box(67, 63, 8, 26, 22, 2, "#c98d57") | move(-4, 5)
+lap_base = box(70, 70, 10, 14, 9, 1, "#cfc6dc") | move(-4, 5)
+lap_keys = top_(71, 72, 11, 12, 4, "#6b6085") | move(-4, 5)
+lap_lid = box(70, 69, 11, 14, 1, 10, "#cfc6dc") | move(-4, 5)
+lap_screen = fy(71, 83, 70, 12, 20, "#1c3550") | unlit() | move(-4, 5)
+lap_code = [fy(72, 75 + (3 * ((k + frame // 8) % 6)) % 7, 70, 18 - 2 * k, 19 - 2 * k, _cc[(k + frame // 8) % 6 % 5]) | unlit() for k in range(3)] | move(-4, 5)
+_m2 = (Q(88, 67, 10)[0] - 3, Q(88, 67, 10)[1] - 4)
+mug_table = mug(_m2, "#5aa58f") | move(-4, 5)
+steam_table = [puff((_m2[0] + 2, _m2[1] - 3), i, 5) for i in range(5)] | move(-4, 5)
