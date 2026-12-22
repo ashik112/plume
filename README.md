@@ -22,9 +22,11 @@ You don't need to learn Plume. Your agent does.
 **1. Paste this to your coding agent** (Claude Code, Codex, Cursor, or any agent with a shell):
 
 ```text
-Install Plume from github.com/ashik112/plume by running its installer: tools/install.sh on Linux
-or macOS, tools\install.ps1 in PowerShell on Windows. Connect its MCP server, then run
-`plume spec` to learn the language.
+Install Plume (github.com/ashik112/plume). On Linux or macOS run:
+curl -fsSL https://raw.githubusercontent.com/ashik112/plume/main/tools/install.sh | sh
+On Windows, in PowerShell:
+irm https://raw.githubusercontent.com/ashik112/plume/main/tools/install.ps1 | iex
+Then connect its MCP server and run `plume spec` to learn the language.
 ```
 
 **2. Ask for a picture.**
