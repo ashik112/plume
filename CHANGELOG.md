@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.1 (2026-12-22)
+## 0.2.2 (2026-12-22)
 
 - **Smaller animated GIFs:** inside the changed area of each frame, pixels that did not change
   are stored as "keep what is there", which costs almost nothing. A 2 s rainy night scene went
