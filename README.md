@@ -15,6 +15,15 @@ script, reads Plume's report on every part, fixes what is wrong and hands you th
   it caught 8 of 8 planted mistakes, the other tools 1 each.
 - **Short scripts:** 1.4 to 2.5 times shorter than the same picture in the other tools.
 
+## Drawn by Claude Opus in 3 minutes
+
+<p align="center"><img src="docs/gallery/ramen_alley.gif" width="800" alt="A ramen stall in a rainy alley at night, animated: rain falls, the neon RAMEN sign flickers, steam rises from a bowl, a cat sits under the awning, and it all reflects in the wet ground"></p>
+
+A fresh Claude Opus agent drew this with Plume from one prompt, with no touch-ups, in 3 minutes
+10 seconds from prompt to finished PNG and GIF: planning 58 s, writing the script 63 s, first
+draft 23 s, review and fixes 24 s, rendering the PNG and 40-frame GIF 12 s, final check 10 s.
+[The script](examples/ramen_alley.plume) · [full-size still](docs/gallery/ramen_alley.png)
+
 ## Install
 
 You don't need to learn Plume. Your agent does.
@@ -244,10 +253,6 @@ every script and full results are in [bench/](bench); run it yourself with
 `bench/runner/target/release/bench-runner run` after building both projects.
 
 ## Examples
-
-<p align="center"><img src="docs/gallery/ramen_alley.png" width="820" alt="A ramen stall in a rainy alley at night: neon RAMEN sign, red paper lantern, steaming bowl, a cat under the awning, reflections in the wet ground"></p>
-
-A fresh Claude Opus agent drew this from one prompt, with no touch-ups: [the script](examples/ramen_alley.plume), and [the 2 second loop](docs/gallery/ramen_alley.gif) with falling rain, a flickering sign and rising steam.
 
 <p align="center"><img src="docs/gallery/overview.png" width="820" alt="Examples: two app icons, a sale sticker, a pizza, a poster, a lit room, a landscape, a donut chart, pencil studies, a pixel-art potion and a sunset"></p>
 
