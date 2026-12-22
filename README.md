@@ -19,14 +19,46 @@ script, reads Plume's report on every part, fixes what is wrong and hands you th
 
 ## Drawn by Claude Opus
 
-![A ramen stall in a rainy alley at night, animated: rain falls, the neon RAMEN sign flickers, the cook stirs a pot, a passer-by walks past with an umbrella, the lantern sways, and a cat looks up at the sign and washes its face, all reflected in the wet ground](docs/gallery/ramen_alley_lively.gif)
+Each asked for in a sentence or two, drawn, checked and fixed by the agent, with no touch-ups.
 
-A fresh Claude Opus agent drew this alley with Plume from one prompt in 3 minutes 10 seconds, from
-prompt to finished PNG and GIF: planning 58 s, writing the script 63 s, first draft 23 s, review
-and fixes 24 s, rendering 12 s, final check 10 s. Then it gave the scene more life: the cook, a
-passer-by, a swaying lantern and a cat that washes its face. No touch-ups.
-[The script](examples/ramen_alley_lively.plume) · [the first version](examples/ramen_alley.plume) ·
-[full-size still](docs/gallery/ramen_alley.png)
+<table>
+<tr>
+<td><img src="docs/gallery/ramen_alley_lively.gif" width="400" alt="A ramen stall in a rainy alley at night, animated: rain falls, the neon RAMEN sign flickers, the cook stirs a pot, a passer-by walks past with an umbrella, the lantern sways, and a cat looks up at the sign and washes its face, all reflected in the wet ground"></td>
+<td><img src="docs/gallery/plume07_escape.gif" width="400" alt="A detailed starship with four blue engines pulls away from a black hole, whose glowing disc is bent over and under its shadow; sparks and scraps tear off the hull"></td>
+</tr>
+<tr>
+<td><b>Ramen alley</b> · 3 min 10 s · <a href="examples/ramen_alley_lively.plume">script</a></td>
+<td><b>Black hole escape</b> · 3 min 54 s · <a href="examples/plume07_escape.plume">script</a></td>
+</tr>
+<tr>
+<td><img src="docs/gallery/cozy_room.gif" width="400" alt="An isometric pixel-art developer's room at night: snow falls outside the window, code scrolls on the monitors, coffee steams and a cat sleeps on the bed"></td>
+<td><img src="docs/gallery/plume07_doodle.gif" width="400" alt="The spaceship scene as a wobbly pen-and-crayon doodle on lined paper: the black hole has a face and bites its own disc, and a panicking pilot sits in the ship's glass dome"></td>
+</tr>
+<tr>
+<td><b>Developer's room</b> · 3 min 2 s · <a href="examples/cozy_room.plume">script</a></td>
+<td><b>The same ship as a doodle</b> · 2 min 39 s · <a href="examples/plume07_doodle.plume">script</a></td>
+</tr>
+</table>
+
+<details>
+<summary><b>The prompts and the times</b></summary>
+
+Times run from the prompt to the finished files.
+
+- **Ramen alley:** a fresh agent drew [the first version](examples/ramen_alley.plume)
+  ([full-size still](docs/gallery/ramen_alley.png)) from one prompt in 3 minutes 10 seconds:
+  planning 58 s, writing the script 63 s, first draft 23 s, review and fixes 24 s, rendering 12 s,
+  final check 10 s. Then it gave the scene more life: the cook, a passer-by, a swaying lantern and
+  a cat that washes its face.
+- **Black hole escape:** "create a impressively detailed spaceship escaping blackhole". About
+  1,000 parts.
+- **Developer's room:** "an isometric pixel art of a cozy software developers room. coffee
+  computers, plants. bed. cozy lighting. and chill animation". The canvas was widened afterwards
+  to fit this page.
+- **Doodle:** "can you convert that spaceship one to a doodle art style?" The lines are redrawn
+  every frame, so they wobble like an old cartoon.
+
+</details>
 
 ## Install
 
@@ -45,8 +77,8 @@ Then connect its MCP server and run `plume spec` to learn the language.
 **2. Ask for a picture.**
 
 ```text
-Draw a red 50% OFF sale sticker: a starburst with a dashed white ring. 400 px, PNG and SVG.
-Make a 64 px adventurer sprite: idle 4 frames, walk 8, jump 6. One sprite sheet for Phaser.
+Draw a night train crossing a stone bridge in the snow, warm light in every window. Looping GIF.
+Make a 64 px pixel-art frog knight: idle, walk, jump, sword swing. One sprite sheet for Phaser.
 ```
 
 **Or as a Claude Code plugin:** the agent skill and the MCP server in one go. It runs `plume mcp`,
@@ -276,24 +308,22 @@ every script and full results are in [bench/](bench); run it yourself with
 
 ![Examples: two app icons, a sale sticker, a pizza, a poster, a lit room, a landscape, a donut chart, pencil studies, a pixel-art potion and a sunset](docs/gallery/overview.png)
 
-<p align="center"><img src="docs/gallery/weather.gif" width="420" alt="Animated weather icons: turning sun, drifting cloud, falling rain"> <img src="docs/gallery/hero.gif" width="150" alt="A game sprite: idle, walk and jump"> <img src="docs/gallery/pixel_hero.gif" width="150" alt="The same sprite as pixel art"></p>
+<p align="center"><img src="docs/gallery/weather.gif" width="576" alt="Animated weather icons: turning sun, drifting cloud, falling rain"> <img src="docs/gallery/frog_knight.gif" width="192" alt="A pixel-art frog knight sprite: idle, walk, jump and sword swing"></p>
 
-Every picture is a script in [`examples/`](examples), rendered with no touch-ups. The plane
-icon, sale sticker, pizza, landscape and donut chart were drawn by Claude with Plume from a
-one-line request, in the [agent test](bench/agents).
+Every picture is a script in [`examples/`](examples), rendered with no touch-ups:
 
-- **Pictures:** [app_icon](examples/app_icon.plume) · [plane_icon](examples/plane_icon.plume) ·
-  [sale](examples/sale.plume) · [pizza](examples/pizza.plume) · [poster](examples/poster.plume) ·
-  [night_lamp](examples/night_lamp.plume) · [landscape](examples/landscape.plume) ·
-  [donut](examples/donut.plume) · [sunset](examples/sunset.plume) · [ramen_alley](examples/ramen_alley.plume) ·
-  [ramen_alley_lively](examples/ramen_alley_lively.plume)
-- **Pencil and pixel art (new in 0.2):** [pencil](examples/pencil.plume) ·
-  [pixel_potion](examples/pixel_potion.plume) · [pixel_hero](examples/pixel_hero.plume)
-- **Animation and sprites:** [weather](examples/weather.plume) (GIF) ·
-  [hero](examples/hero.plume) (sprite sheet + [JSON](docs/gallery/hero.json), and the GIF above) ·
-  [bounce](examples/bounce.plume) ([GIF](docs/gallery/bounce.gif))
-- **More:** [flower](examples/flower.plume) · [patterns](examples/patterns.plume) (all 14
-  patterns)
+| Kind | Scripts |
+|---|---|
+| **Icons, stickers, charts** | [App icon](examples/app_icon.plume) · [paper plane](examples/plane_icon.plume) · [sale sticker](examples/sale.plume) · [pizza](examples/pizza.plume) · [donut chart](examples/donut.plume) |
+| **Scenes and posters** | [Poster](examples/poster.plume) · [lit room](examples/night_lamp.plume) · [landscape](examples/landscape.plume) · [sunset](examples/sunset.plume) · [flower](examples/flower.plume) · [ramen alley](examples/ramen_alley.plume) and its [livelier version](examples/ramen_alley_lively.plume) · [black hole escape](examples/plume07_escape.plume) |
+| **Pencil and doodle** | [Pencil studies](examples/pencil.plume) · [doodle spaceship](examples/plume07_doodle.plume) |
+| **Pixel art** | [Potion](examples/pixel_potion.plume) · [developer's room](examples/cozy_room.plume) |
+| **Animation** | [Weather icons](examples/weather.plume) · [bouncing ball](examples/bounce.plume) ([GIF](docs/gallery/bounce.gif)) |
+| **Game sprites** | [Frog knight](examples/frog_knight.plume) ([sheet](docs/gallery/frog_knight.png), [JSON](docs/gallery/frog_knight.json)) · [hero](examples/hero.plume) ([JSON](docs/gallery/hero.json)) · [pixel hero](examples/pixel_hero.plume) |
+| **Patterns** | [All 14 patterns](examples/patterns.plume) |
+
+The paper plane, sale sticker, pizza, landscape and donut chart were drawn by Claude with Plume from
+a one-line request, in the [agent test](bench/agents).
 
 ## Limits
 

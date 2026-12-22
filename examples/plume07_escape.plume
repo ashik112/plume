@@ -1,0 +1,202 @@
+# A starship burning hard to escape a black hole. Loops seamlessly: 72 frames, 3 seconds.
+canvas(1600, 900, bg="#04050c")
+noise_ = 0
+render(frames=72, fps=24, vignette=0.45, grain=noise_)
+p = frame / frames
+def cyc(n, o=0) = sin(2 * pi * (n * p + o))
+def rnd(i, s, a=0, b=1) = a + (b - a) * rand(i, seed=s)
+
+# ================================================================ the black hole
+_C = (500, 372)
+_R = 128
+_ca = cos(radians(-13))
+_sa = sin(radians(-13))
+def rt(x, y) = (_C[0] + x * _ca - y * _sa, _C[1] + x * _sa + y * _ca)
+# The near half of the disc crosses in front; light from the far half is bent over the top and under the bottom.
+def front(q, d) = rt(q * cos(radians(d)), q * 0.15 * sin(radians(d)))
+def bent(q, h, d, k, s) = rt((h + (q - h) * abs(cos(radians(d))) ** k) * cos(radians(d)), s * (h + (q - h) * abs(cos(radians(d))) ** k) * sin(radians(d)))
+def arch(q, d) = bent(q, _R * 1.13 + (q - 195) * 0.24, d, 4, -1)
+def under(q, d) = bent(q, _R * 1.07 + (q - 195) * 0.07, d, 9, 1)
+def orbit(q, d) = front(q, d % 360) if d % 360 < 180 else arch(q, 360 - d % 360)
+_heat = ["#fffaf0", "#ffe0a3", "#ffb053", "#f2702a", "#b23318", "#5c1420", "#1c0716", "#1c0716"]
+def heat(f) = mix(_heat[floor(clamp(f, 0, 0.999) * 6)], _heat[floor(clamp(f, 0, 0.999) * 6) + 1], clamp(f, 0, 0.999) * 6 % 1)
+_n = 40
+def rho(i) = 195 + 385 * (i / _n) ** 1.15
+_deg = [4.5 * i for i in range(41)]
+# Doppler beaming: the side turning toward us is brighter.
+def beam(c, a) = linear(alpha(lighten(c, 0.14), a), alpha(c, a), alpha(darken(c, 0.12), a * 0.72), from=(60, 0), to=(980, 0), units="canvas")
+def shade(i, s) = clamp(i / _n + 0.16 * (rand(i, seed=s) - 0.5), 0, 1)
+def fade(i, s) = clamp(1.7 * (1 - i / _n), 0, 1) * (0.72 + 0.28 * rand(i, seed=s))
+
+sky = rect(1600, 900, at=(800, 450)) | fill(linear("#070a1c", "#0a0c22", "#120a1f", angle=20))
+nebula = [ellipse(rnd(i, 1, 170, 380), rnd(i, 2, 70, 170), rot=rnd(i, 3, -50, 10), at=(rnd(i, 4, 60, 1600), rnd(i, 5, 20, 880))) | fill(["#1c3a6e", "#3a1f5c", "#0f4a5e", "#5a2140"][i % 4]) | opacity(0.26) | blur(70) for i in range(12)]
+
+# Starlight is pushed outward around the hole.
+def lens(x, y) = (_C[0] + (x - _C[0]) * (0.5 + 0.5 * sqrt(1 + 4 * 190 ** 2 / ((x - _C[0]) ** 2 + (y - _C[1]) ** 2 + 60))), _C[1] + (y - _C[1]) * (0.5 + 0.5 * sqrt(1 + 4 * 190 ** 2 / ((x - _C[0]) ** 2 + (y - _C[1]) ** 2 + 60))))
+stars_s = circle(0.8, at=[lens(rnd(i, 11, 0, 1600), rnd(i, 12, 0, 900)) for i in range(620)]) | fill("#c6d3f4") | opacity(0.85)
+stars_m = circle(1.3, at=[lens(rnd(i, 13, 0, 1600), rnd(i, 14, 0, 900)) for i in range(110)]) | fill("#fff2dc")
+stars_l = [circle(rnd(i, 15, 1.6, 2.4), at=lens(rnd(i, 16, 0, 1600), rnd(i, 17, 0, 900))) | fill(["#cfe0ff", "#ffe6c0", "#ffffff"][i % 3]) | glow(9, ["#6fa0ff", "#ffb066", "#a9c4ff"][i % 3]) | opacity(0.8 + 0.2 * cyc(1 + i % 2, rnd(i, 18))) for i in range(22)]
+star_arcs = [arc(rnd(i, 21, 235, 470), rnd(i, 22, 0, 360), rnd(i, 22, 0, 360) + rnd(i, 23, 3, 13), w=1.2, at=_C) | fill("#cfdcff") | opacity(rnd(i, 24, 0.15, 0.55)) for i in range(64)]
+
+halo_wide = circle(560, at=_C) | fill(radial(alpha("#ff9a48", 0.42), (0.35, alpha("#d9512a", 0.24)), (0.7, alpha("#6a1f38", 0.10)), alpha("#6a1f38", 0)))
+halo_disc = ellipse(560, 74, rot=-13, at=_C) | fill("#ff7a30") | opacity(0.42) | blur(34)
+
+gap_dark = poly([arch(212, d) for d in _deg] + [under(212, 180 - d) for d in _deg]) | fill("#07040a") | blur(9) | opacity(0.93)
+disc_far = [poly([arch(rho(i + 1) + 1, d) for d in _deg] + reversed([arch(rho(i), d) for d in _deg])) | fill(beam(heat(shade(i, 31)), fade(i, 32))) for i in range(_n)]
+disc_low = [poly([under(rho(i + 1) + 1, d) for d in _deg] + reversed([under(rho(i), d) for d in _deg])) | fill(beam(heat(shade(i, 33) + 0.12), fade(i, 34) * 0.8)) for i in range(_n)]
+shadow_ = circle(_R * 1.03, at=_C) | fill("#010103") | feather(3)
+photon_glow = ring(_R * 1.075, _R * 1.0, at=_C) | fill("#ffb765") | blur(7) | opacity(0.9)
+photon = ring(_R * 1.05, _R * 1.028, at=_C) | fill(linear("#ffffff", "#ffe9c4", "#ffbf7a", angle=0))
+disc_near = [poly([front(rho(i + 1) + 1, d) for d in _deg] + reversed([front(rho(i), d) for d in _deg])) | fill(beam(heat(shade(i, 31)), fade(i, 32))) for i in range(_n)]
+
+# Hot knots race around the disc. Each lane repeats every 1/k turn, so 1/k of a turn is a perfect loop.
+def lane(i) = 200 + 330 * rand(i, seed=41) ** 1.4
+def knot(i, j, k) = line([orbit(lane(i), rnd(i, 42, 0, 360) + 360 / k * (j - p) + 1.6 * m) for m in range(12)], w=rnd(i, 43, 0.8, 2.4), taper=0.2)
+knots = [union([knot(i, j, 4 + i % 4) for j in range(4 + i % 4)]) | fill(lighten(heat((lane(i) - 200) / 420), 0.1)) | opacity(rnd(i, 44, 0.35, 0.95)) for i in range(46)]
+inner_edge = curve([front(197, 4.5 * i) for i in range(41)], w=2.6) | fill("#fffdf4") | glow(9, alpha("#ffd28a", 0.8))
+
+# ================================================================ things falling in
+def fall(i, q) = (_C[0] + lerp(rnd(i, 51, 520, 1250), 190, q) * cos(radians(rnd(i, 52, -75, 200) + 46 * q)), _C[1] + 0.72 * lerp(rnd(i, 51, 520, 1250), 190, q) * sin(radians(rnd(i, 52, -75, 200) + 46 * q)))
+def step(i) = (rnd(i, 53) + p) % 1
+dust = [line([fall(i, step(i) - 0.012 * m) for m in range(5)], w=rnd(i, 54, 0.6, 1.5), taper=(1, 0.1)) | fill(mix("#9fc4ff", "#ffb066", clamp(step(i) * 1.5, 0, 1))) | opacity(0.6 * sin(pi * step(i))) for i in range(70)]
+
+def rockpts(i, c, r, sq=0.75) = [(c[0] + r * rnd(i * 17 + k, 61, 0.72, 1.12) * cos(2 * pi * k / 11), c[1] + sq * r * rnd(i * 17 + k, 61, 0.72, 1.12) * sin(2 * pi * k / 11)) for k in range(11)]
+_rocks = [(118, 610, 34), (212, 700, 21), (292, 770, 44), (70, 760, 17), (408, 846, 24), (905, 112, 26), (1010, 70, 14), (1120, 178, 11), (790, 60, 9), (1236, 90, 19), (60, 470, 12), (505, 800, 11), (1330, 742, 16), (1452, 826, 27), (182, 846, 10)]
+def rx(i) = (_rocks[i][0] + 5 * cyc(1, i * 0.17), _rocks[i][1] + 4 * cyc(1, i * 0.29))
+def toward(c, d) = (d * (_C[0] - c[0]) / sqrt((_C[0] - c[0]) ** 2 + (_C[1] - c[1]) ** 2), d * (_C[1] - c[1]) / sqrt((_C[0] - c[0]) ** 2 + (_C[1] - c[1]) ** 2))
+def rock(i) = poly(rockpts(i, rx(i), _rocks[i][2]))
+rock_lit = [rock(i) | fill("#e8803c") for i in range(15)]
+rock_mid = [rock(i) * poly(rockpts(i, (rx(i)[0] - toward(rx(i), 0.17 * _rocks[i][2])[0], rx(i)[1] - toward(rx(i), 0.17 * _rocks[i][2])[1]), _rocks[i][2])) | fill("#6e3a32", pattern="noise", color2="#4a2830", scale=9) for i in range(15)]
+rock_dark = [rock(i) * poly(rockpts(i, (rx(i)[0] - toward(rx(i), 0.55 * _rocks[i][2])[0], rx(i)[1] - toward(rx(i), 0.55 * _rocks[i][2])[1]), _rocks[i][2] * 1.04)) | fill("#1d1624", pattern="noise", color2="#2a2030", scale=8) for i in range(15)]
+
+# ================================================================ the ship: drawn side-on, nose at +x, then put in perspective
+_S = 1.12
+_A = radians(-17 + 0.35 * cyc(1))
+_O = (968 + 2.2 * cyc(2, 0.1) + 1.2 * cyc(5), 588 + 2.6 * cyc(1, 0.3) + 1.2 * cyc(7))
+def dep(x) = 1 - 0.0005 * x
+def V(x, y) = (_O[0] + _S * (x * cos(_A) - y * sin(_A)) / dep(x), _O[1] + _S * (x * sin(_A) + y * cos(_A)) / dep(x))
+def G(pts) = poly([V(a[0], a[1]) for a in pts])
+def B(x, y, w, h, c) = poly([V(x, y), V(x + w, y), V(x + w, y + h), V(x, y + h)]) | fill(c)
+def L(pts, w, c) = line([V(a[0], a[1]) for a in pts], w=w) | fill(c)
+def D(x, y, r, c) = circle(r * _S / dep(x), at=V(x, y)) | fill(c)
+
+# ---- exhaust, dragged back toward the hole
+def px(x0, y0, len, t, off) = V(x0 - len * t, y0 + off - 150 * t * t * (len / 560))
+def wid(r, t) = r * (1 + 0.5 * t) * (1 - t) ** 0.8
+def plume_(x0, y0, r, len) = poly([px(x0, y0, len, i / 24, -wid(r, i / 24)) for i in range(25)] + reversed([px(x0, y0, len, i / 24, wid(r, i / 24)) for i in range(25)]))
+def jet(x0, y0, r, len, c1, c2, a) = plume_(x0, y0, r, len) | fill(linear(alpha(c1, a), (0.35, alpha(c2, a * 0.7)), alpha(c2, 0), from=V(x0, y0), to=px(x0, y0, len, 1, 0), units="canvas"))
+_noz = [(-268, -176, 11, 0), (-330, -30, 19, 1), (-330, 18, 19, 2), (-322, 164, 17, 3)]
+def pulse(i) = 1 + 0.05 * cyc(6, i * 0.23) + 0.03 * cyc(11, i * 0.4)
+def burn(i) = [jet(_noz[i][0], _noz[i][1], _noz[i][2] * 2.3, 560 * pulse(i), "#2f7bff", "#2452d8", 0.5) | blur(13),
+  jet(_noz[i][0], _noz[i][1], _noz[i][2] * 1.25, 470 * pulse(i), "#6fd3ff", "#3a86ff", 0.85) | blur(4),
+  jet(_noz[i][0], _noz[i][1], _noz[i][2] * 0.68, 310 * pulse(i), "#ffffff", "#a8ecff", 1) | blur(1.5)]
+def diamonds(i) = [ellipse(_noz[i][2] * 0.62 * (1 - k * 0.13), _noz[i][2] * 0.34 * (1 - k * 0.13), rot=-17, at=px(_noz[i][0], _noz[i][1], 470, 0.09 + 0.085 * k + 0.006 * cyc(6, k * 0.2), 0)) | fill("#ffffff") | opacity(0.85 - 0.14 * k) | blur(1.5) for k in range(5)]
+def bell(x, y, r) = [G([(x + 44, y - r * 0.62), (x + 22, y - r * 0.8), (x, y - r * 1.12), (x, y + r * 1.12), (x + 22, y + r * 0.8), (x + 44, y + r * 0.62)]) | fill(linear("#8791a8", "#474f66", "#1b1d2c", "#7a4a3a", angle=80)),
+  L([(x + 30, y - r * 0.74), (x + 30, y + r * 0.74)], 1.5, "#12141f"), L([(x + 18, y - r * 0.86), (x + 18, y + r * 0.86)], 1.5, "#12141f"), L([(x + 8, y - r), (x + 8, y + r)], 2, "#c9d3e6"),
+  ellipse(r * 0.42, r * 1.16, rot=-17, at=V(x, y)) | fill(radial("#ffffff", "#8fe4ff", "#2f7bff")) | glow(16, alpha("#58b4ff", 0.9))]
+
+# ---- far wing and engine pod, in shade
+far_burn = burn(0)
+far_wing = G([(20, -56), (-150, -60), (-222, -172), (-150, -176)]) | fill(linear("#2f3850", "#1a1f30", angle=60))
+far_lines = [L([(20 - 34 * k, -57), (-150 - 14 * k, -175)], 1, "#0f1220") for k in range(1, 5)]
+far_pod = G([(-60, -176), (-92, -187), (-226, -188), (-232, -176), (-226, -164), (-92, -165)]) | fill(linear("#4a5672", "#1c2133", angle=80))
+far_pod_bits = [B(-210 + 26 * k, -183, 14, 6, "#2a324a") for k in range(5)]
+far_bell = bell(-268, -176, 11)
+
+main_burn = [burn(1), burn(2)]
+
+# ---- engine block
+block = G([(-232, -56), (-292, -48), (-292, 38), (-232, 46)]) | fill(linear("#4b556d", "#2c3246", "#191a28", angle=80))
+block_vents = [B(-286 + 9 * k, -38, 5, 66, "#11131f") for k in range(6)]
+block_heat = [B(-285 + 9 * k, -34 + 5 * (k % 2), 3, 54, mix("#ff6a2a", "#ffc07a", 0.5 + 0.4 * cyc(2, k * 0.17))) | glow(5, alpha("#ff6a2a", 0.5)) for k in range(6)]
+main_bells = [bell(-330, -30, 19), bell(-330, 18, 19)]
+
+# ---- masts and dish, behind the tower
+masts = [L([(-78, -118), (-84, -168)], 2.2, "#7f8aa3"), L([(-92, -118), (-104, -150)], 1.6, "#5f6980"), L([(-60, -118), (-58, -146)], 1.4, "#7f8aa3"), L([(-92, -152), (-74, -150)], 1.4, "#7f8aa3"), L([(-90, -141), (-72, -139)], 1.2, "#7f8aa3")]
+dish = G([(-138, -122), (-128, -134), (-120, -112), (-124, -106)]) | fill(linear("#d7e2f2", "#56617a", angle=60))
+dish_arm = L([(-122, -98), (-128, -118), (-142, -126)], 1.8, "#8792a8")
+beacon = D(-84, -169, 2.6, "#ff5a4a") | glow(12, "#ff3a2a") | opacity(0.35 + 0.65 * (1 if (p * 2) % 1 < 0.35 else 0))
+
+# ---- tower and bridge
+tower = G([(86, -58), (50, -84), (-14, -92), (-36, -116), (-98, -121), (-116, -98), (-160, -92), (-182, -62)]) | fill(linear("#c4d0e2", "#7785a0", "#414b63", angle=80))
+tower_side = G([(70, -58), (40, -74), (-24, -80), (-44, -98), (-100, -102), (-118, -84), (-158, -80), (-172, -62)]) | fill(linear("#5f6c87", "#39425a", angle=80))
+tower_panels = [B(rnd(i, 71, -168, 40), rnd(i, 72, -100, -64), rnd(i, 73, 8, 26), rnd(i, 74, 4, 11), alpha(["#93a2bd", "#2a3148", "#b7c4d8"][i % 3], 0.5)) * tower_side for i in range(26)]
+bridge_glass = G([(-38, -113), (-30, -103), (-42, -99), (-98, -104), (-98, -114)]) | fill(linear("#fff3c4", "#ffbf62", angle=0)) | glow(8, alpha("#ffb050", 0.6))
+bridge_bars = [L([(-48 - 9 * k, -115), (-47 - 9 * k, -98)], 1.6, "#232a3d") for k in range(6)]
+tower_windows = [B(-150 + 7 * k, -74 + 7 * (k % 2), 3.4, 2.4, "#ffd58a" if rand(k, seed=75) > 0.25 else "#2a3148") for k in range(27)]
+tower_edge = L([(86, -58), (50, -84), (-14, -92), (-36, -116), (-98, -121)], 1.8, "#eef5ff")
+
+# ---- main hull: a lit upper bevel, the side, and a belly glowing with light from the disc
+hull_top = G([(398, 0), (290, -28), (150, -52), (40, -62), (-130, -70), (-226, -60), (-240, -34), (-140, -40), (60, -34), (250, -18)]) | fill(linear("#eaf1fb", "#a9b7cd", "#74829c", angle=95))
+hull_side = G([(398, 0), (250, -18), (60, -34), (-140, -40), (-240, -34), (-240, 28), (-120, 36), (70, 30), (250, 16), (398, 7)]) | fill(linear("#8896b0", "#5a667f", "#3b435a", angle=95))
+hull_belly = G([(398, 7), (250, 16), (70, 30), (-120, 36), (-240, 28), (-224, 50), (-110, 62), (60, 54), (230, 33)]) | fill(linear("#3a3346", "#6b3b34", "#b0603a", angle=95))
+
+plates_top = [B(rnd(i, 81, -230, 300), rnd(i, 82, -70, -20), rnd(i, 83, 14, 52), rnd(i, 84, 5, 13), alpha(["#ffffff", "#5d6b86", "#cfdbea", "#8593ad"][i % 4], 0.4)) * hull_top for i in range(46)]
+plates_side = [B(rnd(i, 85, -238, 330), rnd(i, 86, -40, 28), rnd(i, 87, 10, 46), rnd(i, 88, 5, 15), alpha(["#a9b8d0", "#2b3246", "#73819b", "#1f2536", "#c3cfe0"][i % 5], 0.42)) * hull_side for i in range(84)]
+plates_belly = [B(rnd(i, 91, -230, 230), rnd(i, 92, 20, 58), rnd(i, 93, 12, 44), rnd(i, 94, 4, 11), alpha(["#e08850", "#1f1a28", "#8a4a36"][i % 3], 0.4)) * hull_belly for i in range(44)]
+seams = [L([(x, -72), (x - 5, 62)], 1, alpha("#141826", 0.75)) * union([hull_top, hull_side, hull_belly]) for x in [-196, -150, -104, -58, -8, 42, 92, 140, 186, 230, 272, 312]]
+seam_long = [L([(398, 1), (250, -10), (60, -20), (-140, -25), (-240, -22)], 1, alpha("#141826", 0.7)), L([(398, 5), (250, 9), (70, 16), (-120, 20), (-240, 15)], 1, alpha("#141826", 0.7))]
+rivets = union([D(-228 + 11 * k, -30 + 9 * (k / 50), 0.8, "#1a2031") for k in range(46)]) | fill("#1a2031")
+
+stripe = G([(352, -1.5), (60, -12), (-240, -15), (-240, -5), (60, -3), (352, 3)]) | fill(linear("#ff7a34", "#d8431f", angle=0))
+stripe_thin = L([(340, 5), (60, 1), (-240, 0)], 1.8, "#ffd9b0")
+chevrons = [G([(208 + 13 * k, -8), (214 + 13 * k, -8), (220 + 13 * k, -1), (214 + 13 * k, 5), (208 + 13 * k, 5), (214 + 13 * k, -1)]) | fill("#fff2df") for k in range(4)]
+name_ = text("PLUME-07", size=21, font="sans-bold", at=V(120, 15), rot=-17.5) | fill("#f3f7ff")
+windows_a = [B(-226 + 8 * k, -28 + 0.05 * k, 3.6, 2.8, "#ffe2a0" if rand(k, seed=95) > 0.22 else "#20273a") for k in range(48)]
+windows_b = [B(-222 + 8 * k, 24 + 0.06 * k, 3.4, 2.6, "#ffcf86" if rand(k, seed=96) > 0.4 else "#20273a") for k in range(34)]
+window_glow = union([B(-226, -31, 380, 8, "#fff"), B(-222, 21, 270, 7, "#fff")]) | fill("#ffb85c") | blur(8) | opacity(0.28)
+hangar = G([(-92, 2), (-20, 2), (-24, 20), (-96, 21)]) | fill(linear("#ffd88f", "#e8813a", angle=90)) | inner(dy=3, blur=6, color="#40180c")
+hangar_ribs = [L([(-84 + 13 * k, 2), (-88 + 13 * k, 21)], 1.6, "#2a1a1c") for k in range(5)]
+hangar_frame = L([(-92, 2), (-20, 2), (-24, 20), (-96, 21), (-92, 2)], 2.2, "#c7d2e4")
+
+# ---- spine clutter, sensors, guns
+greebles = [B(rnd(i, 101, -222, 30), -70 + 3 * rand(i, seed=101) - rnd(i, 102, 2, 11), rnd(i, 103, 5, 17), rnd(i, 102, 4, 13), ["#7f8da7", "#48536d", "#a7b5cb", "#38415a"][i % 4]) for i in range(30)]
+pipes = [L([(-226, -56 + 4 * k), (-150, -63 + 4 * k), (-60, -60 + 4 * k), (30, -54 + 4 * k)], 1.7, ["#cfd9e8", "#56617b", "#e08a4a"][k]) for k in range(3)]
+def turret(x, y, s) = [G([(x - 12, y), (x - 9, y + s * 9), (x + 9, y + s * 9), (x + 13, y)]) | fill("#6d7a94"), L([(x + 4, y + s * 6), (x + 38, y + s * 8)], 2.6, "#39425a"), L([(x + 4, y + s * 3), (x + 36, y + s * 4)], 2.2, "#aab7cc")]
+turrets = [turret(126, -55, -1), turret(196, -45, -1), turret(118, 48, 1), turret(-30, 58, 1)]
+belly_tanks = [G([(-196 + 40 * k, 57), (-190 + 40 * k, 53), (-166 + 40 * k, 54), (-160 + 40 * k, 60), (-166 + 40 * k, 67), (-190 + 40 * k, 67)]) | fill(linear("#6a4540", "#c9743e", angle=90)) for k in range(3)]
+nose_probe = [L([(396, 3), (440, 2)], 2.6, "#c7d2e4"), L([(396, 6), (424, 8)], 1.6, "#7f8aa3")]
+nose_cap = G([(398, 0), (330, -15), (322, 11), (398, 7)]) | fill(linear("#f7fbff", "#7f8da7", angle=95))
+nose_lamp = D(352, 2, 3, "#ffffff") | glow(14, "#9fd4ff")
+
+# ---- light on the edges: cold starlight above, the fire of the disc below and behind
+edge_top = L([(398, 0), (290, -28), (150, -52), (40, -62), (-130, -70), (-226, -60)], 2, "#ffffff")
+edge_low = L([(230, 33), (60, 54), (-110, 62), (-224, 50), (-240, 28)], 2.6, "#ffb469") | glow(7, alpha("#ff7a30", 0.7))
+edge_back = L([(-232, -56), (-292, -48), (-292, 38), (-232, 46)], 2, "#ff9a55")
+
+# ---- near wing and engine pod
+near_burn = burn(3)
+_wing = G([(56, 20), (-168, 24), (-250, 152), (-140, 156)])
+wing_shadow = G([(66, 24), (-180, 26), (-196, 52), (30, 50)]) | fill("#0c0e18") | opacity(0.45) | blur(5)
+wing = G([(56, 20), (-168, 24), (-250, 152), (-140, 156)]) | fill(linear("#c3cfe1", "#7a88a3", "#56506a", "#a05c40", angle=100))
+wing_plates = [B(rnd(i, 111, -244, 40), rnd(i, 112, 20, 150), rnd(i, 113, 14, 48), rnd(i, 114, 7, 20), alpha(["#ffffff", "#36405a", "#94a3bd", "#232a3e"][i % 4], 0.3)) * _wing for i in range(48)]
+wing_ribs = [L([(56 - 224 * k / 6, 20 + 4 * k / 6), (-140 - 110 * k / 6, 156 - 4 * k / 6)], 1.1, alpha("#141826", 0.75)) for k in range(1, 6)]
+wing_cross = [L([(56 - 196 * t, 20 + 136 * t), (-168 - 82 * t, 24 + 128 * t)], 1.1, alpha("#141826", 0.7)) for t in [0.22, 0.45, 0.7]]
+wing_band = G([(-32, 81), (-206, 83), (-216, 98), (-54, 97)]) | fill("#e2552a")
+wing_mark = star(5, 13, 5.5, rot=-17, at=V(-128, 89.5)) | fill("#fff2df")
+wing_flap = [G([(-186 - 30 * k, 60 + 46 * k), (-172 - 30 * k, 60 + 46 * k), (-196 - 30 * k, 98 + 46 * k), (-211 - 30 * k, 98 + 46 * k)]) | fill("#39425a") for k in range(1)]
+wing_front = L([(56, 20), (-140, 156)], 2.8, "#f4f9ff")
+wing_back = L([(-168, 24), (-250, 152)], 2.4, "#ffa562") | glow(6, alpha("#ff7a30", 0.6))
+pod = G([(-22, 164), (-46, 150), (-96, 143), (-262, 142), (-284, 150), (-284, 178), (-262, 186), (-96, 185), (-46, 178)]) | fill(linear("#e3ebf6", "#8a98b2", "#454d64", "#a65f3e", angle=95))
+_pod = G([(-22, 164), (-46, 150), (-96, 143), (-262, 142), (-284, 150), (-284, 178), (-262, 186), (-96, 185), (-46, 178)])
+pod_plates = [B(rnd(i, 121, -284, -50), rnd(i, 122, 142, 182), rnd(i, 123, 10, 34), rnd(i, 124, 5, 11), alpha(["#ffffff", "#2b3246", "#77859f"][i % 3], 0.34)) * _pod for i in range(34)]
+pod_rings = [L([(x, 141), (x - 1, 187)], 2.2, "#262d41") * _pod for x in [-262, -216, -170, -98]]
+pod_stripe = B(-160, 142, 22, 45, "#e2552a") * _pod
+pod_intake = G([(-22, 164), (-46, 150), (-56, 164), (-46, 178)]) | fill(linear("#1a2032", "#55617c", angle=90))
+pod_coils = [B(-252 + 11 * k, 158, 6, 11, mix("#3aa0ff", "#c9f2ff", 0.5 + 0.5 * cyc(3, -k * 0.12))) | glow(7, alpha("#4aa8ff", 0.7)) for k in range(4)]
+pod_gun = [L([(-40, 164), (46, 163)], 4, "#4b556d"), L([(-40, 162.5), (46, 161.5)], 1.4, "#c7d2e4"), L([(30, 163), (50, 163)], 6, "#2b3246")]
+pod_low = L([(-46, 178), (-96, 185), (-262, 186), (-284, 178)], 2.4, "#ffb469") | glow(6, alpha("#ff7a30", 0.7))
+near_bell = bell(-322, 164, 17)
+nozzle_light = [D(_noz[i][0] - 14, _noz[i][1], _noz[i][2] * 2.6, "#8fdcff") | blur(20) | opacity(0.42 + 0.06 * cyc(6, i * 0.2)) for i in range(1, 4)]
+shock = [diamonds(1), diamonds(2), diamonds(3)]
+wing_lamp = D(-24, 164, 2.6, "#6affc0") | glow(12, "#2affa0") | opacity(0.4 + 0.6 * (1 if (p * 2 + 0.5) % 1 < 0.35 else 0))
+
+# ---- the hull is giving way: scraps and sparks torn off and dragged back
+def torn(i, q) = V(rnd(i, 131, -290, 40) - 420 * q, rnd(i, 132, -60, 70) - rnd(i, 133, 20, 170) * q * q)
+def tq(i) = (rnd(i, 134) + p * (1 + i % 2)) % 1
+sparks = [line([torn(i, tq(i)), torn(i, max(tq(i) - 0.035, 0))], w=rnd(i, 135, 1, 2.6)) | fill(mix("#fff6d8", "#ff7a2a", tq(i))) | glow(5, alpha("#ff8a3a", 0.8)) | opacity(clamp(1.3 * (1 - tq(i)), 0, 1)) for i in range(44)]
+scraps = [ngon(3 + i % 3, rnd(i, 136, 2.5, 6.5), rot=360 * (tq(i) + rand(i, seed=137)), at=torn(i + 60, tq(i))) | fill(["#8f9db6", "#e8803c", "#4b556d"][i % 3]) | opacity(clamp(4 * tq(i), 0, 1) * clamp(2 * (1 - tq(i)), 0, 1)) for i in range(20)]
+
+# ================================================================ foreground: rocks out of focus
+near_rock_rim = [poly(rockpts(40 + i, c, c[2], 0.7)) | fill("#8a4426") | blur(13) | opacity(0.7) for i, c in enumerate([(54 + 8 * cyc(1), 910, 150), (1596, 25 + 6 * cyc(1, 0.4), 104)])]
+near_rock = [poly(rockpts(40 + i, c, c[2], 0.7)) | fill("#0b0911") | blur(8) for i, c in enumerate([(50 + 8 * cyc(1), 916, 150), (1600, 22 + 6 * cyc(1, 0.4), 104)])]

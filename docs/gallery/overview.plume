@@ -1,35 +1,20 @@
 # The README's gallery, laid out by Plume. Run from docs/gallery: plume eval --out overview.png overview.plume
-canvas(1280, 926, bg="#f4f1f8")
-card_0 = rect(300, 250, r=10, at=(166, 141)) | fill("white")
-img_0 = image("app_icon.png", w=234, at=(166, 141))
-lab_0 = text("app icon", size=19, font="sans", at=(166, 286)) | fill("#4a4060")
-card_1 = rect(300, 250, r=10, at=(482, 141)) | fill("white")
-img_1 = image("plane_icon.png", w=234, at=(482, 141))
-lab_1 = text("paper plane icon", size=19, font="sans", at=(482, 286)) | fill("#4a4060")
-card_2 = rect(300, 250, r=10, at=(798, 141)) | fill("white")
-img_2 = image("sale.png", w=234, at=(798, 141))
-lab_2 = text("sale sticker", size=19, font="sans", at=(798, 286)) | fill("#4a4060")
-card_3 = rect(300, 250, r=10, at=(1114, 141)) | fill("white")
-img_3 = image("pizza.png", w=234, at=(1114, 141))
-lab_3 = text("pizza", size=19, font="sans", at=(1114, 286)) | fill("#4a4060")
-card_4 = rect(300, 250, r=10, at=(166, 443)) | fill("white")
-img_4 = image("poster.png", w=170, at=(166, 443))
-lab_4 = text("poster", size=19, font="sans", at=(166, 588)) | fill("#4a4060")
-card_5 = rect(300, 250, r=10, at=(482, 443)) | fill("white")
-img_5 = image("night_lamp.png", w=284, at=(482, 443))
-lab_5 = text("lit room", size=19, font="sans", at=(482, 588)) | fill("#4a4060")
-card_6 = rect(300, 250, r=10, at=(798, 443)) | fill("white")
-img_6 = image("landscape.png", w=284, at=(798, 443))
-lab_6 = text("landscape", size=19, font="sans", at=(798, 588)) | fill("#4a4060")
-card_7 = rect(300, 250, r=10, at=(1114, 443)) | fill("white")
-img_7 = image("donut.png", w=234, at=(1114, 443))
-lab_7 = text("donut chart", size=19, font="sans", at=(1114, 588)) | fill("#4a4060")
-card_8 = rect(616, 250, r=10, at=(324, 745)) | fill("white")
-img_8 = image("pencil.png", w=416, at=(324, 745))
-lab_8 = text("pencil and hatching", size=19, font="sans", at=(324, 890)) | fill("#4a4060")
-card_9 = rect(300, 250, r=10, at=(798, 745)) | fill("white")
-img_9 = image("pixel_potion.png", w=234, at=(798, 745))
-lab_9 = text("pixel art", size=19, font="sans", at=(798, 890)) | fill("#4a4060")
-card_10 = rect(300, 250, r=10, at=(1114, 745)) | fill("white")
-img_10 = image("sunset.png", w=284, at=(1114, 745))
-lab_10 = text("sunset", size=19, font="sans", at=(1114, 890)) | fill("#4a4060")
+# One row per kind: icons and stickers, scenes, then pencil, pixel art and a chart.
+canvas(1280, 846, bg="white")
+_h = 220
+def cx(c) = 154 + 324 * c
+def cy(r) = 114 + 284 * r
+def card(c, r, col, w=300) = rect(w, _h, r=12, at=(cx(c) + (w - 300) / 2, cy(r))) | fill(col)
+def name(s, c, r, w=300) = text(s, size=20, font="sans", at=(cx(c) + (w - 300) / 2, cy(r) + 136)) | fill("#4a4060")
+# pic: a picture on a card of its own background colour. full: a scene cropped to fill the card.
+def pic(f, w, c, r, dx=0) = image(f, w=w, at=(cx(c) + dx, cy(r)))
+def full(f, w, c, r) = image(f, w=w, at=(cx(c), cy(r))) * rect(300, _h, r=12, at=(cx(c), cy(r)))
+
+cards = [card(0, 0, "#e9edf3"), card(1, 0, "#f1edfb"), card(2, 0, "#fbf6ee"), card(3, 0, "#efe4d2"), card(0, 1, "#f2e8d5"), card(0, 2, "#ede8db", 624), card(2, 2, "#fff1e8"), card(3, 2, "#f3f6fa")]
+icons = [pic("app_icon.png", 212, 0, 0), pic("plane_icon.png", 190, 1, 0), pic("sale.png", 212, 2, 0), pic("pizza.png", 212, 3, 0)]
+poster = pic("poster.png", 156, 0, 1)
+scenes = [full("night_lamp.png", 350, 1, 1), full("landscape.png", 396, 2, 1), full("sunset.png", 382, 3, 1)]
+studies = pic("pencil.png", 380, 0, 2, 162)
+potion = pic("pixel_potion.png", 192, 2, 2)
+donut = image("donut.png", w=212, at=(cx(3), cy(2))) | blend("multiply")
+labels = [name("app icon", 0, 0), name("paper plane icon", 1, 0), name("sale sticker", 2, 0), name("pizza", 3, 0), name("poster", 0, 1), name("lit room", 1, 1), name("landscape", 2, 1), name("sunset", 3, 1), name("pencil and hatching", 0, 2, 624), name("pixel art", 2, 2), name("donut chart", 3, 2)]
