@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.4 (2026-12-22)
 
 - **Update notes:** once a day Plume asks GitHub, in the background, whether a newer release is
   out. If one is, the command line says so on stderr (at most once a day; `plume version`
