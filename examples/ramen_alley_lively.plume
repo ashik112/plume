@@ -1,5 +1,5 @@
 # The ramen alley with more life in it, drawn by Claude (Opus) with Plume: a 6 s loop (--frames 180 --fps 30).
-# docs/gallery/ramen_alley_lively.gif is --frames 90 --fps 15 --scale 0.5.
+# docs/gallery/ramen_alley_lively.gif is --frames 90 --fps 14 --scale 0.35.
 # To render in pieces: --set parts=3 --set part=0 (then 1, 2) --frames 60
 canvas(1600, 900, bg="#0a1230")
 render(frames=1, fps=20, vignette=0.35)
