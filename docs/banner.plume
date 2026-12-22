@@ -46,8 +46,8 @@ k14 = ln('  | inner(dy=-4, blur=6, color=(0.3, 0.3, 0.8, 0.35))', 641) | fill(_i
 k15 = ln('  | shadow(dy=6, blur=12, color=(0.1, 0.1, 0.4, 0.4))', 661.5) | fill(_ink)
 
 # ---- ... drawn and checked
-arrow = curve([(632, 478), (672, 448), (712, 446), (738, 456)], w=4) | fill(_mute)
-head = poly([(750, 460), (737, 446), (731, 464)]) | round(1.5) | fill(_mute)
+arrow = curve([(638, 484), (674, 454), (708, 449), (726, 455)], w=6) | fill("#4a4260")
+head = poly([(750, 464), (729, 439), (716, 467)]) | round(2) | fill("#4a4260")
 ms = text("65 ms", size=30, font="plume", weight=0.09, at=(694, 412)) | fill(_mute)
 
 frame = rect(300, 350, r=6, at=(906, 455)) | fill("white") | shadow(dy=10, blur=26, color="#d9cfbd")
