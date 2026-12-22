@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.3 (2026-12-22)
 
 - **Faster animations:** several frames are drawn at once, the cores shared out between them
   (fewer at a time when frames are big). A 72-frame piece of a busy space film went from 107 s

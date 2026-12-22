@@ -57,7 +57,7 @@ so Plume itself must be installed too; if it is missing, the skill tells Claude 
 /plugin install plume@plume
 ```
 
-**Claude Desktop** (macOS, Windows; from the next release): download `plume.mcpb` from
+**Claude Desktop** (macOS, Windows): download `plume.mcpb` from
 [Releases](https://github.com/ashik112/plume/releases/latest) and double-click it. It carries its
 own copy of Plume, so there is nothing else to install.
 

@@ -3,7 +3,7 @@
   "manifest_version": "0.3",
   "name": "plume",
   "display_name": "Plume",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Draw 2D pictures from short scripts: icons, scenes, pencil sketches, pixel art, sprites and GIFs.",
   "long_description": "Plume is a 2D illustration engine built for AI agents. Claude writes a short Plume script, checks it (Plume reports where every part is, how much of it shows and how readable its text is, and warns about likely mistakes), fixes it and renders PNG, SVG, GIF, APNG or a game sprite sheet. This bundle carries Plume itself, so there is nothing else to install.",
   "author": {
