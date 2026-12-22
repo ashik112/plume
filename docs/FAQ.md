@@ -56,7 +56,7 @@ tested and benchmarked on Windows; the CI and release workflows build and test i
 and Windows.
 
 **What are the system requirements?**
-Any 64-bit machine. The binary is about 1.5 MB and checking a typical picture takes a few
+Any 64-bit machine. The binary is about 1.7 MB and checking a typical picture takes a few
 milliseconds and a few megabytes of memory. No GPU, network, fonts or libraries are needed.
 
 **Which formats does Plume write? What is missing?**
@@ -77,7 +77,7 @@ a picture is a short script an agent can change by asking.
 **How does it compare with the other tools an agent could use?**
 See [bench/results/BENCH.md](../bench/results/BENCH.md): the same 20 pictures drawn with
 Plume, hand-written SVG in Chrome and in Inkscape, p5.js and Manim, plus 8 planted mistakes.
-Plume is 50 to 67 times faster, uses 15 to 116 times less memory and reports all 8 mistakes;
+Plume is 54 to 73 times faster, uses 16 to 120 times less memory and reports all 8 mistakes;
 the others report 1 each. In a test of Claude drawing ten everyday pictures with Plume and with
 hand-written SVG ([bench/agents/RESULTS.md](../bench/agents/RESULTS.md)), the pictures were
 equally good, and the SVG agents spent fewer tokens: when an agent can look at its picture,

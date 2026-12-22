@@ -1,13 +1,13 @@
 # Plume
 
-**A 2D illustration engine built for AI agents.** One 1.5 MB program that turns a short script
+**A 2D illustration engine built for AI agents.** One 1.7 MB program that turns a short script
 into checked shapes and finished pictures: PNG, SVG, GIF, APNG and game sprite sheets.
 
 You ask your agent (Claude Code, Codex, Cursor) for a picture in plain words. It writes a Plume
 script, reads Plume's report on every part, fixes what is wrong and hands you the files.
 
 - **Small:** one file, no dependencies: no GPU, browser, Python, fonts or libraries.
-- **Fast:** 21 ms from start to saved PNG, 50 to 67 times faster than the other tools tested.
+- **Fast:** 19 ms from start to saved PNG, 54 to 73 times faster than the other tools tested.
 - **Checked:** reports where every part is, how much of it shows and how readable its text is;
   it caught 8 of 8 planted mistakes, the other tools 1 each.
 - **Short scripts:** 1.4 to 2.5 times shorter than the same picture in the other tools.
@@ -175,10 +175,10 @@ pixel.
 
 | | Plume | Chrome + SVG | Inkscape | p5.js | Manim |
 |---|---|---|---|---|---|
-| Whole run (start, draw, save PNG) | **20.9 ms** | 1048 ms | 1356 ms | 1158 ms | 1400 ms |
-| Start-up (empty picture) | **13.7 ms** | 1001 ms | 1396 ms | 1188 ms | 1350 ms |
-| Peak memory | **7.0 MB** | 152 MB | 106 MB | 180 MB | 812 MB |
-| Program size | **1.34 MB** | 531 MB | 636 MB | 532 MB | 510 MB |
+| Whole run (start, draw, save PNG) | **19.2 ms** | 1048 ms | 1356 ms | 1158 ms | 1400 ms |
+| Start-up (empty picture) | **12.4 ms** | 1001 ms | 1396 ms | 1188 ms | 1350 ms |
+| Peak memory | **6.8 MB** | 152 MB | 106 MB | 180 MB | 812 MB |
+| Program size | **1.71 MB** | 531 MB | 636 MB | 532 MB | 510 MB |
 | Script size (words and symbols) | **97** | 243 | 243 | 133 | 187 |
 | Same picture as Plume (95%+ of pixels) | 20 of 20 | 19 of 20 | 19 of 20 | 20 of 20 | 20 of 20 |
 | Planted mistakes reported | **8 of 8** | 1 of 8 | 1 of 8 | 1 of 8 | 1 of 8 |
