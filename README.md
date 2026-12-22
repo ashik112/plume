@@ -6,7 +6,7 @@ APNG and game sprite sheets.
 
 [![Plume MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/ashik112/plume/badges/score.svg)](https://glama.ai/mcp/servers/ashik112/plume)
 
-<p align="center"><img src="docs/plume-banner.png" width="900" alt="Plume: a short app icon script, drawn in 65 ms and checked, next to pictures made with Plume (pizza, landscape, pencil portrait, pixel art, flower, sunset), and its numbers: 19 ms from start to PNG, 1.7 MB, 8 of 8 planted mistakes caught, scripts up to 2.5 times shorter"></p>
+![Plume: a short app icon script, drawn in 65 ms and checked, next to pictures made with Plume (pizza, landscape, pencil portrait, pixel art, flower, sunset), and its numbers: 19 ms from start to PNG, 1.7 MB, 8 of 8 planted mistakes caught, scripts up to 2.5 times shorter](docs/plume-banner.png)
 
 You ask your agent (Claude Code, Codex, Cursor) for a picture in plain words. It writes a Plume
 script, reads Plume's report on every part, fixes what is wrong and hands you the files.
@@ -19,7 +19,7 @@ script, reads Plume's report on every part, fixes what is wrong and hands you th
 
 ## Drawn by Claude Opus
 
-<p align="center"><img src="docs/gallery/ramen_alley_lively.gif" width="800" alt="A ramen stall in a rainy alley at night, animated: rain falls, the neon RAMEN sign flickers, the cook stirs a pot, a passer-by walks past with an umbrella, the lantern sways, and a cat looks up at the sign and washes its face, all reflected in the wet ground"></p>
+![A ramen stall in a rainy alley at night, animated: rain falls, the neon RAMEN sign flickers, the cook stirs a pot, a passer-by walks past with an umbrella, the lantern sways, and a cat looks up at the sign and washes its face, all reflected in the wet ground](docs/gallery/ramen_alley_lively.gif)
 
 A fresh Claude Opus agent drew this alley with Plume from one prompt in 3 minutes 10 seconds, from
 prompt to finished PNG and GIF: planning 58 s, writing the script 63 s, first draft 23 s, review
@@ -170,7 +170,7 @@ what an agent would otherwise use: hand-written SVG in headless Chrome and in In
 sketch in headless Chrome, and a Manim scene. Each was checked against Plume's picture pixel by
 pixel.
 
-<p align="center"><img src="bench/results/summary.png" width="820" alt="Benchmark: time to draw a picture, memory used, size on disk, script length, planted mistakes reported and pictures matching Plume's, for Plume, Chrome + SVG, Inkscape, p5.js and Manim"></p>
+![Benchmark: time to draw a picture, memory used, size on disk, script length, planted mistakes reported and pictures matching Plume's, for Plume, Chrome + SVG, Inkscape, p5.js and Manim](bench/results/summary.png)
 
 | | Plume | Chrome + SVG | Inkscape | p5.js | Manim |
 |---|---|---|---|---|---|
@@ -191,7 +191,7 @@ One fresh **Claude Opus 5.5** agent per tool was given a photo of a pencil drawi
 draw it as a 640 x 720 pencil picture, looking at its work as often as it liked (up to about 40
 tool calls).
 
-<p align="center"><img src="bench/agents/portrait/comparison.png" width="820" alt="The reference pencil drawing and the copies made with Plume, Inkscape, p5.js, Chrome + SVG and Manim"></p>
+![The reference pencil drawing and the copies made with Plume, Inkscape, p5.js, Chrome + SVG and Manim](bench/agents/portrait/comparison.png)
 
 | | Plume | Inkscape | p5.js | Chrome + SVG | Manim |
 |---|---|---|---|---|---|
@@ -258,7 +258,7 @@ every script and full results are in [bench/](bench); run it yourself with
 
 ## Examples
 
-<p align="center"><img src="docs/gallery/overview.png" width="820" alt="Examples: two app icons, a sale sticker, a pizza, a poster, a lit room, a landscape, a donut chart, pencil studies, a pixel-art potion and a sunset"></p>
+![Examples: two app icons, a sale sticker, a pizza, a poster, a lit room, a landscape, a donut chart, pencil studies, a pixel-art potion and a sunset](docs/gallery/overview.png)
 
 <p align="center"><img src="docs/gallery/weather.gif" width="420" alt="Animated weather icons: turning sun, drifting cloud, falling rain"> <img src="docs/gallery/hero.gif" width="150" alt="A game sprite: idle, walk and jump"> <img src="docs/gallery/pixel_hero.gif" width="150" alt="The same sprite as pixel art"></p>
 
