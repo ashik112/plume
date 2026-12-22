@@ -1,4 +1,4 @@
-# The README banner, drawn by Plume. Run from docs: plume eval --out banner.png banner.plume
+# The README banner, drawn by Plume. Run from docs: plume eval --out plume-banner.png banner.plume
 canvas(1680, 940, bg="#f6f1e7")
 
 _ink = "#2a2238"
