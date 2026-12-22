@@ -51,7 +51,8 @@ fill(paint, pattern=, color2=, scale=20, angle=0, seed=0, amount=1, opacity=): p
  linear(c1, c2, ..., angle=90 (0: left to right, 90: top to bottom), from=(x,y), to=(x,y), space=srgb|oklab, units=box|canvas)
  radial(c1, c2, ..., center=(0.5,0.5), r=0.5) conic(c1, ..., center=, angle=-90). A stop is a colour or (position, colour); box units are fractions 0..1 of the part's box
  pattern= noise grain stripes checker dots hatch cross waves wood marble cells paper brick scales streak: mixes the paint with color2 (default a lighter or darker shade); scale= feature size, angle= turns it
- streak: pencil graphite dragged along angle= (90: downward), clear between the streaks (color2 defaults to clear), scale=3; a gradient paint fades it
+ streak: pencil graphite dragged along angle= (90: downward), clear between the streaks (color2 defaults to clear), scale=3; a gradient paint fades it; it covers about
+  45% of the area, so alpha("#333", 0.5) greys white paper about 18% (a solid fill of it, 40%)
  mix(a,b,t=0.5) lighten(c,0.1) darken(c,0.1) saturate(c,x) hue(c,deg) alpha(c,a) gray(level)
  palette(name): sunset ocean forest pastel neon earth candy retro nordic autumn midnight mono spring desert (5 colours, dark to light or in harmony order)
 stroke(paint="#222", w=2, join=round|miter|bevel, cap=round|butt|square, dash=[on,off,...], align=center|inside|outside); stroke("none") removes it
@@ -62,7 +63,7 @@ z(n): drawing order (default 0, higher on top, equal z keeps script order). add 
 Pencil: pencil(w=, taper=(start,end) (default: each end thins over at most 6 widths; a closed outline keeps its weight), wobble=, tone=0.85, grain=0.5, passes=1, seed=0) redraws a line, curve or "plume"-font text along its centreline (any other part
  round its outline) as graphite: it swells, tapers to points, strays a little and catches the paper's tooth. taper=(0, 1): a lash or hair flick; passes=2 goes over it twice
  hatch(angle=45, tone=0.5, fade=90, cross=false|deg, w=1, gap=, len=, grain=0.5, seed=0) shades a part with rows of strokes, clipped to it; tone from 0 to 1 (light tones: fewer,
- lighter strokes); tone=(a, b) fades from a to b toward fade= degrees (90: top to bottom, as linear()); cross=true adds a layer at right angles; hatch again for another
+ lighter strokes; on white, tone 0.3 greys it about 7%, 0.5 about 16%, 1 about 43%); tone=(a, b) fades from a to b toward fade= degrees (90: top to bottom, as linear()); cross=true adds a layer at right angles; hatch again for another
  hatch(along=[(x,y), ...]): the strokes run alongside this line instead of in straight rows, bending with it; angle= is then unused
  Graphite grey unless the part has its own fill. curve([(x,y), (x,y,"corner"), ...]) and spline() keep a "corner" point sharp; line(pts, taper=) tapers a plain line
  SVG output embeds pencil parts as pictures
