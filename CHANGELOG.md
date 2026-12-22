@@ -46,6 +46,9 @@
   and `pixel_potion.plume` (a 32 x 32 icon).
 - **Tests:** 11 more regression scripts (72 in all), and tests for pencil and hatch rendering, pixel
   edges, palettes, sheets, GIF and SVG.
+- **Fixed:** small blurs. `blur(r)` under about 1.5, and soft edges as small (`feather(2)`, small
+  shadows and glows), did nothing or less than asked: three box passes of whole pixels rounded to
+  none. They now use a true Gaussian kernel.
 
 ## 0.1.0 (2026-12-21)
 

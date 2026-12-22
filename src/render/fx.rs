@@ -82,9 +82,41 @@ fn transpose(src: &[f32], dst: &mut [f32], w: usize, h: usize) {
     }
 }
 
+/// One pass of a true Gaussian kernel along rows (zero outside the buffer): for small sigmas,
+/// where boxes of whole pixels round to nothing.
+fn gauss_h(src: &[f32], dst: &mut [f32], w: usize, h: usize, k: &[f32]) {
+    let r = k.len() / 2;
+    for y in 0..h {
+        let row = &src[y * w..(y + 1) * w];
+        for x in 0..w {
+            let mut acc = 0.0f32;
+            for (i, kv) in k.iter().enumerate() {
+                let xx = x as i64 + i as i64 - r as i64;
+                if xx >= 0 && (xx as usize) < w {
+                    acc += row[xx as usize] * kv;
+                }
+            }
+            dst[y * w + x] = acc;
+        }
+    }
+}
+
 /// Gaussian blur of a single-channel buffer (zero outside it).
 pub fn blur_buf(buf: &mut Vec<f32>, w: usize, h: usize, sigma: f64) {
     if sigma < 0.2 || w == 0 || h == 0 {
+        return;
+    }
+    if sigma < 1.5 {
+        // Three boxes of whole pixels cannot make a blur this small (they round to none).
+        let r = (sigma * 3.0).ceil() as i64;
+        let mut k: Vec<f32> = (-r..=r).map(|i| (-(i * i) as f64 / (2.0 * sigma * sigma)).exp() as f32).collect();
+        let s: f32 = k.iter().sum();
+        k.iter_mut().for_each(|v| *v /= s);
+        let mut tmp = vec![0.0f32; buf.len()];
+        gauss_h(buf, &mut tmp, w, h, &k);
+        transpose(&tmp, buf, w, h);
+        gauss_h(buf, &mut tmp, h, w, &k);
+        transpose(&tmp, buf, h, w);
         return;
     }
     let radii = box_radii(sigma);
@@ -230,6 +262,22 @@ mod tests {
         m.a[10 * 20 + 10] = 1.0;
         let b = blur_mask(&m, 3.0);
         assert!((b.sum() - 1.0).abs() < 1e-3, "{}", b.sum());
+    }
+
+    #[test]
+    fn small_blurs_blur_too() {
+        // blur(0.8) and blur(1.1) did nothing: three boxes of whole pixels rounded to none.
+        let r = IRect { x0: 0, y0: 0, x1: 21, y1: 21 };
+        let mut m = Mask::empty(r);
+        m.a[10 * 21 + 10] = 1.0;
+        let mut last = 1.0;
+        for sigma in [0.3, 0.4, 0.55, 0.75, 1.0, 1.4, 1.6] {
+            let b = blur_mask(&m, sigma);
+            assert!((b.sum() - 1.0).abs() < 1e-3, "sigma {}: mass {}", sigma, b.sum());
+            let peak = b.a.iter().cloned().fold(0.0f32, f32::max);
+            assert!(peak < last - 0.01, "sigma {}: peak {} not below {}: it did not spread more", sigma, peak, last);
+            last = peak;
+        }
     }
 
     #[test]
