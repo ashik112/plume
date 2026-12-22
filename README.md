@@ -3,6 +3,8 @@
 **A 2D illustration engine built for AI agents.** One 1.7 MB program that turns a short script
 into checked shapes and finished pictures: PNG, SVG, GIF, APNG and game sprite sheets.
 
+<p align="center"><img src="docs/banner.png" width="900" alt="Plume: a short app icon script, drawn in 65 ms and checked, next to pictures made with Plume (pizza, landscape, pencil portrait, pixel art, flower, sunset), and its numbers: 19 ms from start to PNG, 1.7 MB, 8 of 8 planted mistakes caught, scripts up to 2.5 times shorter"></p>
+
 You ask your agent (Claude Code, Codex, Cursor) for a picture in plain words. It writes a Plume
 script, reads Plume's report on every part, fixes what is wrong and hands you the files.
 
@@ -11,8 +13,6 @@ script, reads Plume's report on every part, fixes what is wrong and hands you th
 - **Checked:** reports where every part is, how much of it shows and how readable its text is;
   it caught 8 of 8 planted mistakes, the other tools 1 each.
 - **Short scripts:** 1.4 to 2.5 times shorter than the same picture in the other tools.
-
-<p align="center"><img src="bench/results/summary.png" width="820" alt="Benchmark: time to draw a picture, memory used, size on disk, script length, planted mistakes reported and pictures matching Plume's, for Plume, Chrome + SVG, Inkscape, p5.js and Manim"></p>
 
 ## Install
 
@@ -173,6 +173,8 @@ The same 20 pictures, from a badge and a pie chart to a gear and a poster, drawn
 what an agent would otherwise use: hand-written SVG in headless Chrome and in Inkscape, a p5.js
 sketch in headless Chrome, and a Manim scene. Each was checked against Plume's picture pixel by
 pixel.
+
+<p align="center"><img src="bench/results/summary.png" width="820" alt="Benchmark: time to draw a picture, memory used, size on disk, script length, planted mistakes reported and pictures matching Plume's, for Plume, Chrome + SVG, Inkscape, p5.js and Manim"></p>
 
 | | Plume | Chrome + SVG | Inkscape | p5.js | Manim |
 |---|---|---|---|---|---|

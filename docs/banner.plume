@@ -1,0 +1,96 @@
+# The README banner, drawn by Plume. Run from docs: plume eval --out banner.png banner.plume
+canvas(1680, 940, bg="#f6f1e7")
+
+_ink = "#2a2238"
+_mute = "#625a74"
+_purple = "#6c3fd1"
+_pink = "#e8559a"
+_green = "#1f6e45"
+_rule = "#e2d9c8"
+_cw = 0.5495
+
+# ---- title, feather, what it is
+title = text("Plume", size=128, font="plume", weight=0.15, anchor="left", at=(60, 100)) | fill(_ink)
+_v = ellipse(24, 74) | taper(0.25) | cut(rect(34, 4, at=(16, -18), rot=-32)) | cut(rect(34, 4, at=(-16, 14), rot=32))
+vane = _v | rot(30) | move(510, 92) | fill(linear(_purple, _pink, angle=90))
+quill = line([(476, 160), (546, 30)], w=3) | fill("#f6f1e7")
+sub1 = text("A 2D illustration engine for AI agents", size=34, font="sans", anchor="left", at=(64, 196)) | fill(_ink)
+sub2 = text("One 1.7 MB program: a short script in, checked pictures out.", size=22, font="sans", anchor="left", at=(64, 240)) | fill(_mute)
+
+# ---- a script ... (examples/app_icon.plume, wrapped to fit; it renders the same picture)
+card = rect(568, 400, r=16, anchor="top_left", at=(60, 282)) | fill("white") | shadow(dy=10, blur=26, color="#d9cfbd")
+fname = text("app_icon.plume", size=15, font="mono", anchor="left", at=(86, 312)) | fill(_mute)
+crule = rect(516, 1.5, anchor="top_left", at=(86, 328)) | fill(_rule)
+_d = 14.5 * _cw
+def ln(s, y, x=86) = text(s, size=14.5, font="mono", anchor="left", at=(x, y))
+k0 = ln('canvas(512, 512)', 354) | fill(_ink)
+k1n = ln('_c', 374.5) | fill(_purple)
+k1 = ln(' = (256, 256)', 374.5, 86 + 2 * _d) | fill(_ink)
+k2n = ln('backdrop', 395) | fill(_purple)
+k2 = ln(' = rect(512, 512, anchor="top_left")', 395, 86 + 8 * _d) | fill(_ink)
+k3 = ln('  | fill("#e9edf3")', 415.5) | fill(_ink)
+k4n = ln('tile', 436) | fill(_purple)
+k4 = ln(' = rect(400, 400, r=92, at=_c)', 436, 86 + 4 * _d) | fill(_ink)
+k5 = ln('  | fill(linear("#5ee7df", "#4f7cff", "#7a4dff", angle=60))', 456.5) | fill(_ink)
+k6 = ln('  | bevel(18, depth=0.8)', 477) | fill(_ink)
+k7 = ln('  | shadow(dy=18, blur=40, color=(0.15, 0.2, 0.5, 0.45))', 497.5) | fill(_ink)
+k8n = ln('shine', 518) | fill(_purple)
+k8 = ln(' = ellipse(170, 90, at=(256, 150))', 518, 86 + 5 * _d) | fill(_ink)
+k9 = ln('  | intersect(rect(400, 400, r=92, at=_c))', 538.5) | fill(_ink)
+k10 = ln('  | fill(linear((1, 1, 1, 0.45), (1, 1, 1, 0), angle=90))', 559) | fill(_ink)
+k11n = ln('bolt', 579.5) | fill(_purple)
+k11 = ln(' = poly([(280, 110), (170, 280), (250, 280), (225, 405),', 579.5, 86 + 4 * _d) | fill(_ink)
+k12 = ln('  (345, 225), (265, 225)]) | round(8) | move(0, -2)', 600) | fill(_ink)
+k13 = ln('  | fill("white")', 620.5) | fill(_ink)
+k14 = ln('  | inner(dy=-4, blur=6, color=(0.3, 0.3, 0.8, 0.35))', 641) | fill(_ink)
+k15 = ln('  | shadow(dy=6, blur=12, color=(0.1, 0.1, 0.4, 0.4))', 661.5) | fill(_ink)
+
+# ---- ... drawn and checked
+arrow = curve([(642, 478), (674, 442), (714, 440), (746, 462)], w=4) | pencil(tone=0.8, seed=3)
+head = line([(722, 446), (748, 464), (718, 474)], w=4) | pencil(tone=0.8, seed=5)
+ms = text("65 ms", size=30, font="plume", weight=0.09, at=(694, 412)) | fill(_mute)
+
+frame = rect(300, 350, r=6, at=(906, 455)) | fill("white") | shadow(dy=10, blur=26, color="#d9cfbd")
+pic = image("gallery/app_icon.png", w=270, at=(906, 435))
+cap = text("app_icon.png", size=24, font="plume", weight=0.08, at=(906, 600)) | fill(_mute)
+rep1 = text("4 parts, all on the canvas", size=15, font="mono", at=(906, 662)) | fill(_green)
+rep2 = text("no warnings", size=15, font="mono", at=(906, 688)) | fill(_green)
+# ---- real pictures, as a loose stack of prints
+def off(c, dy, r) = polar(abs(dy), (90 if dy > 0 else 270) + r, c=c)
+_c2 = (1135, 178)
+f2 = rect(190, 218, r=4, at=_c2, rot=-8) | fill("white") | shadow(dy=6, blur=16, color="#d9cfbd")
+i2 = image("gallery/pizza.png", w=170, at=off(_c2, -12, -8), rot=-8)
+t2 = text("pizza", size=20, font="plume", weight=0.08, at=off(_c2, 89, -8), rot=-8) | fill(_mute)
+_c3 = (1546, 166)
+f3 = rect(236, 178, r=4, at=_c3, rot=7) | fill("white") | shadow(dy=6, blur=16, color="#d9cfbd")
+i3 = image("gallery/landscape.png", w=214, at=off(_c3, -14, 7), rot=7)
+t3 = text("landscape", size=20, font="plume", weight=0.08, at=off(_c3, 70, 7), rot=7) | fill(_mute)
+_c4 = (1120, 480)
+f4 = rect(180, 208, r=4, at=_c4, rot=6) | fill("white") | shadow(dy=6, blur=16, color="#d9cfbd")
+i4 = image("gallery/pixel_potion.png", w=160, at=off(_c4, -12, 6), rot=6)
+t4 = text("pixel art", size=20, font="plume", weight=0.08, at=off(_c4, 84, 6), rot=6) | fill(_mute)
+_c5 = (1572, 468)
+f5 = rect(160, 226, r=4, at=_c5, rot=-6) | fill("white") | shadow(dy=6, blur=16, color="#d9cfbd")
+i5 = image("gallery/flower.png", w=140, at=off(_c5, -12, -6), rot=-6)
+t5 = text("flower", size=20, font="plume", weight=0.08, at=off(_c5, 94, -6), rot=-6) | fill(_mute)
+_c6 = (1346, 600)
+f6 = rect(282, 200, r=4, at=_c6, rot=3) | fill("white") | shadow(dy=6, blur=16, color="#d9cfbd")
+i6 = image("gallery/sunset.png", w=258, at=off(_c6, -14, 3), rot=3)
+t6 = text("sunset", size=20, font="plume", weight=0.08, at=off(_c6, 80, 3), rot=3) | fill(_mute)
+_c1 = (1350, 326)
+f1 = rect(250, 312, r=4, at=_c1, rot=-3) | fill("white") | shadow(dy=8, blur=20, color="#cfc4b0")
+i1 = image("../bench/agents/portrait/plume_latest/picture.png", w=222, at=off(_c1, -14, -3), rot=-3)
+t1 = text("pencil", size=20, font="plume", weight=0.08, at=off(_c1, 136, -3), rot=-3) | fill(_mute)
+
+# ---- the numbers
+brule = rect(1560, 1.5, anchor="top_left", at=(60, 738)) | fill(_rule)
+divs = rect(1.5, 92, at=[(450, 812), (840, 812), (1230, 812)]) | fill(_rule)
+n1 = text("19 ms", size=58, font="plume", weight=0.13, at=(255, 796)) | fill(_purple)
+c1 = text("from start to saved PNG", size=20, font="sans", at=(255, 846)) | fill(_mute)
+n2 = text("1.7 MB", size=58, font="plume", weight=0.13, at=(645, 796)) | fill(_purple)
+c2 = text("one file, no dependencies", size=20, font="sans", at=(645, 846)) | fill(_mute)
+n3 = text("8 of 8", size=58, font="plume", weight=0.13, at=(1035, 796)) | fill(_purple)
+c3 = text("planted mistakes caught", size=20, font="sans", at=(1035, 846)) | fill(_mute)
+n4 = text("2.5x", size=58, font="plume", weight=0.13, at=(1425, 796)) | fill(_purple)
+c4 = text("shorter scripts, at most", size=20, font="sans", at=(1425, 846)) | fill(_mute)
+foot = text("CLI  ·  MCP server  ·  agent skill          PNG  ·  SVG  ·  GIF  ·  APNG  ·  sprite sheets", size=18, font="sans", at=(840, 902)) | fill(_mute)
