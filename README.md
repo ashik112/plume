@@ -15,14 +15,16 @@ script, reads Plume's report on every part, fixes what is wrong and hands you th
   it caught 8 of 8 planted mistakes, the other tools 1 each.
 - **Short scripts:** 1.4 to 2.5 times shorter than the same picture in the other tools.
 
-## Drawn by Claude Opus in 3 minutes
+## Drawn by Claude Opus
 
-<p align="center"><img src="docs/gallery/ramen_alley.gif" width="800" alt="A ramen stall in a rainy alley at night, animated: rain falls, the neon RAMEN sign flickers, steam rises from a bowl, a cat sits under the awning, and it all reflects in the wet ground"></p>
+<p align="center"><img src="docs/gallery/ramen_alley_lively.gif" width="800" alt="A ramen stall in a rainy alley at night, animated: rain falls, the neon RAMEN sign flickers, the cook stirs a pot, a passer-by walks past with an umbrella, the lantern sways, and a cat looks up at the sign and washes its face, all reflected in the wet ground"></p>
 
-A fresh Claude Opus agent drew this with Plume from one prompt, with no touch-ups, in 3 minutes
-10 seconds from prompt to finished PNG and GIF: planning 58 s, writing the script 63 s, first
-draft 23 s, review and fixes 24 s, rendering the PNG and 40-frame GIF 12 s, final check 10 s.
-[The script](examples/ramen_alley.plume) · [full-size still](docs/gallery/ramen_alley.png)
+A fresh Claude Opus agent drew this alley with Plume from one prompt in 3 minutes 10 seconds, from
+prompt to finished PNG and GIF: planning 58 s, writing the script 63 s, first draft 23 s, review
+and fixes 24 s, rendering 12 s, final check 10 s. Then it gave the scene more life: the cook, a
+passer-by, a swaying lantern and a cat that washes its face. No touch-ups.
+[The script](examples/ramen_alley_lively.plume) · [the first version](examples/ramen_alley.plume) ·
+[full-size still](docs/gallery/ramen_alley.png)
 
 ## Install
 
@@ -265,7 +267,8 @@ one-line request, in the [agent test](bench/agents).
 - **Pictures:** [app_icon](examples/app_icon.plume) · [plane_icon](examples/plane_icon.plume) ·
   [sale](examples/sale.plume) · [pizza](examples/pizza.plume) · [poster](examples/poster.plume) ·
   [night_lamp](examples/night_lamp.plume) · [landscape](examples/landscape.plume) ·
-  [donut](examples/donut.plume) · [sunset](examples/sunset.plume) · [ramen_alley](examples/ramen_alley.plume)
+  [donut](examples/donut.plume) · [sunset](examples/sunset.plume) · [ramen_alley](examples/ramen_alley.plume) ·
+  [ramen_alley_lively](examples/ramen_alley_lively.plume)
 - **Pencil and pixel art (new in 0.2):** [pencil](examples/pencil.plume) ·
   [pixel_potion](examples/pixel_potion.plume) · [pixel_hero](examples/pixel_hero.plume)
 - **Animation and sprites:** [weather](examples/weather.plume) (GIF) ·
