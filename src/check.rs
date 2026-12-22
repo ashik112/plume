@@ -198,6 +198,9 @@ pub fn check(scene: &mut Scene) -> (Vec<PartReport>, Vec<Hidden>) {
     let masks: Vec<raster::Mask> = sils.iter().map(|r| raster::rasterize(r, k, full)).collect();
     let fw = full.w();
     let mut reports = Vec::with_capacity(n);
+    // Empty parts and parts off the canvas: told per object after the loop.
+    let (mut empty, mut off, mut most_off) = (Vec::new(), Vec::new(), Vec::new());
+    let objects = Objects::new(scene.parts.iter().map(|(n, _)| &**n));
     for (i, (name, p)) in scene.parts.iter().enumerate() {
         let area = p.region.area();
         let bbox = p.region.bbox();
@@ -213,16 +216,9 @@ pub fn check(scene: &mut Scene) -> (Vec<PartReport>, Vec<Hidden>) {
             0.0
         };
         if p.region.is_empty() && p.style.stroke.is_none() {
-            warnings.push(format!("part '{}' is empty: nothing to draw", name));
+            empty.push(i);
         } else if outside > 0.999 {
-            warnings.push(format!(
-                "part '{}' is off the canvas: its box {}..{} misses the canvas 0..({}, {})",
-                name,
-                fmt_pt(bbox.min),
-                fmt_pt(bbox.max),
-                fmt(s.width),
-                fmt(s.height)
-            ));
+            off.push(i);
         } else if outside > 0.5 && !p.text.is_some() {
             let c = bbox.center();
             let hint = if c.x.abs() < bbox.w() * 0.25 && c.y.abs() < bbox.h() * 0.25 {
@@ -230,7 +226,11 @@ pub fn check(scene: &mut Scene) -> (Vec<PartReport>, Vec<Hidden>) {
             } else {
                 ""
             };
-            warnings.push(format!("part '{}' is mostly off the canvas ({}% outside, box {}..{}){}", name, (outside * 100.0).round(), fmt_pt(bbox.min), fmt_pt(bbox.max), hint));
+            if hint.is_empty() {
+                most_off.push(i);
+            } else {
+                warnings.push(format!("part '{}' is mostly off the canvas ({}% outside, box {}..{}){}", name, (outside * 100.0).round(), fmt_pt(bbox.min), fmt_pt(bbox.max), hint));
+            }
         } else if p.text.is_some() && outside > 0.001 {
             warnings.push(format!("text '{}' runs off the canvas ({}% outside); move it in or make it smaller", name, (outside * 100.0).round()));
         }
@@ -248,6 +248,40 @@ pub fn check(scene: &mut Scene) -> (Vec<PartReport>, Vec<Hidden>) {
             text: p.text.as_ref().map(|t| t.text.clone()),
             contrast: None,
         });
+    }
+    let name = |i: &usize| scene.parts[*i].0.to_string();
+    for (obj, members, parts) in objects.group(empty.iter().map(name)) {
+        let k = parts.len();
+        warnings.push(match (members, k) {
+            (1, _) => format!("part '{}' is empty: nothing to draw", parts[0]),
+            (m, k) if k == m => format!("{} of '{obj}' are empty: nothing to draw", all_of(m)),
+            (m, 1) => format!("1 of the {m} parts of '{obj}' is empty, nothing to draw: '{}'", parts[0]),
+            (m, k) => format!("{k} of the {m} parts of '{obj}' are empty, nothing to draw: {}", quoted_s(&parts, 8)),
+        });
+    }
+    let canvas_size = format!("0..({}, {})", fmt(s.width), fmt(s.height));
+    for (obj, members, parts) in objects.group(off.iter().map(name)) {
+        let k = parts.len();
+        warnings.push(if k == 1 {
+            let b = reports.iter().find(|r| r.name == parts[0]).map(|r| r.bbox).unwrap_or(Rect::EMPTY);
+            format!("part '{}' is off the canvas: its box {}..{} misses the canvas {canvas_size}", parts[0], fmt_pt(b.min), fmt_pt(b.max))
+        } else if k == members {
+            format!("{} of '{obj}' are off the canvas {canvas_size}", all_of(members))
+        } else {
+            format!("{k} of the {members} parts of '{obj}' are off the canvas {canvas_size}: {}", quoted_s(&parts, 8))
+        });
+    }
+    for (obj, members, parts) in objects.group(most_off.iter().map(name)) {
+        let r: Vec<&PartReport> = parts.iter().filter_map(|p| reports.iter().find(|r| r.name == *p)).collect();
+        let pct = |x: f64| (x * 100.0).round();
+        if let [one] = r[..] {
+            warnings.push(format!("part '{}' is mostly off the canvas ({}% outside, box {}..{})", one.name, pct(one.outside), fmt_pt(one.bbox.min), fmt_pt(one.bbox.max)));
+            continue;
+        }
+        let (lo, hi) = r.iter().fold((f64::MAX, 0.0f64), |(lo, hi), x| (lo.min(x.outside), hi.max(x.outside)));
+        let k = parts.len();
+        let who = if k == members { format!("{} of '{obj}' are", all_of(k)) } else { format!("{k} of the {members} parts of '{obj}' are") };
+        warnings.push(format!("{who} mostly off the canvas ({}% to {}% outside): {}", pct(lo), pct(hi), quoted_s(&parts, 8)));
     }
 
     // Visibility. The parts that do not show are warned about by the caller, which can look at
@@ -348,17 +382,40 @@ pub fn check(scene: &mut Scene) -> (Vec<PartReport>, Vec<Hidden>) {
         }
         (g > 1e-6 && a.intersection(b).is_empty() && seam_shows(&hides, &sils, i, j, lim, tol, &zone)).then_some(g)
     });
-    for (&(i, j), g) in cand.iter().zip(gaps) {
-        if let Some(g) = g {
-            warnings.push(format!(
-                "parts '{}' and '{}' almost touch (gap {}): a hairline of background shows between them; overlap them or move one away",
-                scene.parts[i].0,
-                scene.parts[j].0,
-                fmt(g)
-            ));
+    // One line per object that almost touches several parts: a nebula over a random star field
+    // is one finding, not twenty. The object in the most pairs goes first.
+    let mut left: Vec<(usize, usize, f64)> = cand.iter().zip(gaps).filter_map(|(&(i, j), g)| g.map(|g| (i, j, g))).collect();
+    let obj = |i: usize| objects.of(&scene.parts[i].0).to_string();
+    let pair = |&(i, j, _): &(usize, usize, f64)| format!("'{}' and '{}'", scene.parts[i].0, scene.parts[j].0);
+    while !left.is_empty() {
+        let mut count: Vec<(String, usize)> = Vec::new();
+        for &(i, j, _) in &left {
+            let (a, b) = (obj(i), obj(j));
+            for o in if a == b { vec![a] } else { vec![a, b] } {
+                match count.iter_mut().find(|c| c.0 == o) {
+                    Some(c) => c.1 += 1,
+                    None => count.push((o, 1)),
+                }
+            }
         }
-    }
-    if !s.canvas_set && !scene.parts.is_empty() {
+        let (top, n) = count.into_iter().fold((String::new(), 0), |best, c| if c.1 > best.1 { c } else { best });
+        if n < 2 {
+            for one in left.drain(..) {
+                warnings.push(format!("parts {} almost touch (gap {}): a hairline of background shows between them; overlap them or move one away", pair(&one), fmt(one.2)));
+            }
+            break;
+        }
+        let (mine, rest): (Vec<_>, Vec<_>) = left.into_iter().partition(|&(i, j, _)| obj(i) == top || obj(j) == top);
+        left = rest;
+        let (lo, hi) = mine.iter().fold((f64::MAX, 0.0f64), |(lo, hi), x| (lo.min(x.2), hi.max(x.2)));
+        let gaps = if fmt(lo) == fmt(hi) { format!("gap {}", fmt(lo)) } else { format!("gaps {} to {}", fmt(lo), fmt(hi)) };
+        let who = if objects.of(&top) == top && !scene.parts.iter().any(|(p, _)| list_base(p) == Some(top.as_str())) { format!("part '{top}' almost touches") } else { format!("parts of '{top}' almost touch") };
+        let mut list: Vec<String> = mine.iter().take(4).map(pair).collect();
+        if mine.len() > 4 {
+            list.push(format!("and {} more", mine.len() - 4));
+        }
+        warnings.push(format!("{who} other parts in {} places ({gaps}): {}; a hairline of background shows at each; overlap them or move them apart", mine.len(), list.join(", ")));
+    }    if !s.canvas_set && !scene.parts.is_empty() {
         let all = scene.parts.iter().fold(Rect::EMPTY, |r, (_, p)| r.union(&p.region.bbox()));
         if !all.is_empty() && (all.max.x > s.width || all.max.y > s.height) {
             warnings.push(format!("no canvas(): using 800 x 600, but the parts reach ({}, {}); call canvas(w, h)", fmt(all.max.x), fmt(all.max.y)));
@@ -461,6 +518,52 @@ fn list_base(name: &str) -> Option<&str> {
     (!base.is_empty() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then_some(base)
 }
 
+/// The scene's objects: each list's name with how many parts it has.
+struct Objects(std::collections::HashMap<String, usize>);
+
+impl Objects {
+    fn new<'a>(names: impl Iterator<Item = &'a str>) -> Objects {
+        let mut m = std::collections::HashMap::new();
+        for n in names {
+            if let Some(b) = list_base(n) {
+                *m.entry(b.to_string()).or_insert(0) += 1;
+            }
+        }
+        Objects(m)
+    }
+
+    /// The object a part belongs to: its list's name, or the part itself.
+    fn of<'a>(&self, name: &'a str) -> &'a str {
+        match list_base(name) {
+            Some(b) if self.0.get(b).is_some_and(|&n| n > 1) => b,
+            _ => name,
+        }
+    }
+
+    /// Parts grouped by object, in order: (object, its number of parts, these parts).
+    fn group(&self, names: impl Iterator<Item = String>) -> Vec<(String, usize, Vec<String>)> {
+        let mut out: Vec<(String, usize, Vec<String>)> = Vec::new();
+        for n in names {
+            let obj = self.of(&n).to_string();
+            let members = if obj == n { 1 } else { self.0[&obj] };
+            match out.iter_mut().find(|g| g.0 == obj) {
+                Some(g) => g.2.push(n),
+                None => out.push((obj, members, vec![n])),
+            }
+        }
+        out
+    }
+}
+
+/// ll 4 parts, or oth parts.
+fn all_of(n: usize) -> String {
+    if n == 2 { "both parts".to_string() } else { format!("all {n} parts") }
+}
+
+fn quoted_s(names: &[String], most: usize) -> String {
+    quoted(&names.iter().map(|s| s.as_str()).collect::<Vec<_>>(), most)
+}
+
 /// The warnings for parts that do not show, one line per object: a part, or the parts of a list
 /// (`bars_2`, `bars_3` of `bars`). Whole objects that do not show come first, the biggest first:
 /// those are the likeliest mistakes. Then objects that lose some of their parts, by the share
@@ -550,8 +653,8 @@ pub fn hidden_warnings(hidden: &[Hidden], parts: &[(&str, f64)], animated: bool,
         let by = if covers.is_empty() { format!("parts drawn after {it} cover {it}") } else { format!("{} drawn after {it} cover{} {it}", quoted(covers, 3), if covers.len() == 1 { "s" } else { "" }) };
         let none = g.hidden.iter().all(|h| h.visible < 0.005);
         let what = match (k >= n, none) {
-            (true, true) => format!("all {n} parts of '{}' do not show at all", g.object),
-            (true, false) => format!("all {n} parts of '{}' do not show or barely show", g.object),
+            (true, true) => format!("{} of '{}' do not show at all", all_of(n), g.object),
+            (true, false) => format!("{} of '{}' do not show or barely show", all_of(n), g.object),
             (false, _) => format!("{k} of the {n} parts of '{}' {does} not show", g.object),
         };
         let names: Vec<&str> = g.hidden.iter().map(|h| h.name.as_str()).collect();

@@ -8,7 +8,10 @@
   well the rest shows, so gaps in something that otherwise shows clearly rank above a face of
   something mostly covered anyway. The last line names every remaining object, and `--full`
   lists them all one by one.
-- **Updating while an agent runs Plume works:** on Windows the installer sets the running
+- **The other warnings group the same way:** empty parts, parts off the canvas or mostly off
+  it get one line per object ("16 of the 70 parts of 'dust' are off the canvas"), and parts
+  that almost touch get one line per object that almost touches several ("parts of 'nebula'
+  almost touch other parts in 7 places"). A 1,000-part scene went from 122 lines to 29.- **Updating while an agent runs Plume works:** on Windows the installer sets the running
   `plume.exe` aside (as `plume-<version>.old.exe`, deleted by the next update) instead of
   failing; on macOS and Linux it moves the new file into place instead of copying over the
   running one.

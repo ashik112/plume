@@ -1,0 +1,11 @@
+# Empty parts, parts off the canvas and near misses get one line per object, not one per part.
+canvas(400, 300)
+dots = [circle(3, at=(-50 - 20 * i, 100)) for i in range(5)] + [circle(3, at=(100 + 20 * i, 100)) for i in range(3)] | fill("#fff")
+halves = [rect(20, 20, at=(60 + 40 * i, 200)) * rect(20, 20, at=(60 + 40 * i, 260)) for i in range(4)] | fill("#888")
+glow = rect(400, 40, at=(200, 20)) | fill("#224")
+specks = [circle(2, at=(40 + 60 * i, 42.4)) for i in range(4)] | fill("#ff0")
+# check: warning ~ "5 of the 8 parts of 'dots' are off the canvas 0..(400, 300): 'dots_0', 'dots_1', 'dots_2', 'dots_3', 'dots_4'"
+# check: warning ~ "all 4 parts of 'halves' are empty: nothing to draw"
+# check: warning ~ "part 'glow' almost touches other parts in 4 places"
+# check: no warning ~ "part 'dots_"
+# check: no warning ~ "part 'halves_"
