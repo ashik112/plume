@@ -1,6 +1,6 @@
 ---
 name: plume
-description: Draw 2D pictures with Plume, a headless illustration engine: icons, stickers, posters, scenes, pencil sketches, pixel art, sprite sheets and animated GIFs, from a short script. Use when asked to make a picture, icon, illustration, sketch, sprite or animation, or to copy a reference picture. If the plume binary is missing, this skill says how to install it.
+description: "Draw 2D pictures with Plume, a headless illustration engine: icons, stickers, posters, scenes, pencil sketches, pixel art, sprite sheets and animated GIFs, from a short script. Use when asked to make a picture, icon, illustration, sketch, sprite or animation, or to copy a reference picture. If the plume binary is missing, this skill tells the user how to install it."
 ---
 
 # Drawing with Plume
@@ -10,18 +10,34 @@ pencil, the pitfalls and an example that runs as is. Read `plume spec look`, `pe
 `anim`, `more` (curves, text, warps, queries) or `cli` only when you need them. Through MCP the
 same steps are the tools `spec`, `eval` and `render` (it shows you the picture).
 
-If `plume` is not found and there are no Plume MCP tools, install it, after telling the user
-(one file, no Rust needed; `PLUME_NO_SKILL=1` skips saving a second copy of this skill):
+## Check that Plume is there
 
-- Linux, macOS: `curl -fsSL https://raw.githubusercontent.com/ashik112/plume/main/tools/install.sh | PLUME_NO_SKILL=1 sh`
-- Windows, in PowerShell: `$env:PLUME_NO_SKILL=1; irm https://raw.githubusercontent.com/ashik112/plume/main/tools/install.ps1 | iex`
+Before drawing, run `plume version`, or look for the Plume MCP tools (`spec`, `eval`, `render`).
+If either is there, go on to the loop. If neither is, stop and ask the user to install Plume
+themselves, one of these two ways. Do not download or run an installer for them.
 
-Until a new terminal has `plume` on PATH, use the full path the installer prints. Plume's MCP
-tools (the Claude Code plugin sets them up) come after the user restarts the agent, on Windows
-from a new terminal; if `/mcp` still shows plume as failed, Reconnect it there.
+**A pinned release.** Plume 0.2.6 is one file, from
+https://github.com/ashik112/plume/releases/tag/v0.2.6. The user downloads the one for their
+machine and compares its SHA-256 with this table before running it:
 
-If Plume adds a note that a newer version is out, pass it on to the user, and update only if
-they say so.
+| File | SHA-256 |
+|---|---|
+| `plume-linux-x86_64` | `8990f9fcca110ee372453c8bd744e529f956b1860dfcc017c63ba9b8cdcac786` |
+| `plume-linux-arm64` | `46d5a6ddff5bb32704439ee1f16e941d95dfffc49c23f57877f302bfa3ebbddb` |
+| `plume-macos-arm64` | `74026896e87ae153543535cea58424df7d92de33917998e201c8df19444ffd2c` |
+| `plume-macos-x86_64` | `41cea1da3492b420a0aee0d44397e7e7b15c599be8b5d418e054bb2b052d0845` |
+| `plume-windows-x86_64.exe` | `d335fb5544263ad5c47bc5bd77174fc9343b75fa24af59ca90b2ff72a3c9c336` |
+
+`shasum -a 256 <file>` (macOS), `sha256sum <file>` (Linux) or `Get-FileHash <file>` (PowerShell)
+prints it. If it differs, delete the file. If it matches, rename it to `plume` (`plume.exe` on
+Windows), make it executable (`chmod +x plume` on Linux and macOS) and put it in a folder on PATH.
+
+**The MCP server.** With that binary in place, the user adds `plume mcp` to their agent as a stdio
+MCP server and restarts the agent. Setup for each client:
+https://github.com/ashik112/plume/blob/v0.2.6/docs/MCP.md
+
+If Plume adds a note that a newer version is out, tell the user and leave the update to them: do
+not run the command in the note.
 
 ## The loop
 
