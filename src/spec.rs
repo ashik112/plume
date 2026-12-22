@@ -106,7 +106,7 @@ Warps: wobble(amp=2, scale=30, seed=0) hand-drawn edges; wave(amp, len, axis=y, 
  round(r, corners=all|convex|concave); offset(d, join=round|miter|bevel): grow or shrink; outline(w, align=center|inside|outside): the ring along the edge
 Copies: around(n, center=(0,0), angle=360) for petals, rays and teeth; array(n, dx, dy); grid(nx, ny, dx, dy); at=[points] on any shape; union([parts]) one part from a list
 Queries: area(p) bbox(p) center(p) width(p) height(p) left(p) right(p) top(p) bottom(p) pieces(p) holes(p) gap(a,b) contains(p,(x,y)); print(...) writes to "log"
-Lists: a list of parts assigned to a name draws as name_0, name_1, ...; | op on a list applies to each; enumerate reversed sorted any all; no dicts or slices: [xs[i] for i in range(0, len(xs), 2)]
+Lists: a list of parts assigned to a name draws as name_0, name_1, ...; | op on a list applies to each, lists inside it too ([top, legs] | move(10, 0)); enumerate reversed sorted any all; no dicts or slices: [xs[i] for i in range(0, len(xs), 2)]
 
 @cli
 plume eval [--json|--full] [--out f.png|.svg|.gif|.apng]... [--preview] [--ascii[=COLS]] [--scale S] [--frames N] [--fps F] [--sheet] [--set name=value]... [--under ref.png[@x,y[,w]]] [--zoom x,y,w[,h]] [script|-]

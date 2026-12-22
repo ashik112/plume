@@ -1557,7 +1557,40 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
         };
     }
     let eval_ms = ms(t0);
-    let reports = check::check(&mut scene);
+    let first = scene.warnings.len();
+    let (reports, mut hidden) = check::check(&mut scene);
+    // A part hidden in frame 0 of an animation may come into view later: look at a few more
+    // frames, and warn only about the parts that show in none of them.
+    let mut looked = vec![0];
+    if frames > 1 && !hidden.is_empty() {
+        // The middle frame first: it differs most from frame 0, so it often settles it alone.
+        let mut more: Vec<usize> = Vec::new();
+        for f in [frames / 2, frames / 4, 3 * frames / 4] {
+            if f > 0 && f < frames && !more.contains(&f) {
+                more.push(f);
+            }
+        }
+        for f in more {
+            let Ok(sc) = eval(frame_opts(f, tol)) else { break };
+            let h = check::hidden(&sc);
+            hidden.retain_mut(|x| match h.iter().find(|y| y.name == x.name) {
+                Some(y) => {
+                    x.visible = x.visible.max(y.visible);
+                    true
+                }
+                // Gone from this frame: it still does not show.
+                None => !sc.parts.iter().any(|(n, _)| **n == *x.name),
+            });
+            looked.push(f);
+            if hidden.is_empty() {
+                break;
+            }
+        }
+    }
+    looked.sort_unstable();
+    // These lead: a whole part nobody sees is the likeliest mistake.
+    let hw: Vec<String> = check::hidden_warnings(&hidden, frames > 1, &looked).into_iter().filter(|w| !scene.warnings.contains(w)).collect();
+    scene.warnings.splice(first..first, hw);
     if let Some(n) = pixel {
         check::pixel_check(&mut scene, n);
     }

@@ -1,0 +1,10 @@
+# An animation: a part behind the wall in frame 0 that comes out later is fine; one hidden in
+# every frame looked at is warned about, with the frames named.
+canvas(300, 200)
+render(frames=24)
+ball = circle(20, at=(60 + 200 * t, 100)) | fill("red")
+dot = circle(5, at=(40, 40)) | fill("blue")
+wall = rect(120, 200, anchor="top_left") | fill("gray")
+# check: no warning ~ "'ball'"
+# check: warning ~ "part 'dot' does not show at all in any of the frames checked (0, 6, 12, 18)"
+# check: warning ~ "adds nothing to the animation"

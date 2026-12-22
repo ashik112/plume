@@ -7,6 +7,16 @@
   always) and the MCP server adds the note to its first tool result of a session, with the one
   line that updates it, so the agent can tell its user. Nothing is sent but that request.
   `PLUME_NO_UPDATE_CHECK=1` or a CI environment turns it off.
+- **Hidden-part warnings are grouped and ranked:** parts that the same part covers share one
+  line ("4 parts do not show at all: ...; 'front' drawn after them covers them"), the group with
+  the biggest part comes first, and past six lines the smallest share a last one. They now lead
+  the warnings. A room with 29 such lines now has 6, the biggest hidden things on top.
+- **Animations are checked beyond frame 0:** a part hidden in frame 0 is looked for in the
+  middle and quarter frames too, and warned about only if it shows in none of them. The busy
+  black-hole film went from 147 hidden-part warnings to none (its eval takes about 2 s longer);
+  a part that never shows is still caught.
+- **An op on a list reaches lists inside it:** `[top, legs] | move(10, 0)` moves the top and
+  every leg, where it used to fail with "works on a part, not a list".
 
 ## 0.2.3 (2026-12-22)
 

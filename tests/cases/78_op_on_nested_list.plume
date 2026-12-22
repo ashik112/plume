@@ -1,0 +1,8 @@
+# An op on a list reaches the lists inside it: a table top and its legs move as one.
+canvas(200, 200)
+_legs = [rect(6, 40, at=(60 + 80 * i, 140)) for i in range(2)]
+table = [rect(120, 10, at=(100, 115)), _legs] | move(10, 0) | fill("brown")
+# check: parts.table_0.bbox_min.0 ~ 50
+# check: parts.table_1.bbox_min.0 ~ 67
+# check: parts.table_2.bbox_min.0 ~ 147
+# check: no warnings

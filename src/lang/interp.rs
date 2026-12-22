@@ -450,20 +450,31 @@ impl Interp {
                 self.tick(*pos)?;
                 let b = self.eval(base)?;
                 let (mut p, k) = self.eval_args(args)?;
-                // Ops apply to each part of a list.
-                if let Value::List(l) = &b {
-                    if l.iter().all(|v| matches!(v, Value::Part(_))) && !l.is_empty() && builtins::is_part_op(name) {
-                        let mut out = Vec::with_capacity(l.len());
-                        for v in l.iter() {
-                            let mut pp = vec![v.clone()];
-                            pp.extend(p.iter().cloned());
-                            out.push(self.call(name, pp, k.clone(), *pos)?);
-                        }
-                        return Ok(Value::list(out));
-                    }
+                // Ops apply to each part of a list, and of lists inside it (a table and its legs),
+                // keeping the nesting.
+                if matches!(b, Value::List(_)) && all_parts(&b) && builtins::is_part_op(name) {
+                    return self.each_part(&b, name, &p, &k, *pos);
                 }
                 p.insert(0, b);
                 self.call(name, p, k, *pos)
+            }
+        }
+    }
+
+    /// Applies op `name` to every part in `v`, a part or a list (of lists) of parts.
+    fn each_part(&mut self, v: &Value, name: &Rc<str>, p: &[Value], k: &[(Rc<str>, Value)], pos: Pos) -> Result<Value, Error> {
+        match v {
+            Value::List(l) => {
+                let mut out = Vec::with_capacity(l.len());
+                for x in l.iter() {
+                    out.push(self.each_part(x, name, p, k, pos)?);
+                }
+                Ok(Value::list(out))
+            }
+            _ => {
+                let mut pp = vec![v.clone()];
+                pp.extend(p.iter().cloned());
+                self.call(name, pp, k.to_vec(), pos)
             }
         }
     }
@@ -706,6 +717,15 @@ fn num_op(op: &str, a: f64, b: f64) -> Result<Value, String> {
         ">=" => Value::Bool(a >= b),
         _ => return Err(format!("unknown operator {}", op)),
     })
+}
+
+/// A part, or a list (of lists) of parts with at least one in it.
+fn all_parts(v: &Value) -> bool {
+    match v {
+        Value::Part(_) => true,
+        Value::List(l) => !l.is_empty() && l.iter().all(all_parts),
+        _ => false,
+    }
 }
 
 pub fn equal(a: &Value, b: &Value) -> bool {

@@ -1,0 +1,10 @@
+# Parts that the same part covers share one warning, after the bigger hidden part.
+canvas(400, 300)
+monitor = rect(80, 60, at=(120, 120)) | fill("#333")
+back = [rect(30, 30, at=(250 + 10 * i, 150)) for i in range(4)] | fill("#888")
+front = rect(120, 80, at=(265, 150)) | fill("#aaa")
+pc = rect(100, 90, at=(120, 125)) | fill("#222")
+# check: warning ~ "part 'monitor' does not show at all: 'pc' drawn after it covers all of it"
+# check: warning ~ "4 parts do not show at all: 'back_0', 'back_1', 'back_2', 'back_3'; 'front' drawn after them covers them"
+# check: warning ~ "if not, delete them"
+# check: no warning ~ "part 'back_"
