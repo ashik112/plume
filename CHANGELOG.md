@@ -22,6 +22,9 @@
 - **Pencil streaks:** `fill(..., pattern="streak", angle=)` fills a shape with graphite dragged
   along a direction, with the paper showing between the streaks. Fade it with a gradient for
   pencil hair.
+- **Scan:** `plume scan ref.png@x,y[,w] [--rows a..b/step] [--cols a,b]` lists where the reference's
+  lines cross each row and column, in canvas units, with the reference placed as `--under` places
+  it. An agent copying a picture draws through measured points instead of guessed ones.
 - **Feather:** `| feather(r)` fades a fill or a hatch out over `r` units inside its outline, so a
   patch of shading has no hard edge. Unlike `blur()`, the texture inside stays sharp and nothing
   spreads past the outline.

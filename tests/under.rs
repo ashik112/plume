@@ -107,3 +107,24 @@ fn lines_off_the_reference_are_named_with_how_far() {
     assert!(line.contains("12 near ("), "the worst stretch, 12 off: {}", line);
     assert!(!line.contains("on_it"), "{}", line);
 }
+
+#[test]
+fn scan_lists_where_the_reference_lines_cross() {
+    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("scan");
+    std::fs::create_dir_all(&d).unwrap();
+    // Lines at x = 30 (2 wide) and x = 70 (8 wide), and along y = 80; a broad grey wash is no line.
+    let reference = d.join("ref.png");
+    let src = "canvas(120, 120, bg=\"white\")\nwash = rect(30, 30, at=(100, 30)) | fill(\"#c8c8c8\")\na = line([(30, 0), (30, 120)], w=2) | fill(\"#333\")\nb = line([(70, 0), (70, 120)], w=8) | fill(\"#333\")\nc = line([(0, 80), (120, 80)], w=2) | fill(\"#333\")";
+    let r = go(src, vec![reference.clone()], None);
+    assert!(r.ok, "{}", r.text);
+    // Placed 10 units right: the lines read 10 more.
+    let t = plume::run::scan(&format!("{}@10,0", reference.display()), Some("20,30"), Some("50"), std::path::Path::new(".")).unwrap();
+    let row = t.lines().find(|l| l.starts_with("y 20:")).unwrap_or_else(|| panic!("{}", t));
+    assert_eq!(row, "y 20: 40 80(8)", "{}", t);
+    let col = t.lines().find(|l| l.starts_with("x 50:")).unwrap_or_else(|| panic!("{}", t));
+    assert_eq!(col, "x 50: 80", "{}", t);
+    // Ranges, and a clear error for nonsense.
+    let t = plume::run::scan(&format!("{}@0,0", reference.display()), Some("10..30/10"), None, std::path::Path::new(".")).unwrap();
+    assert_eq!(t.lines().filter(|l| l.starts_with("y ")).count(), 3, "{}", t);
+    assert!(plume::run::scan(&format!("{}@0,0", reference.display()), Some("a..b"), None, std::path::Path::new(".")).is_err());
+}

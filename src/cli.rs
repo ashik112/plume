@@ -149,6 +149,36 @@ pub fn main() -> i32 {
             }
         }
         "mcp" => crate::mcp::serve(),
+        "scan" => {
+            // plume scan ref.png@x,y[,w] [--rows a,b|a..b/step] [--cols ...]
+            let (mut spec, mut rows, mut cols) = (None, None, None);
+            let mut it = rest.iter();
+            while let Some(a) = it.next() {
+                match a.as_str() {
+                    "--rows" => rows = it.next().cloned(),
+                    "--cols" => cols = it.next().cloned(),
+                    s if s.starts_with("--") => {
+                        eprintln!("error: scan takes ref.png@x,y[,w], --rows and --cols, not {}", s);
+                        return 1;
+                    }
+                    s => spec = Some(s.to_string()),
+                }
+            }
+            let Some(spec) = spec else {
+                eprintln!("error: scan needs the reference: plume scan ref.png@x,y[,w] [--rows 100..300/10] [--cols 200,250]");
+                return 1;
+            };
+            match crate::run::scan(&spec, rows.as_deref(), cols.as_deref(), Path::new(".")) {
+                Ok(t) => {
+                    print!("{}", t);
+                    0
+                }
+                Err(e) => {
+                    eprintln!("error: {}", e);
+                    1
+                }
+            }
+        }
         "eval" | "render" => {
             let o = match parse_opts(rest) {
                 Ok(o) => o,
@@ -164,7 +194,7 @@ pub fn main() -> i32 {
             eval(o)
         }
         other => {
-            let cmds = ["eval", "render", "spec", "mcp", "version"];
+            let cmds = ["eval", "render", "scan", "spec", "mcp", "version"];
             let hint = crate::lang::value::closest(other, cmds.iter().copied()).map(|h| format!("; did you mean '{}'?", h)).unwrap_or_default();
             // A script path as the first word: treat it as `eval`.
             if Path::new(other).extension().is_some_and(|e| e == "plume") {

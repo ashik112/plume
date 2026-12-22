@@ -103,7 +103,7 @@ Lists: a list of parts assigned to a name draws as name_0, name_1, ...; | op on 
 
 @cli
 plume eval [--json|--full] [--out f.png|.svg|.gif|.apng]... [--preview] [--ascii[=COLS]] [--scale S] [--frames N] [--fps F] [--sheet] [--set name=value]... [--under ref.png[@x,y[,w]]] [script|-]
-plume eval [options] --out-dir DIR [--ext png|svg|gif|apng]... [--variant "a=1;b=2"]... a.plume b.plume ...   plume render --out f.png script   plume spec [topic]   plume mcp   plume version
+plume eval [options] --out-dir DIR [--ext png|svg|gif|apng]... [--variant "a=1;b=2"]... a.plume b.plume ...   plume render --out f.png script   plume scan ref.png@x,y   plume spec [topic]   plume mcp   plume version
  --json: {"ok","elapsed_ms","canvas","parts":{name:{area,bbox_min,bbox_max}}} to 4 digits; a part adds pieces if not 1, holes if any, visible (0..1) if partly hidden,
   outside (0..1) if partly off the canvas, text and contrast for text; then lights, warnings, log, written. Error: {"ok":false,"error":"line L col C: ..."}
  --full: every field, exact (verts, perimeter, fill, eval_ms). --preview: 400 px on the long side. --ascii: a text picture, one letter per part, top part wins
@@ -113,6 +113,8 @@ plume eval [options] --out-dir DIR [--ext png|svg|gif|apng]... [--variant "a=1;b
   an "under:" report naming the areas off most in tone, and the line parts lying farthest from the reference's lines: how many units, and where (a guide, not warnings to clear). The reference's top-left sits at canvas (x, y), w units wide (default: 1 unit per pixel). Never part of the picture itself
  --zoom x,y,w[,h]: see small things up close (an eye, an ear). Each --out NAME.png also writes NAME.zoom.png: the window from canvas (x, y), w by h units, about 480 px
   on its long side; with --under, three panels: the reference, your picture, and both (red over grey). The under: report averages big areas; zoom to judge detail
+ plume scan ref.png@x,y[,w] [--rows 100..400/10] [--cols 200,320]: measured positions to draw through. Lists, in canvas units (the reference placed as --under places
+  it), the x of every reference line crossing each row and the y of every line crossing each column ("475(10)": a line 10 wide); default: every 20 units
  Batch: several scripts, --out-dir, --ext or --variant run each script (and each variant, on top of --set) in one process, writing DIR/<stem>.<ext>
   (DIR/<stem>_<k>.<ext> for variant k; --ext defaults to png) and one JSON line each with "script" (and "set") first. A failing one does not stop the rest; any failure exits 1
  plume mcp: an MCP server on stdio with the tools spec, eval and render (render shows the picture)

@@ -102,5 +102,7 @@ this to explore a few options, then choose one.
   `p.under.png` (your marks in red over the reference in grey) and `p.diff.png` (red where yours
   is darker, blue where lighter), and reports the line parts lying farthest from the reference's
   lines, by how many units and where. `--zoom x,y,w[,h]` writes `p.zoom.png`, that window
-  enlarged beside the reference. Details: `plume spec cli`. `curve()` rounds off between its
-  points, so to follow a line closely give it a point every 10 to 20 units along it.
+  enlarged beside the reference. `plume scan ref.png@x,y --rows 100..400/10` lists where the
+  reference's lines cross each row, in canvas units: draw through those points. Details:
+  `plume spec cli`. `curve()` rounds off between its points, so to follow a line closely give it
+  a point every 10 to 20 units along it.

@@ -361,12 +361,10 @@ fn trace_over(r: &RefPic, pic: &[u8], pw: usize, ph: usize, s: f64) -> Result<Tr
 /// The reference's lines are its pixels clearly darker than their surroundings; a line part is a
 /// pencil line or a part thin enough to be a stroke. Each is measured along its length to the
 /// nearest reference line, so a part that follows some other line nearby reads as close.
-fn line_offsets(r: &RefPic, scene: &Scene, rpaper: f64) -> Vec<String> {
-    const FAR: f32 = 40.0;
-    let (cw, ch) = (scene.settings.width, scene.settings.height);
-    // One cell per canvas unit, coarser for a huge canvas.
-    let c = (cw.max(ch) / 1200.0).max(1.0);
-    let (w, h) = ((cw / c).ceil().max(1.0) as usize, (ch / c).ceil().max(1.0) as usize);
+/// The reference's lines on a grid of `w` x `h` cells `c` canvas units across, from canvas (0, 0):
+/// for each cell, whether the reference is there and whether a line is. A line is graphite clearly
+/// darker than what is round it (so broad shading is not one), or graphite nearly black.
+fn ref_lines(r: &RefPic, rpaper: f64, c: f64, w: usize, h: usize) -> (Vec<bool>, Vec<bool>) {
     let mut dark = vec![0.0f32; w * h];
     let mut known = vec![false; w * h];
     for y in 0..h {
@@ -379,8 +377,98 @@ fn line_offsets(r: &RefPic, scene: &Scene, rpaper: f64) -> Vec<String> {
     }
     let mut soft = dark.clone();
     crate::render::fx::blur_buf(&mut soft, w, h, 2.0 / c);
+    let line = (0..w * h).map(|i| known[i] && (dark[i] > 0.25 && dark[i] - soft[i] > 0.12 || dark[i] > 0.6)).collect();
+    (line, known)
+}
+
+/// `plume scan ref.png@x,y[,w]`: where the reference's lines cross rows and columns of the canvas,
+/// in canvas units, placed as `--under` places it: measured positions to draw through instead of
+/// guessed ones. `rows` and `cols` are "a,b,c" or "a..b/step"; with neither, every 20 units.
+pub fn scan(under: &str, rows: Option<&str>, cols: Option<&str>, base: &Path) -> Result<String, String> {
+    let u = parse_under(&format!("{}", under), base).map_err(|e| e.replace("--under", "scan"))?;
+    let r = load_ref(&u).map_err(|e| e.replace("--under", "scan"))?;
+    // The reference's extent on the canvas, from canvas (0, 0).
+    let (x1, y1) = (r.x + r.w as f64 / r.k, r.y + r.h as f64 / r.k);
+    if x1 <= 0.0 || y1 <= 0.0 {
+        return Err(format!("scan: the reference lies left of or above the canvas (it ends at {}, {}); check @x,y", fmt(x1), fmt(y1)));
+    }
+    let c = (x1.max(y1) / 2400.0).max(0.5);
+    let (w, h) = ((x1 / c).ceil() as usize, (y1 / c).ceil() as usize);
+    let lums: Vec<f64> = r.lum.clone();
+    let rpaper = paper_of(&lums, &vec![true; lums.len()]);
+    let (line, _) = ref_lines(&r, rpaper, c, w, h);
+    let list = |s: Option<&str>, end: f64, what: &str| -> Result<Vec<f64>, String> {
+        let s = match s {
+            Some(s) => s.trim(),
+            None => return Ok((0..).map(|k| k as f64 * 20.0).take_while(|v| *v < end).collect()),
+        };
+        if let Some((a, rest)) = s.split_once("..") {
+            let (b, step) = rest.split_once('/').unwrap_or((rest, "10"));
+            let p = |v: &str| v.trim().parse::<f64>().map_err(|_| format!("scan: --{} {}: give a,b,c or a..b/step", what, s));
+            let (a, b, step) = (p(a)?, p(b)?, p(step)?);
+            if !(step > 0.0) || !(b >= a) || (b - a) / step > 2000.0 {
+                return Err(format!("scan: --{} {}: a..b/step needs a <= b and a step above 0, at most 2000 lines", what, s));
+            }
+            return Ok((0..).map(|k| a + k as f64 * step).take_while(|v| *v <= b + 1e-9).collect());
+        }
+        s.split(',').map(|v| v.trim().parse::<f64>().map_err(|_| format!("scan: --{} {}: give a,b,c or a..b/step", what, s))).collect()
+    };
+    let (rs, cs) = match (rows, cols) {
+        (None, None) => (list(None, y1, "rows")?, list(None, x1, "cols")?),
+        _ => (if rows.is_some() { list(rows, y1, "rows")? } else { Vec::new() }, if cols.is_some() { list(cols, x1, "cols")? } else { Vec::new() }),
+    };
+    // The centres of the line runs along one row (or column) of cells.
+    let runs = |n: usize, cell: &dyn Fn(usize) -> bool| -> String {
+        let mut out = Vec::new();
+        let mut start: Option<usize> = None;
+        for i in 0..=n {
+            let on = i < n && cell(i);
+            match (on, start) {
+                (true, None) => start = Some(i),
+                (false, Some(s)) => {
+                    let (centre, width) = ((s + i) as f64 * 0.5 * c, (i - s) as f64 * c);
+                    out.push(if width > 3.0 { format!("{}({})", fmt(centre.round()), fmt(width.round())) } else { fmt(centre.round()) });
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+        if out.is_empty() { "-".into() } else { out.join(" ") }
+    };
+    let mut text = format!(
+        "reference lines in canvas units ({} at {}, {}): each row lists the x of every line crossing it, each column the y; (n) is a line's width when over 3\n",
+        u.file.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default(),
+        fmt(u.x),
+        fmt(u.y)
+    );
+    for y in rs {
+        let cy = (y / c).floor();
+        if cy < 0.0 || cy >= h as f64 {
+            continue;
+        }
+        let cy = cy as usize;
+        text.push_str(&format!("y {}: {}\n", fmt(y), runs(w, &|i| line[cy * w + i])));
+    }
+    for x in cs {
+        let cx = (x / c).floor();
+        if cx < 0.0 || cx >= w as f64 {
+            continue;
+        }
+        let cx = cx as usize;
+        text.push_str(&format!("x {}: {}\n", fmt(x), runs(h, &|i| line[i * w + cx])));
+    }
+    Ok(text)
+}
+
+fn line_offsets(r: &RefPic, scene: &Scene, rpaper: f64) -> Vec<String> {
+    const FAR: f32 = 40.0;
+    let (cw, ch) = (scene.settings.width, scene.settings.height);
+    // One cell per canvas unit, coarser for a huge canvas.
+    let c = (cw.max(ch) / 1200.0).max(1.0);
+    let (w, h) = ((cw / c).ceil().max(1.0) as usize, (ch / c).ceil().max(1.0) as usize);
+    let (line, known) = ref_lines(r, rpaper, c, w, h);
     // Distance to the nearest line cell: two chamfer passes.
-    let mut dist: Vec<f32> = (0..w * h).map(|i| if dark[i] > 0.25 && dark[i] - soft[i] > 0.12 { 0.0 } else { FAR }).collect();
+    let mut dist: Vec<f32> = (0..w * h).map(|i| if line[i] { 0.0 } else { FAR }).collect();
     let d2 = std::f32::consts::SQRT_2;
     for y in 0..h {
         for x in 0..w {
