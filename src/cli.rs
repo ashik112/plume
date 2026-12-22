@@ -125,7 +125,23 @@ fn read_script(path: &str) -> Result<(String, PathBuf, String), String> {
 pub fn main() -> i32 {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cmd = args.first().map(|s| s.as_str()).unwrap_or("");
-    let rest = if args.is_empty() { &args[..] } else { &args[1..] };
+    if cmd == "mcp" {
+        return crate::mcp::serve();
+    }
+    // A newer release: looked for once a day, noted on stderr at most once a day
+    // (`plume version` always says).
+    let look = crate::update::start();
+    let code = command(cmd, &args);
+    crate::update::settle(look);
+    let note = if matches!(cmd, "version" | "--version" | "-V") { crate::update::newer().map(|v| crate::update::message(&v)) } else { crate::update::note_once_a_day() };
+    if let Some(n) = note {
+        eprintln!("note: {}", n);
+    }
+    code
+}
+
+fn command(cmd: &str, args: &[String]) -> i32 {
+    let rest = if args.is_empty() { args } else { &args[1..] };
     match cmd {
         "" | "help" | "-h" | "--help" => {
             print!("{}", usage());
@@ -148,7 +164,6 @@ pub fn main() -> i32 {
                 }
             }
         }
-        "mcp" => crate::mcp::serve(),
         "scan" => {
             // plume scan ref.png@x,y[,w] [--rows a,b|a..b/step] [--cols ...]
             let (mut spec, mut rows, mut cols) = (None, None, None);
@@ -200,7 +215,7 @@ pub fn main() -> i32 {
             let hint = crate::lang::value::closest(other, cmds.iter().copied()).map(|h| format!("; did you mean '{}'?", h)).unwrap_or_default();
             // A script path as the first word: treat it as `eval`.
             if Path::new(other).extension().is_some_and(|e| e == "plume") {
-                return match parse_opts(&args) {
+                return match parse_opts(args) {
                     Ok(o) => eval(o),
                     Err(e) => {
                         eprintln!("error: {}", e);

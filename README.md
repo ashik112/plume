@@ -89,6 +89,10 @@ More in [docs/MCP.md](docs/MCP.md).
 
 </details>
 
+**Updates:** once a day Plume asks GitHub whether a newer release is out (that one request is all
+it sends). If one is, it adds a short note with the line that updates it, so your agent can tell
+you. `PLUME_NO_UPDATE_CHECK=1` turns this off.
+
 ## How an agent uses it
 
 Every `eval` reports each part and warns about likely mistakes, before anyone looks at the

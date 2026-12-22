@@ -272,10 +272,23 @@ fn respond(out: &mut impl Write, id: &Json, res: Result<Json, (i64, String)>) {
     let _ = out.flush();
 }
 
+/// Adds a text block to a tool result.
+fn add_text(r: &mut Json, s: String) {
+    if let Json::Obj(fields) = r {
+        if let Some((_, Json::Arr(content))) = fields.iter_mut().find(|(k, _)| k == "content") {
+            content.push(text_content(s));
+        }
+    }
+}
+
 pub fn serve() -> i32 {
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     let assets = Rc::new(RefCell::new(Assets::default()));
+    // A newer release (looked for once a day) is noted once per session, in a tool result,
+    // where the agent sees it and can tell the user.
+    crate::update::detach(crate::update::start());
+    let mut noted = false;
     for line in stdin.lock().lines() {
         let line = match line {
             Ok(l) => l,
@@ -322,7 +335,14 @@ pub fn serve() -> i32 {
             "tools/call" => {
                 let name = params.get("name").and_then(|n| n.as_str()).unwrap_or("");
                 let args = params.get("arguments").cloned().unwrap_or(Json::obj());
-                Ok(call_tool(name, &args, &assets))
+                let mut r = call_tool(name, &args, &assets);
+                if !noted {
+                    if let Some(v) = crate::update::newer() {
+                        add_text(&mut r, format!("Note for the user: {}", crate::update::message(&v)));
+                        noted = true;
+                    }
+                }
+                Ok(r)
             }
             _ => Err((-32601, format!("method not found: {}", method))),
         };

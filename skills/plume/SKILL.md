@@ -20,6 +20,9 @@ Until a new terminal has `plume` on PATH, use the full path the installer prints
 tools (the Claude Code plugin sets them up) come after the user restarts the agent, on Windows
 from a new terminal; if `/mcp` still shows plume as failed, Reconnect it there.
 
+If Plume adds a note that a newer version is out, pass it on to the user, and update only if
+they say so.
+
 ## The loop
 
 1. Write the script (`.plume`). Canvas units, **y down**, degrees clockwise. Shapes are centred

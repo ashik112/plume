@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Update notes:** once a day Plume asks GitHub, in the background, whether a newer release is
+  out. If one is, the command line says so on stderr (at most once a day; `plume version`
+  always) and the MCP server adds the note to its first tool result of a session, with the one
+  line that updates it, so the agent can tell its user. Nothing is sent but that request.
+  `PLUME_NO_UPDATE_CHECK=1` or a CI environment turns it off.
+
 ## 0.2.3 (2026-12-22)
 
 - **Faster animations:** several frames are drawn at once, the cores shared out between them
