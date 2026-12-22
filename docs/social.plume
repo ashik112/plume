@@ -1,0 +1,23 @@
+# The repo's social preview (1280 x 640), drawn by Plume. Run from docs:
+# plume eval --out plume-social.png social.plume
+canvas(1280, 640, bg="#070c22")
+
+_ink = "#f4f1ff"
+_mute = "#b4c0e6"
+
+# The ramen alley Claude Opus drew, full height on the right; a dark fade on the left for the words.
+alley = image("gallery/ramen_alley.png", w=1138, at=(711, 320))
+fade = rect(760, 640, anchor="top_left", at=(0, 0)) | fill(linear(alpha("#070c22", 0.97), alpha("#070c22", 0.86), alpha("#070c22", 0), angle=0))
+
+# Name and feather
+title = text("Plume", size=120, font="plume", weight=0.15, anchor="left", at=(60, 176)) | fill(_ink)
+_v = ellipse(22, 68) | taper(0.25) | cut(rect(32, 4, at=(15, -17), rot=-32)) | cut(rect(32, 4, at=(-15, 13), rot=32))
+vane = _v | rot(30) | move(478, 168) | fill(linear("#8a63ff", "#ff5fae", angle=90))
+quill = line([(446, 230), (510, 110)], w=2.5) | fill(alpha("#f4f1ff", 0.85))
+
+# What it is
+sub1 = text("A 2D illustration engine", size=38, font="sans", anchor="left", at=(64, 280)) | fill(_ink)
+sub2 = text("for AI agents, in pure Rust", size=38, font="sans", anchor="left", at=(64, 328)) | fill(_ink)
+credit1 = text("Claude Opus drew this alley with Plume", size=24, font="sans", anchor="left", at=(64, 410)) | fill(_mute)
+credit2 = text("in 3 minutes, from one prompt.", size=24, font="sans", anchor="left", at=(64, 444)) | fill(_mute)
+url = text("github.com/ashik112/plume", size=22, font="mono", anchor="left", at=(64, 580)) | fill(_mute)
