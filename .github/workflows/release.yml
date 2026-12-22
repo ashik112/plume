@@ -114,3 +114,11 @@ jobs:
           notes=$(awk '/^## /{n++} n==1' CHANGELOG.md | tail -n +2)
           gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "Plume $tag" --latest \
             --notes "$notes"
+
+  # Then the new version's listing in the official MCP Registry.
+  registry:
+    needs: release
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/registry.yml
