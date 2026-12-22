@@ -1,16 +1,41 @@
 name: release
 
-# Push a tag like v0.1.0: every platform is built and tested, then the binaries and their
-# SHA256SUMS are published as a GitHub release.
+# Every push to the release branch builds Plume for Linux, macOS and Windows, tests it, and
+# publishes the binaries and their SHA256SUMS as a GitHub release tagged with the version in
+# Cargo.toml. Bump that version (and the CHANGELOG heading) before each release:
+#   git checkout release && git merge main && git push
 on:
   push:
-    tags: ["v*"]
+    branches: [release]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          tag="v$ver"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $tag already exists. Bump the version in Cargo.toml."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: version
     strategy:
       fail-fast: true
       matrix:
@@ -18,18 +43,23 @@ jobs:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
             name: plume-linux-x86_64
+            native: true
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
-            name: plume-linux-aarch64
+            name: plume-linux-arm64
+            native: true
           - os: macos-latest
             target: aarch64-apple-darwin
             name: plume-macos-arm64
-          - os: macos-13
+            native: true
+          - os: macos-latest
             target: x86_64-apple-darwin
             name: plume-macos-x86_64
+            native: false
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             name: plume-windows-x86_64.exe
+            native: true
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +70,7 @@ jobs:
         if: contains(matrix.target, 'musl')
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - name: test
+        if: matrix.native
         run: cargo test --release
       - name: build
         shell: bash
@@ -53,14 +84,17 @@ jobs:
           else
             cp target/${{ matrix.target }}/release/plume dist/${{ matrix.name }}
           fi
-          ./dist/${{ matrix.name }} version
+      - name: check the binary
+        if: matrix.native
+        shell: bash
+        run: ./dist/${{ matrix.name }} version
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
           path: dist/${{ matrix.name }}
 
   release:
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -74,5 +108,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          tag="${{ needs.version.outputs.tag }}"
           notes=$(awk '/^## /{n++} n==1' CHANGELOG.md | tail -n +2)
-          gh release create "${{ github.ref_name }}" dist/* --title "Plume ${{ github.ref_name }}" --notes "$notes"
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "Plume $tag" --latest \
+            --notes "$notes"

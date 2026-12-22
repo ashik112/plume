@@ -36,7 +36,8 @@ Make a 64 px adventurer sprite: idle 4 frames, walk 8, jump 6. One sprite sheet 
 <details>
 <summary><b>Install it yourself</b></summary>
 
-The installer builds Plume (it needs [Rust](https://rustup.rs)), puts it on your PATH and saves
+Ready-made binaries for Linux, macOS and Windows are on the
+[Releases](https://github.com/ashik112/plume/releases) page. Or build it: the installer builds Plume (it needs [Rust](https://rustup.rs)), puts it on your PATH and saves
 the agent skill for Claude Code.
 
 ```sh

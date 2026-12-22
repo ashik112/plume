@@ -5,3 +5,4 @@
 bench/out
 bench/runner/target
 .claude/worktrees/
+__pycache__/

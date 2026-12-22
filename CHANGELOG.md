@@ -1,7 +1,11 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-22)
 
+- **AGPL-3.0-or-later:** Plume is licensed under the GNU Affero General Public License, version
+  3 or later.
+- **Release builds:** every push to the `release` branch builds Plume for Linux (x86_64,
+  ARM64), macOS (Apple Silicon, Intel) and Windows and publishes them as a GitHub release.
 - **Spec and skill laid out like Bob's:** `plume spec` is the core on one screen, ending in the
   pitfalls and an example that runs; a new `plume spec pencil` topic holds pencil, smudge, streak
   and hatch with how grey each comes out. The skill is run spec first, the loop, copying a
