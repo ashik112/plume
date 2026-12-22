@@ -236,10 +236,12 @@ fn zlib_compress_chunked(data: &[u8], threads: usize) -> Vec<u8> {
     } else {
         use std::sync::atomic::{AtomicUsize, Ordering};
         let next = AtomicUsize::new(0);
+        let mode = crate::fpmode::current();
         std::thread::scope(|s| {
             let workers: Vec<_> = (0..threads)
                 .map(|_| {
                     s.spawn(|| {
+                        mode.apply();
                         let mut done = Vec::new();
                         loop {
                             let i = next.fetch_add(1, Ordering::Relaxed);

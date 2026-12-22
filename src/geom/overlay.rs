@@ -742,8 +742,17 @@ pub(crate) fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync)
     }
     let per = items.len().div_ceil(threads);
     let f = &f;
+    let mode = crate::fpmode::current();
     std::thread::scope(|s| {
-        let handles: Vec<_> = items.chunks(per).map(|chunk| s.spawn(move || chunk.iter().map(f).collect::<Vec<R>>())).collect();
+        let handles: Vec<_> = items
+            .chunks(per)
+            .map(|chunk| {
+                s.spawn(move || {
+                    mode.apply();
+                    chunk.iter().map(f).collect::<Vec<R>>()
+                })
+            })
+            .collect();
         handles.into_iter().flat_map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
     })
 }

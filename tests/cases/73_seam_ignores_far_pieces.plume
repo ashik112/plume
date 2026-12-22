@@ -1,0 +1,6 @@
+canvas(100, 60)
+# A seam depends only on the shapes near it: a far-off piece of the same part must not hide it
+# (it once made the booleans' grid so coarse that the sliver vanished).
+a = rect(40, 40, anchor="top_left", at=(10, 10)) + rect(1, at=(1000000000, 1000000000)) | fill("black")
+b = rect(40, 40, anchor="top_left", at=(50.5, 10)) | fill("black")
+# check: warning ~ "parts 'a' and 'b' almost touch (gap 0.5)"

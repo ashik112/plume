@@ -12,10 +12,14 @@ pub fn par_rows<T: Send>(data: &mut [T], stride: usize, threads: usize, f: impl 
         return;
     }
     let rows_per = h.div_ceil(n);
+    let mode = crate::fpmode::current();
     std::thread::scope(|s| {
         for (i, chunk) in data.chunks_mut(rows_per * stride).enumerate() {
             let f = &f;
-            s.spawn(move || f(i * rows_per, chunk));
+            s.spawn(move || {
+                mode.apply();
+                f(i * rows_per, chunk)
+            });
         }
     });
 }

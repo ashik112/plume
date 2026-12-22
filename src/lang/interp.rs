@@ -27,11 +27,14 @@ pub struct RunOpts {
     pub tol: f64,
     /// The animation this frame belongs to (render(anims=)); "" when there are none.
     pub anim: Rc<str>,
+    /// Stop early when the number in the cell drops below the one given: set when frames are run
+    /// at once, so a frame after one that failed is not run to the end for nothing.
+    pub stop: Option<(std::sync::Arc<std::sync::atomic::AtomicUsize>, usize)>,
 }
 
 impl Default for RunOpts {
     fn default() -> RunOpts {
-        RunOpts { t: 0.0, frame: 0, frames: 1, fps: 24.0, base_dir: PathBuf::from("."), tol: 0.05, anim: "".into() }
+        RunOpts { t: 0.0, frame: 0, frames: 1, fps: 24.0, base_dir: PathBuf::from("."), tol: 0.05, anim: "".into(), stop: None }
     }
 }
 
@@ -47,11 +50,29 @@ pub struct Interp {
     pub assets: Rc<RefCell<Assets>>,
     depth: usize,
     steps: u64,
+    /// The lowest stack address evaluation may reach (0: no limit); see guard_stack.
+    stack_floor: usize,
     /// The line of the statement being run, for warnings.
     pub line: u32,
 }
 
 const MAX_CALL_DEPTH: usize = 160;
+
+thread_local! {
+    /// The lowest stack address a script may reach on this thread; 0 when its stack size is not
+    /// known (a thread Plume did not start), and then there is no limit.
+    static STACK_FLOOR: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Call first thing on a thread started with a size-byte stack: a script run on it then stops
+/// with an error a quarter of the stack short of the end, instead of crashing the program. The
+/// language's own limits (call depth, nesting) stay far inside that on the stacks Plume gives
+/// its threads; this holds even for a mix of constructs nobody measured.
+pub fn guard_stack(size: usize) {
+    let here = 0u8;
+    let top = std::hint::black_box(&here) as *const u8 as usize;
+    STACK_FLOOR.with(|f| f.set(top.saturating_sub(size - size / 4)));
+}
 const MAX_STEPS: u64 = 200_000_000;
 pub const MAX_LIST: usize = 1_000_000;
 
@@ -217,6 +238,7 @@ impl Interp {
             assets,
             depth: 0,
             steps: 0,
+            stack_floor: STACK_FLOOR.with(|f| f.get()),
             line: 0,
         };
         let o = it.opts.clone();
@@ -337,10 +359,27 @@ impl Interp {
         if self.steps > MAX_STEPS {
             return Err(Error::at(pos, "the script does too much work (over 200 million steps); make lists or loops smaller"));
         }
+        if self.steps % 4096 == 0 {
+            if let Some((cell, me)) = &self.opts.stop {
+                if cell.load(std::sync::atomic::Ordering::Relaxed) < *me {
+                    return Err(Error::at(pos, "stopped: an earlier frame failed"));
+                }
+            }
+        }
         Ok(())
     }
 
     pub fn eval(&mut self, e: &Expr) -> Result<Value, Error> {
+        if self.stack_floor != 0 {
+            let here = 0u8;
+            if (std::hint::black_box(&here) as *const u8 as usize) < self.stack_floor {
+                let msg = "expressions nested too deeply to run (calls inside calls inside lists); make the script flatter";
+                return Err(match e {
+                    Expr::Name(_, p) | Expr::Call(_, _, p) | Expr::Pipe(_, _, _, p) | Expr::Bin(_, _, _, p) | Expr::Neg(_, p) | Expr::Not(_, p) | Expr::Index(_, _, p) | Expr::Comp(_, _, p) => Error::at(*p, msg),
+                    _ => Error::new(msg),
+                });
+            }
+        }
         match e {
             Expr::Num(n) => Ok(Value::Num(*n)),
             Expr::Str(s) => Ok(Value::Str(s.clone())),

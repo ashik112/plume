@@ -8,6 +8,7 @@ pub mod codec;
 pub mod color;
 pub mod export;
 pub mod font;
+pub mod fpmode;
 pub mod geom;
 pub mod json;
 pub mod lang;

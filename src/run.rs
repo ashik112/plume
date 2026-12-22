@@ -1338,9 +1338,38 @@ struct FrameDraw {
     aa: bool,
 }
 
-/// The stack of each frame worker: more than a main thread gets (8 MiB on Linux and macOS,
-/// 2 MiB on Windows), so a frame that runs on the main thread runs on a worker too.
-const WORKER_STACK: usize = 64 << 20;
+/// The stack of every thread that runs scripts: the whole command line and MCP server (see
+/// `on_big_stack`) and each frame worker. Within the language's limits (160 calls deep, 200 levels
+/// of nesting) a script needs up to about 50 MiB, where a main thread gets 1 to 8 MiB; past that
+/// the stack guard (`lang::guard_stack`) stops it with an error. Only the pages used take memory.
+pub const EVAL_STACK: usize = 256 << 20;
+
+/// Runs `f` on a thread with an `EVAL_STACK` stack and its stack guard set, so a deep script ends
+/// in the language's own error on every system instead of crashing; runs it here if no such
+/// thread can be started.
+pub fn on_big_stack<T: Send, F: FnOnce() -> T + Send>(f: F) -> T {
+    let slot = std::sync::Mutex::new(Some(f));
+    let run = || {
+        let f = slot.lock().unwrap_or_else(|p| p.into_inner()).take();
+        f.map(|f| f())
+    };
+    let mode = crate::fpmode::current();
+    let done = std::thread::scope(|s| {
+        let big = std::thread::Builder::new().stack_size(EVAL_STACK).spawn_scoped(s, || {
+            mode.apply();
+            lang::guard_stack(EVAL_STACK);
+            run()
+        });
+        match big {
+            Ok(h) => h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+            Err(_) => None,
+        }
+    });
+    match done {
+        Some(v) => v,
+        None => run().expect("on_big_stack runs its function once"),
+    }
+}
 /// Memory the frames drawn at once may take between them, counting `FRAME_BYTES_PER_PX` for each
 /// pixel of a frame: big frames are drawn fewer at a time.
 const PARALLEL_BUDGET: usize = 1 << 30;
@@ -1363,10 +1392,15 @@ fn frames_in_parallel(job: &Job, ctx: &[(String, usize, usize, f64)], tol: f64, 
     let n = ctx.len();
     let next = AtomicUsize::new(1);
     // The earliest frame that failed: frames after it are not started.
-    let failed = AtomicUsize::new(usize::MAX);
+    let failed = std::sync::Arc::new(AtomicUsize::new(usize::MAX));
+    // Memory taken by the frames being drawn (see `Room`).
+    let room = (Mutex::new(0usize), std::sync::Condvar::new());
     let out: Vec<Mutex<Option<Result<Vec<u8>, String>>>> = (0..n).map(|_| Mutex::new(None)).collect();
     let loaded: Mutex<Vec<(usize, Loaded)>> = Mutex::new(Vec::new());
+    let mode = crate::fpmode::current();
     let worker = || {
+        mode.apply();
+        lang::guard_stack(EVAL_STACK);
         render::fx::set_share(share);
         let mut stmts = match lang::parse(&job.src) {
             Ok(s) => s,
@@ -1383,7 +1417,7 @@ fn frames_in_parallel(job: &Job, ctx: &[(String, usize, usize, f64)], tol: f64, 
                 break;
             }
             let (anim, frame, frames, fps) = &ctx[f];
-            let o = RunOpts { t: *frame as f64 / fps, frame: *frame, frames: *frames, fps: *fps, anim: Rc::from(anim.as_str()), base_dir: job.base_dir.clone(), tol };
+            let o = RunOpts { t: *frame as f64 / fps, frame: *frame, frames: *frames, fps: *fps, anim: Rc::from(anim.as_str()), base_dir: job.base_dir.clone(), tol, stop: Some((failed.clone(), f)) };
             let res = lang::eval_frame(&stmts, o, assets.clone());
             {
                 // The cache only grows: anything not known yet came in with this frame.
@@ -1398,9 +1432,15 @@ fn frames_in_parallel(job: &Job, ctx: &[(String, usize, usize, f64)], tol: f64, 
             }
             match res {
                 Ok(mut sc) => {
+                    // A frame after one that failed is never shown.
+                    if f > failed.load(SeqCst) {
+                        continue;
+                    }
                     sc.settings.transparent = draw.transparent;
                     // render(threads=n) is shared out between the workers.
                     sc.settings.threads = share;
+                    let (w, h) = render::pixel_size(&sc.settings, draw.rscale);
+                    let _room = Room::take(&room, w.saturating_mul(h).saturating_mul(FRAME_BYTES_PER_PX));
                     let rgba = render::rgba8(&render::render(&sc, draw.rscale), draw.transparent, draw.aa);
                     *out[f].lock().unwrap_or_else(|p| p.into_inner()) = Some(Ok(rgba));
                 }
@@ -1411,11 +1451,11 @@ fn frames_in_parallel(job: &Job, ctx: &[(String, usize, usize, f64)], tol: f64, 
             }
         }
     };
-    let started = std::thread::scope(|s| (0..workers).filter(|_| std::thread::Builder::new().stack_size(WORKER_STACK).spawn_scoped(s, &worker).is_ok()).count());
+    let started = std::thread::scope(|s| (0..workers).filter(|_| std::thread::Builder::new().stack_size(EVAL_STACK).spawn_scoped(s, &worker).is_ok()).count());
     if started == 0 {
         return None;
     }
-    let first_fail = failed.into_inner();
+    let first_fail = failed.load(SeqCst);
     let mut loaded = loaded.into_inner().unwrap_or_else(|p| p.into_inner());
     loaded.retain(|(f, _)| *f <= first_fail);
     loaded.sort_by_key(|(f, _)| *f);
@@ -1429,6 +1469,32 @@ fn frames_in_parallel(job: &Job, ctx: &[(String, usize, usize, f64)], tol: f64, 
         }
     }
     Some((Ok(frames), loaded))
+}
+
+/// A frame's share of `PARALLEL_BUDGET`, held while it is drawn, from its own size (frames can
+/// differ). A frame that does not fit waits for others to finish; one bigger than the whole budget
+/// is drawn alone.
+struct Room<'a> {
+    pool: &'a (std::sync::Mutex<usize>, std::sync::Condvar),
+    bytes: usize,
+}
+
+impl<'a> Room<'a> {
+    fn take(pool: &'a (std::sync::Mutex<usize>, std::sync::Condvar), bytes: usize) -> Room<'a> {
+        let mut used = pool.0.lock().unwrap_or_else(|p| p.into_inner());
+        while *used > 0 && used.saturating_add(bytes) > PARALLEL_BUDGET {
+            used = pool.1.wait(used).unwrap_or_else(|p| p.into_inner());
+        }
+        *used += bytes;
+        Room { pool, bytes }
+    }
+}
+
+impl Drop for Room<'_> {
+    fn drop(&mut self) {
+        *self.pool.0.lock().unwrap_or_else(|p| p.into_inner()) -= self.bytes;
+        self.pool.1.notify_all();
+    }
 }
 
 fn failed_at(out: &[std::sync::Mutex<Option<Result<Vec<u8>, String>>>], failed: &std::sync::atomic::AtomicUsize, f: usize, msg: String) {

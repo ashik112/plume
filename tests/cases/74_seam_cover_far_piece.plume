@@ -1,0 +1,7 @@
+canvas(100, 60)
+# A part drawn over a seam covers only what it covers: a far-off piece of it must not hide the
+# rest of the sliver.
+a = rect(40, 40, anchor="top_left", at=(10, 10)) | fill("black")
+b = rect(40, 40, anchor="top_left", at=(50.5, 10)) | fill("black")
+k = rect(4, 4, at=(50, 30)) + rect(1, at=(1000000000, 1000000000)) | fill("blue")
+# check: warning ~ "parts 'a' and 'b' almost touch (gap 0.5)"

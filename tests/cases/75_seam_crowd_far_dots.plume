@@ -1,0 +1,11 @@
+canvas(800, 600)
+# A crowd of far dots in one part must not invent a seam: the sliver between 'b' and the ring
+# of dots round it is covered by 'cover', far dots or not (they once filled a small hole in the
+# grown outline, which looked like an open sliver).
+_c = (400, 300)
+_ring = [polar(1.45, 45 * i, c=_c) for i in range(8)]
+_far = [(20 + 25 * i, 20 + 25 * j) for i in range(31) for j in range(23) if abs(20 + 25 * i - 400) > 30 or abs(20 + 25 * j - 300) > 30]
+a = circle(0.5, at=_ring + _far) | fill("black")
+b = circle(0.1, at=(400.2, 300)) | fill("red")
+cover = ring(3, 0.22, at=_c) | fill("blue")
+# check: no warning ~ "almost touch"

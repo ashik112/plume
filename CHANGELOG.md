@@ -9,6 +9,13 @@
 - **Faster checks on busy pictures:** the hairline-seam check looks only at the edges near
   each seam instead of whole outlines (a star field, a crowd of streaks). A busy film frame
   went from 10 s to under 2 s, with the same warnings on every example and test.
+- **The seam check depends only on what is near the seam:** a piece far away (even off the
+  canvas) can no longer hide or add an "almost touch" warning between two parts.
+- **Deep scripts no longer crash:** scripts run on a big stack, so calls nested deep inside
+  lists that used to kill the program now draw, and nesting past what the stack holds stops
+  with a plain error instead of a crash.
+- **Animations stay inside a memory budget:** frames drawn at once share about 1 GB, so a film
+  of huge frames draws fewer at a time; if a frame fails, the frames after it stop early.
 
 ## 0.2.2 (2026-12-22)
 

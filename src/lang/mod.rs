@@ -8,7 +8,7 @@ mod partops;
 pub mod value;
 
 pub use builtins::{NAMES, PALETTES};
-pub use interp::{Assets, Interp, RunOpts};
+pub use interp::{guard_stack, Assets, Interp, RunOpts};
 pub use parse::{parse, Error, Stmt};
 
 use std::cell::RefCell;
