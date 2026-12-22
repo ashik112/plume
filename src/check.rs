@@ -36,18 +36,47 @@ fn silhouette(part: &Part, tol: f64) -> Region {
     }
 }
 
+/// The widest gap between two parts that counts as a hairline seam (canvas units).
+const SEAM_LIM: f64 = 0.75;
+/// How far the seam test looks for edges of two parts that come close: the seam width plus a
+/// margin well above the booleans' snapping (see `seam_shows`).
+const SEAM_REACH: f64 = SEAM_LIM + 0.05;
+
+/// The contours of `r` whose boxes meet `w`. Inside `w` this is the same region: a contour that
+/// encloses or crosses a point of `w` has a box that meets `w`. It stays clean, since a hole's
+/// box lies inside its solid's, so a kept hole keeps its solid.
+fn near_contours(r: &Region, w: &Rect) -> Region {
+    let meets = |c: &Vec<crate::geom::V2>| {
+        let mut b = Rect::EMPTY;
+        for &p in c {
+            b.add(p);
+        }
+        !b.intersect(w).is_empty()
+    };
+    Region::new(r.contours.iter().filter(|c| meets(c)).cloned().collect())
+}
+
 /// Whether the sliver between nearly touching parts `i` and `j` (i drawn first) still shows: an
 /// opaque part drawn after `i` fills it, so only what lies under both can show through.
-fn seam_shows(hides: &[f64], sils: &[Region], i: usize, j: usize, lim: f64, tol: f64) -> bool {
+///
+/// The sliver is the points outside both parts but within `lim` of each. `offset` grows a
+/// region only by bands along its edges and corner wedges inside the circle of radius `lim`, so
+/// every such point lies within `lim` of an edge of each part, two edges at most `2 lim` apart:
+/// `zone` (from `boundary_gap_zone`) holds all of it. So only the contours near the zone take
+/// part, and only those of a covering part near what is left; far contours cannot change the
+/// answer, and a huge part (a star field, a crowd of streaks) no longer costs its whole outline.
+fn seam_shows(hides: &[f64], sils: &[Region], i: usize, j: usize, lim: f64, tol: f64, zone: &Rect) -> bool {
     use crate::geom::stroke::{offset, Join};
-    let (a, b) = (&sils[i], &sils[j]);
-    let mut rest = offset(a, lim, Join::Round, tol).intersection(&offset(b, lim, Join::Round, tol)).difference(&a.union(b));
+    let near = zone.grow(2.0 * SEAM_REACH);
+    let (a, b) = (near_contours(&sils[i], &near), near_contours(&sils[j], &near));
+    let mut rest = offset(&a, lim, Join::Round, tol).intersection(&offset(&b, lim, Join::Round, tol)).difference(&a.union(&b));
     for k in (i + 1..sils.len()).filter(|&k| k != j) {
         if rest.is_empty() {
             break;
         }
-        if hides[k] > 0.99 && !rest.bbox().intersect(&sils[k].bbox()).is_empty() {
-            rest = rest.difference(&sils[k]);
+        let rb = rest.bbox();
+        if hides[k] > 0.99 && !rb.intersect(&sils[k].bbox()).is_empty() {
+            rest = rest.difference(&near_contours(&sils[k], &rb));
         }
     }
     rest.area() > 0.02
@@ -79,6 +108,21 @@ fn overlap(a: &raster::Mask, b: &raster::Mask) -> f64 {
         s += ra.iter().zip(rb).map(|(&x, &y)| (x * y) as f64).sum::<f64>();
     }
     s
+}
+
+/// Whether two parts surely overlap: in some pixel their coverage adds up to more than the whole
+/// pixel, so their areas must share part of it. The masks hold exact area coverage, so this is
+/// sound, and far cheaper than the geometry it saves.
+fn surely_overlap(a: &raster::Mask, b: &raster::Mask) -> bool {
+    let i = a.r.intersect(&b.r);
+    if i.is_empty() {
+        return false;
+    }
+    (i.y0..i.y1).any(|y| {
+        let ra = &a.a[(y - a.r.y0) as usize * a.r.w() + (i.x0 - a.r.x0) as usize..][..i.w()];
+        let rb = &b.a[(y - b.r.y0) as usize * b.r.w() + (i.x0 - b.r.x0) as usize..][..i.w()];
+        ra.iter().zip(rb).any(|(&x, &y)| x + y > 1.01)
+    })
 }
 
 /// How strongly a part hides what is under it (0 to 1).
@@ -314,7 +358,7 @@ pub fn check(scene: &mut Scene) -> Vec<PartReport> {
     // Hairline seams: parts that nearly touch but leave a sliver of background between them.
     // Outlines count (a stroke that closes the gap closes the seam), and so do parts drawn later
     // that cover the sliver. Pixel art has no hairlines: a pixel is one part or another.
-    let lim = 0.75;
+    let lim = SEAM_LIM;
     // The pairs to look at, in order (at most 4000), then the costly test on all threads.
     let mut cand: Vec<(usize, usize)> = Vec::new();
     let seams = if scene.settings.pixel.is_some() { 0 } else { n };
@@ -337,8 +381,14 @@ pub fn check(scene: &mut Scene) -> Vec<PartReport> {
     let hides: Vec<f64> = scene.parts.iter().map(|(_, p)| hiding(p)).collect();
     let gaps = crate::geom::overlay::par_map(&cand, |&(i, j)| {
         let (a, b) = (&sils[i], &sils[j]);
-        let g = measure::boundary_gap(a, b, lim)?;
-        (g > 1e-6 && a.intersection(b).is_empty() && seam_shows(&hides, &sils, i, j, lim, tol)).then_some(g)
+        let (g, zone) = measure::boundary_gap_zone(a, b, lim, SEAM_REACH)?;
+        // Parts that overlap leave no sliver between them (the intersection test below would say
+        // so too, at far greater cost). Exact coverage of shapes that do not overlap never adds up
+        // to more than a whole pixel.
+        if surely_overlap(&masks[i], &masks[j]) {
+            return None;
+        }
+        (g > 1e-6 && a.intersection(b).is_empty() && seam_shows(&hides, &sils, i, j, lim, tol, &zone)).then_some(g)
     });
     for (&(i, j), g) in cand.iter().zip(gaps) {
         if let Some(g) = g {

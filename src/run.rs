@@ -1329,6 +1329,116 @@ fn pt(p: crate::geom::V2, full: bool) -> Json {
 
 const MAX_FRAME_BYTES: usize = 600_000_000;
 
+/// How frames are drawn: the same for every frame of a run.
+#[derive(Clone, Copy)]
+struct FrameDraw {
+    transparent: bool,
+    rscale: f64,
+    /// Anti-aliased (false for pixel art, which snaps to its grid).
+    aa: bool,
+}
+
+/// The stack of each frame worker: more than a main thread gets (8 MiB on Linux and macOS,
+/// 2 MiB on Windows), so a frame that runs on the main thread runs on a worker too.
+const WORKER_STACK: usize = 64 << 20;
+/// Memory the frames drawn at once may take between them, counting `FRAME_BYTES_PER_PX` for each
+/// pixel of a frame: big frames are drawn fewer at a time.
+const PARALLEL_BUDGET: usize = 1 << 30;
+const FRAME_BYTES_PER_PX: usize = 64;
+
+/// The fonts and images one frame loaded that the cache did not have yet.
+type Loaded = (Vec<(String, std::sync::Arc<crate::font::ttf::Font>)>, Vec<(String, std::sync::Arc<crate::scene::Image>)>);
+
+/// Frames 1.. of an animation, run and drawn on `workers` threads at once, each drawing with
+/// `share` threads of its own. A script's parsed form cannot cross threads, so each worker parses
+/// the script itself, and starts from a copy of the font and image cache as frame 0 left it.
+/// A frame comes out exactly as the one-thread loop in `run` draws it, and the first frame that
+/// fails is reported as that loop reports it. Also gives what each frame added to the cache (up
+/// to the first failure), so the shared cache ends up as that loop leaves it. None when no
+/// thread could be started: then nothing was drawn.
+fn frames_in_parallel(job: &Job, ctx: &[(String, usize, usize, f64)], tol: f64, shared: &Assets, draw: FrameDraw, workers: usize, share: usize) -> Option<(Result<Vec<Vec<u8>>, String>, Vec<(usize, Loaded)>)> {
+    use std::collections::HashSet;
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    use std::sync::Mutex;
+    let n = ctx.len();
+    let next = AtomicUsize::new(1);
+    // The earliest frame that failed: frames after it are not started.
+    let failed = AtomicUsize::new(usize::MAX);
+    let out: Vec<Mutex<Option<Result<Vec<u8>, String>>>> = (0..n).map(|_| Mutex::new(None)).collect();
+    let loaded: Mutex<Vec<(usize, Loaded)>> = Mutex::new(Vec::new());
+    let worker = || {
+        render::fx::set_share(share);
+        let mut stmts = match lang::parse(&job.src) {
+            Ok(s) => s,
+            Err(e) => return failed_at(&out, &failed, 1, e.to_string()),
+        };
+        if let Err(e) = lang::apply_sets(&mut stmts, &job.sets) {
+            return failed_at(&out, &failed, 1, e.to_string());
+        }
+        let assets = Rc::new(RefCell::new(shared.clone()));
+        let mut known: (HashSet<String>, HashSet<String>) = (shared.fonts.keys().cloned().collect(), shared.images.keys().cloned().collect());
+        loop {
+            let f = next.fetch_add(1, SeqCst);
+            if f >= n || f > failed.load(SeqCst) {
+                break;
+            }
+            let (anim, frame, frames, fps) = &ctx[f];
+            let o = RunOpts { t: *frame as f64 / fps, frame: *frame, frames: *frames, fps: *fps, anim: Rc::from(anim.as_str()), base_dir: job.base_dir.clone(), tol };
+            let res = lang::eval_frame(&stmts, o, assets.clone());
+            {
+                // The cache only grows: anything not known yet came in with this frame.
+                let a = assets.borrow();
+                if a.fonts.len() != known.0.len() || a.images.len() != known.1.len() {
+                    let fonts: Vec<_> = a.fonts.iter().filter(|(k, _)| !known.0.contains(*k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+                    let images: Vec<_> = a.images.iter().filter(|(k, _)| !known.1.contains(*k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+                    known.0.extend(fonts.iter().map(|(k, _)| k.clone()));
+                    known.1.extend(images.iter().map(|(k, _)| k.clone()));
+                    loaded.lock().unwrap_or_else(|p| p.into_inner()).push((f, (fonts, images)));
+                }
+            }
+            match res {
+                Ok(mut sc) => {
+                    sc.settings.transparent = draw.transparent;
+                    // render(threads=n) is shared out between the workers.
+                    sc.settings.threads = share;
+                    let rgba = render::rgba8(&render::render(&sc, draw.rscale), draw.transparent, draw.aa);
+                    *out[f].lock().unwrap_or_else(|p| p.into_inner()) = Some(Ok(rgba));
+                }
+                Err(e) => {
+                    let at = if anim.is_empty() { format!("frame {}", f) } else { format!("frame {} ({} frame {})", f, anim, frame) };
+                    failed_at(&out, &failed, f, format!("{}: {}", at, e));
+                }
+            }
+        }
+    };
+    let started = std::thread::scope(|s| (0..workers).filter(|_| std::thread::Builder::new().stack_size(WORKER_STACK).spawn_scoped(s, &worker).is_ok()).count());
+    if started == 0 {
+        return None;
+    }
+    let first_fail = failed.into_inner();
+    let mut loaded = loaded.into_inner().unwrap_or_else(|p| p.into_inner());
+    loaded.retain(|(f, _)| *f <= first_fail);
+    loaded.sort_by_key(|(f, _)| *f);
+    // Every frame before the first failure was drawn, so this meets the failure in frame order.
+    let mut frames = Vec::with_capacity(n.saturating_sub(1));
+    for slot in out.into_iter().skip(1) {
+        match slot.into_inner().unwrap_or_else(|p| p.into_inner()) {
+            Some(Ok(rgba)) => frames.push(rgba),
+            Some(Err(e)) => return Some((Err(e), loaded)),
+            None => return Some((Err("a frame was not drawn".into()), loaded)),
+        }
+    }
+    Some((Ok(frames), loaded))
+}
+
+fn failed_at(out: &[std::sync::Mutex<Option<Result<Vec<u8>, String>>>], failed: &std::sync::atomic::AtomicUsize, f: usize, msg: String) {
+    failed.fetch_min(f, std::sync::atomic::Ordering::SeqCst);
+    let mut slot = out[f].lock().unwrap_or_else(|p| p.into_inner());
+    if slot.is_none() {
+        *slot = Some(Err(msg));
+    }
+}
+
 pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
     let t0 = Instant::now();
     let mut stmts = match lang::parse(&job.src) {
@@ -1449,7 +1559,48 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
     }
     let mut all_frames: Vec<Vec<u8>> = Vec::new();
     let mut scenes: Vec<Scene> = Vec::new();
-    if animated {
+    // Frames are independent: draw several at once, the threads shared out between them, unless
+    // an animated SVG needs every frame's scene or the script pins one thread (render(threads=1)).
+    let want_rgba = job.outs.iter().any(|p| ext(p) != "svg") || pixel.is_some();
+    let want_scenes = job.outs.iter().any(|p| ext(p) == "svg");
+    let threads = if scene.settings.threads > 0 { scene.settings.threads } else { render::fx::threads() };
+    let (fw, fh) = render::pixel_size(&scene.settings, rscale);
+    let fit = (PARALLEL_BUDGET / fw.saturating_mul(fh).saturating_mul(FRAME_BYTES_PER_PX).max(1)).max(1);
+    let workers = threads.min(frames.saturating_sub(1)).min(fit);
+    let parallel = if animated && want_rgba && !want_scenes && workers > 1 {
+        let ctx: Vec<(String, usize, usize, f64)> = (0..frames)
+            .map(|f| {
+                let (anim, frame, n, fps) = frame_ctx(&anims, f, frames, fps);
+                (anim.to_string(), frame, n, fps)
+            })
+            .collect();
+        let shared = assets.borrow().clone();
+        let draw = FrameDraw { transparent, rscale, aa: pixel.is_none() };
+        frames_in_parallel(job, &ctx, tol, &shared, draw, workers, (threads / workers).max(1))
+    } else {
+        None
+    };
+    if let Some((res, loaded)) = parallel {
+        // The cache as the one-thread loop leaves it: what each frame loaded, in frame order.
+        {
+            let mut a = assets.borrow_mut();
+            for (_, (fonts, images)) in loaded {
+                for (k, v) in fonts {
+                    a.fonts.entry(k).or_insert(v);
+                }
+                for (k, v) in images {
+                    a.images.entry(k).or_insert(v);
+                }
+            }
+        }
+        match res {
+            Ok(rest) => {
+                all_frames.push(rgba0.clone().unwrap_or_default());
+                all_frames.extend(rest);
+            }
+            Err(e) => return fail(e, t0),
+        }
+    } else if animated {
         for f in 0..frames {
             let mut sc = if f == 0 {
                 scene.clone()

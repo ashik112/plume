@@ -10,9 +10,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 /// Fonts and images loaded once and shared by every frame.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Assets {
-    pub fonts: HashMap<String, Rc<crate::font::ttf::Font>>,
+    pub fonts: HashMap<String, std::sync::Arc<crate::font::ttf::Font>>,
     pub images: HashMap<String, std::sync::Arc<Image>>,
 }
 

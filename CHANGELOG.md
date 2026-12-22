@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Faster animations:** several frames are drawn at once, the cores shared out between them
+  (fewer at a time when frames are big). A 72-frame piece of a busy space film went from 107 s
+  to 24 s, the 90-frame ramen alley GIF from 24 s to 9 s; every file comes out byte for byte
+  the same.
+- **Faster checks on busy pictures:** the hairline-seam check looks only at the edges near
+  each seam instead of whole outlines (a star field, a crowd of streaks). A busy film frame
+  went from 10 s to under 2 s, with the same warnings on every example and test.
+
 ## 0.2.2 (2026-12-22)
 
 - **Smaller animated GIFs:** inside the changed area of each frame, pixels that did not change

@@ -20,8 +20,24 @@ pub fn par_rows<T: Send>(data: &mut [T], stride: usize, threads: usize, f: impl 
     });
 }
 
+thread_local! {
+    /// Set on a thread that is one of several workers (frames drawn at once): its share of the
+    /// machine's threads, so the workers together do not ask for more than there are.
+    static SHARE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The threads to spread work over: the machine's, or a worker thread's share (see
+/// `set_share`). Every user splits work so that the result does not depend on this number.
 pub fn threads() -> usize {
-    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(64)
+    match SHARE.with(|s| s.get()) {
+        0 => std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(64),
+        n => n,
+    }
+}
+
+/// Makes `threads()` return `n` on the calling thread from now on.
+pub fn set_share(n: usize) {
+    SHARE.with(|s| s.set(n.max(1)));
 }
 
 /// Box sizes whose three passes approximate a Gaussian of `sigma` (W. Jarosz's method).

@@ -1308,7 +1308,7 @@ fn text(it: &mut Interp, a: &mut Args) -> Result<Value, String> {
     Ok(Value::Part(Rc::new(copies(it, &part, &at)?)))
 }
 
-fn load_font(it: &mut Interp, name: &str) -> Result<Rc<crate::font::ttf::Font>, String> {
+fn load_font(it: &mut Interp, name: &str) -> Result<Arc<crate::font::ttf::Font>, String> {
     if let Some(f) = it.assets.borrow().fonts.get(name) {
         return Ok(f.clone());
     }
@@ -1323,7 +1323,7 @@ fn load_font(it: &mut Interp, name: &str) -> Result<Rc<crate::font::ttf::Font>, 
         crate::font::ttf::find_system_font(name).ok_or_else(|| format!("text: no system font for \"{}\"; give a .ttf path, or use font=\"plume\" (built in)", name))?
     };
     let bytes = std::fs::read(&path).map_err(|e| format!("text: cannot read font {}: {}", path.display(), e))?;
-    let f = Rc::new(crate::font::ttf::Font::parse(bytes).map_err(|e| format!("text: {}: {}", path.display(), e))?);
+    let f = Arc::new(crate::font::ttf::Font::parse(bytes).map_err(|e| format!("text: {}: {}", path.display(), e))?);
     it.assets.borrow_mut().fonts.insert(name.to_string(), f.clone());
     Ok(f)
 }
