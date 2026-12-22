@@ -1,7 +1,8 @@
 # Plume
 
-**A 2D illustration engine built for AI agents.** One 1.7 MB program that turns a short script
-into checked shapes and finished pictures: PNG, SVG, GIF, APNG and game sprite sheets.
+**A 2D illustration engine built for AI agents, in pure Rust.** One 1.7 MB program with no
+dependencies that turns a short script into checked shapes and finished pictures: PNG, SVG, GIF,
+APNG and game sprite sheets.
 
 <p align="center"><img src="docs/banner.png" width="900" alt="Plume: a short app icon script, drawn in 65 ms and checked, next to pictures made with Plume (pizza, landscape, pencil portrait, pixel art, flower, sunset), and its numbers: 19 ms from start to PNG, 1.7 MB, 8 of 8 planted mistakes caught, scripts up to 2.5 times shorter"></p>
 
@@ -58,28 +59,6 @@ Claude Desktop, Cursor, VS Code, Windsurf: add
 More in [docs/MCP.md](docs/MCP.md).
 
 </details>
-
-## Examples
-
-<p align="center"><img src="docs/gallery/overview.png" width="820" alt="Examples: two app icons, a sale sticker, a pizza, a poster, a lit room, a landscape, a donut chart, pencil studies, a pixel-art potion and a sunset"></p>
-
-<p align="center"><img src="docs/gallery/weather.gif" width="420" alt="Animated weather icons: turning sun, drifting cloud, falling rain"> <img src="docs/gallery/hero.gif" width="150" alt="A game sprite: idle, walk and jump"> <img src="docs/gallery/pixel_hero.gif" width="150" alt="The same sprite as pixel art"></p>
-
-Every picture is a script in [`examples/`](examples), rendered with no touch-ups. The plane
-icon, sale sticker, pizza, landscape and donut chart were drawn by Claude with Plume from a
-one-line request, in the [agent test](bench/agents).
-
-- **Pictures:** [app_icon](examples/app_icon.plume) · [plane_icon](examples/plane_icon.plume) ·
-  [sale](examples/sale.plume) · [pizza](examples/pizza.plume) · [poster](examples/poster.plume) ·
-  [night_lamp](examples/night_lamp.plume) · [landscape](examples/landscape.plume) ·
-  [donut](examples/donut.plume) · [sunset](examples/sunset.plume)
-- **Pencil and pixel art (new in 0.2):** [pencil](examples/pencil.plume) ·
-  [pixel_potion](examples/pixel_potion.plume) · [pixel_hero](examples/pixel_hero.plume)
-- **Animation and sprites:** [weather](examples/weather.plume) (GIF) ·
-  [hero](examples/hero.plume) (sprite sheet + [JSON](docs/gallery/hero.json), and the GIF above) ·
-  [bounce](examples/bounce.plume) ([GIF](docs/gallery/bounce.gif))
-- **More:** [flower](examples/flower.plume) · [patterns](examples/patterns.plume) (all 14
-  patterns)
 
 ## How an agent uses it
 
@@ -259,6 +238,28 @@ p5.js 2.4.0, Manim 0.22.1. Whole run: start the tool, draw, save the PNG, exit. 
 the tool and every process it starts. Program size is what must be on disk to run it. The runner,
 every script and full results are in [bench/](bench); run it yourself with
 `bench/runner/target/release/bench-runner run` after building both projects.
+
+## Examples
+
+<p align="center"><img src="docs/gallery/overview.png" width="820" alt="Examples: two app icons, a sale sticker, a pizza, a poster, a lit room, a landscape, a donut chart, pencil studies, a pixel-art potion and a sunset"></p>
+
+<p align="center"><img src="docs/gallery/weather.gif" width="420" alt="Animated weather icons: turning sun, drifting cloud, falling rain"> <img src="docs/gallery/hero.gif" width="150" alt="A game sprite: idle, walk and jump"> <img src="docs/gallery/pixel_hero.gif" width="150" alt="The same sprite as pixel art"></p>
+
+Every picture is a script in [`examples/`](examples), rendered with no touch-ups. The plane
+icon, sale sticker, pizza, landscape and donut chart were drawn by Claude with Plume from a
+one-line request, in the [agent test](bench/agents).
+
+- **Pictures:** [app_icon](examples/app_icon.plume) · [plane_icon](examples/plane_icon.plume) ·
+  [sale](examples/sale.plume) · [pizza](examples/pizza.plume) · [poster](examples/poster.plume) ·
+  [night_lamp](examples/night_lamp.plume) · [landscape](examples/landscape.plume) ·
+  [donut](examples/donut.plume) · [sunset](examples/sunset.plume)
+- **Pencil and pixel art (new in 0.2):** [pencil](examples/pencil.plume) ·
+  [pixel_potion](examples/pixel_potion.plume) · [pixel_hero](examples/pixel_hero.plume)
+- **Animation and sprites:** [weather](examples/weather.plume) (GIF) ·
+  [hero](examples/hero.plume) (sprite sheet + [JSON](docs/gallery/hero.json), and the GIF above) ·
+  [bounce](examples/bounce.plume) ([GIF](docs/gallery/bounce.gif))
+- **More:** [flower](examples/flower.plume) · [patterns](examples/patterns.plume) (all 14
+  patterns)
 
 ## Limits
 
