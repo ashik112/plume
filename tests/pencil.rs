@@ -144,3 +144,28 @@ fn feather_fades_the_edge_and_keeps_the_texture() {
     let h = draw("h = rect(80, 80, at=(50, 50)) | hatch(tone=0.8, cross=true) | feather(15)");
     assert!(ink_in(&h, 11, 20, 15, 80) < 0.4 * ink_in(&h, 45, 20, 49, 80));
 }
+
+#[test]
+fn streaks_and_hatching_end_raggedly_where_the_outline_cuts_across_them() {
+    // Streaks along x: the left edge cuts across them, the top edge runs along them.
+    let cut = draw("s = rect(80, 80, at=(50, 50)) | fill(\"black\", pattern=\"streak\", angle=0, fray=0)");
+    let frayed = draw("s = rect(80, 80, at=(50, 50)) | fill(\"black\", pattern=\"streak\", angle=0)");
+    let (c, f) = (ink_in(&cut, 10, 15, 16, 85), ink_in(&frayed, 10, 15, 16, 85));
+    assert!(f < 0.75 * c, "left end: {:.0} frayed vs {:.0} cut", f, c);
+    // Ragged, not faded: some streaks still reach the outline, others stop short of it.
+    let rows: Vec<u32> = (15..85).filter(|&y| ink(&cut, 11, y) > 0.3).collect();
+    assert!(rows.len() >= 20, "only {} rows of streak at the cut edge", rows.len());
+    let reach = rows.iter().filter(|&&y| ink(&frayed, 11, y) > 0.3).count();
+    assert!(reach * 10 >= rows.len() && reach * 10 <= rows.len() * 8, "{} of {} rows reach the edge", reach, rows.len());
+    // Along the streaks and inside, nothing changes.
+    let (ct, ft) = (ink_in(&cut, 30, 10, 70, 14), ink_in(&frayed, 30, 10, 70, 14));
+    assert!((ct - ft).abs() <= 0.02 * ct + 0.5, "top edge: {:.1} vs {:.1}", ft, ct);
+    assert_eq!(ink_in(&cut, 30, 20, 70, 80), ink_in(&frayed, 30, 20, 70, 80));
+    // Hatching: rows of strokes stop short of the outline by their own amounts.
+    let flush = draw("h = rect(80, 80, at=(50, 50)) | hatch(angle=0, tone=0.8, fray=0)");
+    let rag = draw("h = rect(80, 80, at=(50, 50)) | hatch(angle=0, tone=0.8)");
+    let (a, b) = (ink_in(&flush, 10, 15, 14, 85), ink_in(&rag, 10, 15, 14, 85));
+    assert!(b < 0.8 * a, "hatch end: {:.0} frayed vs {:.0} flush", b, a);
+    let (ta, tb) = (ink_in(&flush, 0, 0, 100, 100), ink_in(&rag, 0, 0, 100, 100));
+    assert!(tb > 0.85 * ta, "hatch keeps its tone: {:.0} vs {:.0}", tb, ta);
+}

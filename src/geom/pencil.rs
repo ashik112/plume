@@ -293,7 +293,7 @@ pub fn pencil_marks(paths: &[(Vec<V2>, bool)], o: &PencilOpts) -> Vec<Mark> {
                 let nrm = t.perp();
                 let off = o.wobble * 1.8 * noise::fbm(s[i] / lam, 0.37 * k as f64, seed, 2) + side;
                 pts.push(p[i] + nrm * off);
-                let jitter = 1.0 + 0.3 * noise::fbm(s[i] / lam_w + 31.7, 5.1, seed ^ 0x55, 2);
+                let jitter = 1.0 + 0.12 * noise::fbm(s[i] / lam_w + 31.7, 5.1, seed ^ 0x55, 2);
                 ws.push(w * pressure(s[i] / len, taper.0, taper.1) * jitter.max(0.2));
             }
             out.push(Mark { pts, w: ws, tone });
@@ -343,11 +343,21 @@ pub struct HatchOpts {
     pub gap: Option<f64>,
     pub len: Option<f64>,
     pub seed: u64,
+    /// How far short of the outline each row of strokes may stop, canvas units (each row at its
+    /// own point, at most a fifth of the row), so a patch ends raggedly instead of on a ruled edge.
+    pub fray: f64,
 }
 
-/// The stroke darkness used for tone `t`: light areas get lighter strokes as well as fewer.
+/// A row of strokes from `s0` to `s1`, its ends pulled in by up to `fray` each, by its own draws.
+fn frayed(s0: f64, s1: f64, fray: f64, seed: u64) -> (f64, f64) {
+    let f = fray.min(0.2 * (s1 - s0)).max(0.0);
+    (s0 + rnd(seed, 0xF0) * f, s1 - rnd(seed, 0xF1) * f)
+}
+
+/// The stroke darkness used for tone `t`: light areas get lighter strokes, kept close together,
+/// as a pencil pressed lightly greys the paper evenly instead of leaving sparse dark scratches.
 fn stroke_tone(t: f64) -> f64 {
-    (0.3 + 0.55 * t).clamp(0.0, 1.0)
+    (0.06 + 0.79 * t).clamp(0.0, 1.0)
 }
 
 /// Line spacing that gives tone `t` with strokes `w` wide. Sparse dark lines look darker than
@@ -473,12 +483,12 @@ pub fn hatch_marks(r: &Region, o: &HatchOpts) -> Result<Vec<Mark>, String> {
             let base = nrm * offs[j];
             let mut k = 0u64;
             for iv in xs.chunks_exact(2) {
-                let (s0, s1) = (iv[0], iv[1]);
+                let sseed = noise::mix64(lseed ^ (j as u64) << 20);
+                let (s0, s1) = frayed(iv[0], iv[1], o.fray, noise::mix64(sseed ^ k));
                 let span_len = s1 - s0;
                 if span_len < w * 0.5 {
                     continue;
                 }
-                let sseed = noise::mix64(lseed ^ (j as u64) << 20);
                 // Strokes of about `len` along the span, staggered from line to line.
                 let mut pieces: Vec<(f64, f64)> = Vec::new();
                 if span_len < len * 0.75 {
@@ -734,21 +744,22 @@ pub fn hatch_along(r: &Region, o: &HatchOpts, guide: &[V2]) -> Result<Vec<Mark>,
                 let last = *cum.last().unwrap_or(&0.0);
                 cum.push(last + s[0].dist(s[1]));
             }
-            let span_len = *cum.last().unwrap_or(&0.0);
+            let (t0, t1) = frayed(0.0, *cum.last().unwrap_or(&0.0), o.fray, noise::mix64(sseed ^ k));
+            let span_len = t1 - t0;
             if span_len < w * 0.5 {
                 continue;
             }
             let mut pieces: Vec<(f64, f64)> = Vec::new();
             if span_len < len * 0.75 {
-                pieces.push((0.0, span_len));
+                pieces.push((t0, t1));
             } else {
-                let mut pos = -rnd(sseed, k) * len * 0.6;
+                let mut pos = t0 - rnd(sseed, k) * len * 0.6;
                 k += 1;
-                while pos < span_len {
+                while pos < t1 {
                     let l = len * (0.55 + 0.9 * rnd(sseed, k));
                     let gap = len * (-0.12 + 0.3 * rnd(sseed, k + 1));
                     k += 2;
-                    let (a0, a1) = (pos.max(0.0), (pos + l).min(span_len));
+                    let (a0, a1) = (pos.max(t0), (pos + l).min(t1));
                     if a1 - a0 > (w * 1.5).max(len * 0.15) {
                         pieces.push((a0, a1));
                     }
@@ -826,7 +837,7 @@ mod tests {
         let mut c = arc(120.0);
         c.extend(arc(80.0).into_iter().rev());
         let region = Region { contours: vec![positive(c)] };
-        let o = HatchOpts { angle: 0.0, tone: (0.6, 0.6), fade: 90.0, cross: None, width: 1.0, gap: None, len: None, seed: 1 };
+        let o = HatchOpts { angle: 0.0, tone: (0.6, 0.6), fade: 90.0, cross: None, width: 1.0, gap: None, len: None, seed: 1, fray: 0.0 };
         let m = hatch_along(&region, &o, &arc(100.0)).unwrap();
         assert!(m.len() > 50, "{}", m.len());
         for mk in &m {
@@ -884,7 +895,7 @@ mod tests {
     #[test]
     fn hatching_stays_near_the_shape_and_is_capped() {
         let r = shapes::ellipse(40.0, 25.0, 0.05);
-        let o = HatchOpts { angle: 60.0, tone: (0.5, 0.5), fade: 90.0, cross: None, width: 1.0, gap: None, len: None, seed: 1 };
+        let o = HatchOpts { angle: 60.0, tone: (0.5, 0.5), fade: 90.0, cross: None, width: 1.0, gap: None, len: None, seed: 1, fray: 0.0 };
         let m = hatch_marks(&r, &o).unwrap();
         assert!(m.len() > 20);
         let b = r.bbox().grow(1.0);

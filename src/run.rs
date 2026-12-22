@@ -470,6 +470,9 @@ fn follow_line(line: &[bool], w: usize, h: usize, c: f64, seed: crate::geom::V2,
     let mut all: Vec<V2> = if closed { Vec::new() } else { trace(dir0 * -1.0).into_iter().rev().collect() };
     all.push(p0);
     all.extend(fwd);
+    // The centre found from pixel to pixel wavers by a unit or so, and a curve through such points
+    // bends at every one of them: smooth along the line first, so the points keep its course.
+    let all = smooth_along(&all, 3.0, closed);
     // Thin to about one point every `every` units, keeping both ends.
     let mut out = vec![all[0]];
     let mut acc = 0.0;
@@ -481,6 +484,50 @@ fn follow_line(line: &[bool], w: usize, h: usize, c: f64, seed: crate::geom::V2,
         }
     }
     (out.len() >= 2).then_some(out)
+}
+
+/// Points averaged with their neighbours along the path, weighted by a Gaussian of the distance
+/// along it (`sigma` units). An open path keeps its ends: near them the window narrows so it stays
+/// even on both sides.
+fn smooth_along(p: &[crate::geom::V2], sigma: f64, closed: bool) -> Vec<crate::geom::V2> {
+    let n = p.len();
+    if n < 3 || !(sigma > 0.0) {
+        return p.to_vec();
+    }
+    let mut s = vec![0.0; n];
+    for i in 1..n {
+        s[i] = s[i - 1] + p[i].dist(p[i - 1]);
+    }
+    let ni = n as i64;
+    (0..n)
+        .map(|i| {
+            let reach = if closed { 3.0 * sigma } else { (3.0 * sigma).min(s[i]).min(s[n - 1] - s[i]) };
+            if reach <= 1e-9 {
+                return p[i];
+            }
+            let sg = reach / 3.0;
+            let (mut acc, mut wsum) = (p[i], 1.0);
+            for dir in [-1i64, 1] {
+                let (mut j, mut d) = (i as i64, 0.0);
+                for _ in 0..n {
+                    let k = j + dir;
+                    if !closed && (k < 0 || k >= ni) {
+                        break;
+                    }
+                    let k = k.rem_euclid(ni);
+                    d += p[j as usize].dist(p[k as usize]);
+                    if d > reach || k as usize == i {
+                        break;
+                    }
+                    let wgt = (-0.5 * (d / sg) * (d / sg)).exp();
+                    acc = acc + p[k as usize] * wgt;
+                    wsum += wgt;
+                    j = k;
+                }
+            }
+            acc * (1.0 / wsum)
+        })
+        .collect()
 }
 
 /// `plume scan ref.png@x,y[,w]`: where the reference's lines cross rows and columns of the canvas,
@@ -573,7 +620,8 @@ pub fn scan(under: &str, rows: Option<&str>, cols: Option<&str>, follow: &[Strin
         match follow_line(&line, w, h, c, s, 12.0) {
             Some(pts) => {
                 let closed = pts.len() > 3 && pts[0].dist(pts[pts.len() - 1]) < 8.0;
-                let list: Vec<String> = pts.iter().map(|p| format!("({},{})", fmt(p.x.round()), fmt(p.y.round()))).collect();
+                // A tenth of a unit: whole units would put back the kinks the smoothing took out.
+                let list: Vec<String> = pts.iter().map(|p| format!("({},{})", fmt((p.x * 10.0).round() / 10.0), fmt((p.y * 10.0).round() / 10.0))).collect();
                 let len: f64 = pts.windows(2).map(|q| q[0].dist(q[1])).sum();
                 // Sharp turns: often where one line meets the next and the trace ran on into it.
                 let turns: Vec<String> = (1..pts.len().saturating_sub(1))

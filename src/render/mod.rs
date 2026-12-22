@@ -267,6 +267,51 @@ fn feather(m: &mut Mask, region: &Region, scale: f64, r: f64) {
     }
 }
 
+/// Frays a streak fill where its outline cuts across the streaks: each streak stops at its own
+/// point up to `r` pixels short of the outline (measured along the streaks), as pencil strokes
+/// end raggedly instead of on a ruled line. Edges running along the streaks are left as they are.
+fn fray(m: &mut Mask, region: &Region, scale: f64, paint: &crate::scene::Paint, r: f64) {
+    let crate::scene::PaintKind::Pattern { kind: crate::scene::PatternKind::Streak, scale: ps, angle, seed, .. } = &paint.kind else {
+        return;
+    };
+    let Some(fwd) = paint.inv.inverse() else { return };
+    // The streaks run along +x of the pattern, turned by `angle`: that direction on the canvas.
+    let dp = v2(1.0, 0.0).rot(*angle);
+    let dc = v2(fwd.a * dp.x + fwd.c * dp.y, fwd.b * dp.x + fwd.d * dp.y);
+    if !(dc.len() > 1e-12) {
+        return;
+    }
+    let dc = dc * (1.0 / dc.len());
+    let reach = r.ceil().max(1.0) as i32;
+    let inside = rasterize(region, scale, m.r.grow(reach + 1));
+    let w = m.r.w();
+    let out = |x: f64, y: f64| inside.get(x.round() as i32, y.round() as i32) < 0.5;
+    for (k, a) in m.a.iter_mut().enumerate() {
+        if *a <= 0.0 {
+            continue;
+        }
+        let (px, py) = ((m.r.x0 + (k % w) as i32) as f64, (m.r.y0 + (k / w) as i32) as f64);
+        // Pixels to the outline along the streaks, either way (none within reach: untouched).
+        let mut d = None;
+        for s in 1..=reach {
+            let t = s as f64;
+            if out(px + dc.x * t, py + dc.y * t) || out(px - dc.x * t, py - dc.y * t) {
+                d = Some(t - 0.5);
+                break;
+            }
+        }
+        let Some(d) = d else { continue };
+        // Each streak (a row of the pattern) stops at its own depth, from 0 to r.
+        let q = paint.inv.apply(v2((px + 0.5) / scale, (py + 0.5) / scale));
+        let row = q.rot(-angle).y / ps * 1.3;
+        let (i, f) = (row.floor(), row - row.floor());
+        let h = |j: f64| noise::hash01(j as i64, 17, seed ^ 0xF4A7);
+        let f = f * f * (3.0 - 2.0 * f);
+        let stop = (h(i) * (1.0 - f) + h(i + 1.0) * f) * r;
+        *a *= ((d - stop) / 1.5 + 0.5).clamp(0.0, 1.0) as f32;
+    }
+}
+
 fn silhouette(pm: &PartMasks) -> Option<Mask> {
     match (&pm.fill, &pm.stroke) {
         (Some(f), Some(s)) => {
@@ -311,6 +356,9 @@ fn draw_part(cv: &mut Canvas, part: &Part, settings: &Settings, scale: f64, ligh
     let px_size = if hard { 1e-6 } else { 1.0 / scale };
     if let (Some(fill), Some(fm)) = (&st.fill, &pm.fill) {
         let mut fm = fm.reframe(lr);
+        if st.fray > 0.0 && !hard && part.sketch.is_none() {
+            fray(&mut fm, &part.region, scale, fill, st.fray * scale);
+        }
         if st.feather > 0.0 && !hard && part.sketch.as_ref().is_none_or(|s| s.clip) {
             feather(&mut fm, &part.region, scale, st.feather * scale);
         }

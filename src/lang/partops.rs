@@ -806,7 +806,9 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             // The default thins each end over at most six widths, so a long line keeps its
             // weight; a taper you give is used as given.
             let taper_max = if given.is_none() { Some((6.0 * w).max(6.0)) } else { None };
-            let wobble = a.num_or(None, "wobble", (0.25 * w).clamp(0.3, 1.5))?;
+            // A drawn line is steady: by default it strays a fraction of a unit, so a long curve
+            // stays smooth up close (wobble= roughens it on purpose).
+            let wobble = a.num_or(None, "wobble", (0.08 * w).clamp(0.1, 0.5))?;
             if !(0.0..=1000.0).contains(&wobble) {
                 return Err(format!("pencil: wobble= is how far the line strays, from 0 to 1000 canvas units, not {}", fmt_num(wobble)));
             }
@@ -891,7 +893,12 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             if along.is_some() && cross.is_some() {
                 return Err("hatch: cross= does not go with along=; hatch again with another along= for a second layer".into());
             }
-            let o = HatchOpts { angle, tone, fade, cross, width: w, gap, len, seed: (seed * 1000.0) as i64 as u64 };
+            // Rows of strokes stop short of the outline by their own amounts: a ragged end.
+            let fray = a.num_or(None, "fray", 6.0)?;
+            if !(0.0..=500.0).contains(&fray) {
+                return Err(format!("hatch: fray= is how far short of the outline the rows may stop, from 0 (flush) to 500 canvas units, not {}", fmt_num(fray)));
+            }
+            let o = HatchOpts { angle, tone, fade, cross, width: w, gap, len, seed: (seed * 1000.0) as i64 as u64, fray };
             let marks = match &along {
                 Some(gd) => pencil::hatch_along(&p.region, &o, gd),
                 None => pencil::hatch_marks(&p.region, &o),
@@ -924,6 +931,7 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
                 }
                 _ => to_paint(&v)?,
             };
+            p.style.fray = 0.0;
             if let Some(kind) = a.str_opt(None, "pattern")? {
                 let k = PatternKind::ALL.iter().find(|(n, _)| **n == *kind).map(|(_, k)| *k).ok_or_else(|| {
                     let names: Vec<&str> = PatternKind::ALL.iter().map(|(n, _)| *n).collect();
@@ -945,6 +953,15 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
                 let angle = a.num_or(None, "angle", 0.0)?;
                 let seed = a.num_or(None, "seed", 0.0)?;
                 let amount = a.num_or(None, "amount", 1.0)?.clamp(0.0, 1.0);
+                // Streaks end raggedly where the outline cuts across them, as pencil strokes do.
+                let fray = a.num_or(None, "fray", if streak { 4.0 * scale } else { 0.0 })?;
+                if !(0.0..=500.0).contains(&fray) {
+                    return Err(format!("fill: fray= is how far in the streaks may stop, from 0 (a clean cut) to 500 canvas units, not {}", fmt_num(fray)));
+                }
+                if fray > 0.0 && !streak {
+                    it.warn("fill: fray= frays the ends of streaks; only pattern=\"streak\" has them, so it is ignored");
+                }
+                p.style.fray = if streak { fray } else { 0.0 };
                 paint = Paint {
                     kind: PaintKind::Pattern { kind: k, a: Box::new(paint), b: Box::new(c2), scale, angle, seed: (seed * 1000.0) as i64 as u64, amount },
                     inv: Affine::ID,

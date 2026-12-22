@@ -4,14 +4,18 @@
 
 - **Pencil:** `| pencil(w=, taper=, wobble=, tone=, grain=, passes=, seed=)` redraws a line, curve
   or built-in-font text along its centreline, and any other part round its outline, as graphite:
-  the stroke swells and tapers to points, strays a little, varies in darkness and catches the
-  paper's tooth. `taper=(0.05, 0.95)` makes lashes and hair flicks. One part can hold thousands of
+  the stroke swells and tapers to points, keeps a steady course (`wobble=` roughens it), varies
+  in darkness and catches the paper's tooth. `taper=(0.05, 0.95)` makes lashes and hair flicks. One part can hold thousands of
   marks, so a pencil drawing stays a few parts.
 - **Hatching:** `| hatch(angle=, tone=, fade=, cross=, w=, gap=, len=, grain=, seed=)` shades a
   part with rows of pencil strokes clipped to it. The strokes vary slightly in length, angle and
   darkness. `tone=(a, b)` fades across the part in one call; strokes that run into the fade lift
   off there. `cross=` adds a second layer, and a second `hatch()` adds another. `along=[points]`
   makes the strokes run alongside a curve and bend with it, as hair strands follow a lock.
+  Light tones use lighter strokes kept close together, so light shading greys the paper evenly
+  instead of leaving sparse dark scratches. Each row of strokes stops short of the outline by
+  its own amount, up to `fray=` units (default 6), so a patch ends raggedly instead of on a ruled
+  edge.
 - **Tracing preview:** `--under ref.png@x,y[,w]` writes `NAME.under.png` beside each PNG: the
   picture's marks in red over the reference in grey, so a line that misses shows as red beside
   grey. It also writes `NAME.diff.png` (red where the picture is darker than the reference, blue
@@ -24,7 +28,8 @@
   shows three panels side by side: the reference, the picture and both together.
 - **Pencil streaks:** `fill(..., pattern="streak", angle=)` fills a shape with graphite dragged
   along a direction, with the paper showing between the streaks. Fade it with a gradient for
-  pencil hair.
+  pencil hair. Where the outline cuts across the streaks they end raggedly, each up to `fray=`
+  units short of it (default 4 x scale), as hair tips do.
 - **Scan:** `plume scan ref.png@x,y[,w] [--rows a..b/step] [--cols a,b]` lists where the reference's
   lines cross each row and column, in canvas units, with the reference placed as `--under` places
   it. An agent copying a picture draws through measured points instead of guessed ones.

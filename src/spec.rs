@@ -52,7 +52,8 @@ fill(paint, pattern=, color2=, scale=20, angle=0, seed=0, amount=1, opacity=): p
  radial(c1, c2, ..., center=(0.5,0.5), r=0.5) conic(c1, ..., center=, angle=-90). A stop is a colour or (position, colour); box units are fractions 0..1 of the part's box
  pattern= noise grain stripes checker dots hatch cross waves wood marble cells paper brick scales streak: mixes the paint with color2 (default a lighter or darker shade); scale= feature size, angle= turns it
  streak: pencil graphite dragged along angle= (90: downward), clear between the streaks (color2 defaults to clear), scale=3; a gradient paint fades it; it covers about
-  45% of the area, so alpha("#333", 0.5) greys white paper about 18% (a solid fill of it, 40%)
+  45% of the area, so alpha("#333", 0.5) greys white paper about 18% (a solid fill of it, 40%); where the outline cuts across the streaks they end raggedly, each up to
+  fray= units short of it (default 4 x scale; fray=0: a clean cut), as hair tips and pencil strokes end
  mix(a,b,t=0.5) lighten(c,0.1) darken(c,0.1) saturate(c,x) hue(c,deg) alpha(c,a) gray(level)
  palette(name): sunset ocean forest pastel neon earth candy retro nordic autumn midnight mono spring desert (5 colours, dark to light or in harmony order)
 stroke(paint="#222", w=2, join=round|miter|bevel, cap=round|butt|square, dash=[on,off,...], align=center|inside|outside); stroke("none") removes it
@@ -61,9 +62,10 @@ inner(dx=0, dy=3, blur=6, color=): a shadow inside the fill. bevel(w=6, depth=1,
 blur(r) softens the whole part; feather(r) fades a fill or hatch out over r units inside its outline (shading with no hard edge; the texture stays sharp); grain(0.1) speckles it; opacity(a); blend(normal|multiply|screen|overlay|darken|lighten|add|soft_light|difference)
 z(n): drawing order (default 0, higher on top, equal z keeps script order). add keeps the first part's look. text(...) is a part: fill, stroke and shadow it like any other
 Pencil: pencil(w=, taper=(start,end) (default: each end thins over at most 6 widths; a closed outline keeps its weight), wobble=, tone=0.85, grain=0.5, passes=1, seed=0) redraws a line, curve or "plume"-font text along its centreline (any other part
- round its outline) as graphite: it swells, tapers to points, strays a little and catches the paper's tooth. taper=(0, 1): a lash or hair flick; passes=2 goes over it twice
- hatch(angle=45, tone=0.5, fade=90, cross=false|deg, w=1, gap=, len=, grain=0.5, seed=0) shades a part with rows of strokes, clipped to it; tone from 0 to 1 (light tones: fewer,
- lighter strokes; on white, tone 0.3 greys it about 7%, 0.5 about 16%, 1 about 43%); tone=(a, b) fades from a to b toward fade= degrees (90: top to bottom, as linear()); cross=true adds a layer at right angles; hatch again for another
+ round its outline) as graphite: it swells, tapers to points, keeps a steady course (wobble= roughens it) and catches the paper's tooth. taper=(0, 1): a lash or hair flick; passes=2 goes over it twice
+ hatch(angle=45, tone=0.5, fade=90, cross=false|deg, w=1, gap=, len=, grain=0.5, fray=6, seed=0) shades a part with rows of strokes, clipped to it; tone from 0 to 1 (light tones:
+ lighter strokes, still close together; on white, tone 0.3 greys it about 7%, 0.5 about 15%, 1 about 43%); each row stops up to fray= units short of the outline, so a patch
+ ends raggedly (fray=0: flush); tone=(a, b) fades from a to b toward fade= degrees (90: top to bottom, as linear()); cross=true adds a layer at right angles; hatch again for another
  hatch(along=[(x,y), ...]): the strokes run alongside this line instead of in straight rows, bending with it; angle= is then unused
  Graphite grey unless the part has its own fill. curve([(x,y), (x,y,"corner"), ...]) and spline() keep a "corner" point sharp; line(pts, taper=) tapers a plain line
  SVG output embeds pencil parts as pictures
@@ -117,7 +119,7 @@ plume eval [options] --out-dir DIR [--ext png|svg|gif|apng]... [--variant "a=1;b
  plume scan ref.png@x,y[,w] [--rows 100..400/10] [--cols 200,320]: measured positions to draw through. Lists, in canvas units (the reference placed as --under places
   it), the x of every reference line crossing each row and the y of every line crossing each column ("475(10)": a line 10 wide); default: every 20 units.
   --follow x,y (repeat it): traces the reference line nearest that point, both ways and straight on through crossings, and prints its points every
-  12 units, ready for curve(); where lines join, the trace runs on into the next line, so cut the list where your part ends (sharp turns are named)
+  12 units, smoothed so a curve() through them runs clean; where lines join, the trace runs on into the next line, so cut the list where your part ends (sharp turns are named)
  Batch: several scripts, --out-dir, --ext or --variant run each script (and each variant, on top of --set) in one process, writing DIR/<stem>.<ext>
   (DIR/<stem>_<k>.<ext> for variant k; --ext defaults to png) and one JSON line each with "script" (and "set") first. A failing one does not stop the rest; any failure exits 1
  plume mcp: an MCP server on stdio with the tools spec, eval and render (render shows the picture)
