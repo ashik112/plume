@@ -2,6 +2,10 @@
 
 ## 0.2.0 (unreleased)
 
+- **Spec and skill laid out like Bob's:** `plume spec` is the core on one screen, ending in the
+  pitfalls and an example that runs; a new `plume spec pencil` topic holds pencil, smudge, streak
+  and hatch with how grey each comes out. The skill is run spec first, the loop, copying a
+  picture, batches, two more examples, tips, then pencil, pixel art and sprites.
 - **Pencil:** `| pencil(w=, taper=, wobble=, tone=, grain=, passes=, seed=)` redraws a line, curve
   or built-in-font text along its centreline, and any other part round its outline, as graphite:
   the stroke swells and tapers to points, keeps a steady course (`wobble=` roughens it), varies

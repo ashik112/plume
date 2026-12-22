@@ -23,8 +23,8 @@ fn tools() -> Json {
     Json::Arr(vec![
         tool(
             "spec",
-            "The Plume language reference (2D illustration scripts). Read it before writing a script; topics: look, scene, anim, more, cli, all.",
-            schema(r#""topic":{"type":"string","description":"look | scene | anim | more | cli | all; empty for the core"}"#, ""),
+            "The Plume language reference (2D illustration scripts). Read it before writing a script; topics: look, pencil, scene, anim, more, cli, all.",
+            schema(r#""topic":{"type":"string","description":"look | pencil | scene | anim | more | cli | all; empty for the core"}"#, ""),
         ),
         tool(
             "eval",
