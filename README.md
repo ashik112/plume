@@ -4,6 +4,8 @@
 dependencies that turns a short script into checked shapes and finished pictures: PNG, SVG, GIF,
 APNG and game sprite sheets.
 
+[![Plume MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/ashik112/plume/badges/score.svg)](https://glama.ai/mcp/servers/ashik112/plume)
+
 <p align="center"><img src="docs/plume-banner.png" width="900" alt="Plume: a short app icon script, drawn in 65 ms and checked, next to pictures made with Plume (pizza, landscape, pencil portrait, pixel art, flower, sunset), and its numbers: 19 ms from start to PNG, 1.7 MB, 8 of 8 planted mistakes caught, scripts up to 2.5 times shorter"></p>
 
 You ask your agent (Claude Code, Codex, Cursor) for a picture in plain words. It writes a Plume
