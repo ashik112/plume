@@ -401,6 +401,8 @@ struct Followed {
     /// Why it stops at its first and at its last point.
     ends: [LineEnd; 2],
     closed: bool,
+    /// Where other lines cross, join or branch off it on the way, in order along it.
+    joins: Vec<crate::geom::V2>,
 }
 
 /// Follows one line of the reference from the point nearest `seed`, both ways, along the middle of
@@ -567,9 +569,11 @@ fn follow_line(line: &[bool], w: usize, h: usize, c: f64, seed: crate::geom::V2,
         Some(merged.into_iter().map(|a| v2(1.0, 0.0).rot(a)).collect())
     };
     // Whether the path, going the way `dir`, runs into other lines at i: the way on forks, or no
-    // line goes on straight while others leave to the side (the stem of a T). A line that crosses
-    // or joins from the side while one goes on straight is passed.
-    let meets = |i: usize, dir: i64| -> Option<usize> {
+    // line goes on straight while others leave to the side (the stem of a T). Where one line
+    // clearly goes on straight, the others crossing, joining or branching off are passed.
+    // Some(Some(n)): n lines meet and the trace should stop; Some(None): lines meet but one clearly
+    // goes on; None: no meeting here.
+    let verdict = |i: usize, dir: i64| -> Option<Option<usize>> {
         let (a, b) = (reach(i, -dir, 4.0), reach(i, dir, 4.0));
         if a == b {
             return None;
@@ -583,12 +587,23 @@ fn follow_line(line: &[bool], w: usize, h: usize, c: f64, seed: crate::geom::V2,
         let along = |q: &V2| (q.x * d.x + q.y * d.y).clamp(-1.0, 1.0).acos().to_degrees();
         let back = (0..br.len()).max_by(|x, y| along(&br[*x]).total_cmp(&along(&br[*y])))?;
         br.remove(back);
-        let angles: Vec<f64> = br.iter().map(along).collect();
-        let straight = angles.iter().cloned().fold(f64::MAX, f64::min);
-        // Passed: one line goes on nearly straight, and every other leaves well to the side, clear
-        // of both the way on and the way back (a crossing, or a line ending on this one).
-        let side = angles.iter().filter(|a| **a > straight).all(|a| *a >= straight + 45.0 && *a <= 135.0);
-        if straight <= 20.0 && side { None } else { Some(count) }
+        let mut angles: Vec<f64> = br.iter().map(along).collect();
+        angles.sort_by(|a, b| a.total_cmp(b));
+        // Passed: one line clearly goes on, nearly straight and straighter by far than any other way
+        // (a crossing, a line ending on this one, a lock branching off a longer line). Stopped: no
+        // way goes on straight (the stem of a T, a bend into the next line), or two are about as
+        // straight (a fork).
+        let straight = angles.first().copied().unwrap_or(180.0);
+        let next = angles.get(1).copied().unwrap_or(180.0);
+        Some(if straight <= 25.0 && next - straight >= 20.0 { None } else { Some(count) })
+    };
+    // Whether to stop at i. Seen from a point just before or after a meeting, the angles lean (the
+    // heading bends toward a branch, a branch reads narrower than it leaves): so a meeting is passed
+    // when any point within 3 units of it sees one line clearly going on.
+    let meets = |i: usize, dir: i64| -> Option<usize> {
+        let lines = verdict(i, dir)??;
+        let (a, b) = (reach(i, -1, 3.0), reach(i, 1, 3.0));
+        if (a..=b).any(|k| verdict(k, dir) == Some(None)) { None } else { Some(lines) }
     };
     // From the seed, the first stop each way, a few units out so a seed near one still gives a line.
     let stop = |dir: i64| -> Option<(usize, LineEnd)> {
@@ -649,6 +664,23 @@ fn follow_line(line: &[bool], w: usize, h: usize, c: f64, seed: crate::geom::V2,
     };
     let (first, first_end) = stop(-1).unwrap_or_else(|| (0, refine(0, -1, back_end)));
     let (last, last_end) = stop(1).unwrap_or_else(|| (n - 1, refine(n - 1, 1, fwd_end)));
+    // The meetings it passed on the way (where one object's line may end and the next begin): the
+    // middle of each run of points where other lines leave, clear of the two ends.
+    let mut joins = Vec::new();
+    let mut k = first;
+    while k <= last {
+        if verdict(k, 1).is_some() {
+            let f = k;
+            while k <= last && verdict(k, 1).is_some() {
+                k += 1;
+            }
+            let m = (f + k - 1) / 2;
+            if s[m] - s[first] > 6.0 && s[last] - s[m] > 6.0 {
+                joins.push(all[m]);
+            }
+        }
+        k += 1;
+    }
     let all = &all[first..=last];
     // The centre found from pixel to pixel wavers by a unit or so, and a curve through such points
     // bends at every one of them: smooth along the line first, so the points keep its course.
@@ -663,7 +695,7 @@ fn follow_line(line: &[bool], w: usize, h: usize, c: f64, seed: crate::geom::V2,
             acc = 0.0;
         }
     }
-    (out.len() >= 2).then_some(Followed { pts: out, ends: [first_end, last_end], closed })
+    (out.len() >= 2).then_some(Followed { pts: out, ends: [first_end, last_end], closed, joins })
 }
 
 /// Points averaged with their neighbours along the path, weighted by a Gaussian of the distance
@@ -798,7 +830,7 @@ pub fn scan(under: &str, rows: Option<&str>, cols: Option<&str>, follow: &[Strin
     }
     for s in seeds {
         match follow_line(&line, w, h, c, s, 12.0) {
-            Some(Followed { pts, ends, closed }) => {
+            Some(Followed { pts, ends, closed, joins }) => {
                 // A tenth of a unit: whole units would put back the kinks the smoothing took out.
                 let list: Vec<String> = pts.iter().map(|p| format!("({},{})", fmt((p.x * 10.0).round() / 10.0), fmt((p.y * 10.0).round() / 10.0))).collect();
                 let len: f64 = pts.windows(2).map(|q| q[0].dist(q[1])).sum();
@@ -822,13 +854,23 @@ pub fn scan(under: &str, rows: Option<&str>, cols: Option<&str>, follow: &[Strin
                 } else {
                     format!(", from {} {} to {} {}", list[0], why(ends[0]), list[list.len() - 1], why(ends[1]))
                 };
+                // The meetings passed: where another object's line may take over (cut there if your
+                // part ends there).
+                let met = if joins.is_empty() {
+                    String::new()
+                } else {
+                    let shown: Vec<String> = joins.iter().take(8).map(|p| format!("({},{})", fmt(p.x.round()), fmt(p.y.round()))).collect();
+                    let more = if joins.len() > 8 { format!(" and {} more", joins.len() - 8) } else { String::new() };
+                    format!(", other lines meet it on the way at {}{}", shown.join(" "), more)
+                };
                 text.push_str(&format!(
-                    "follow {},{}: a line {} long{}{}: [{}]\n",
+                    "follow {},{}: a line {} long{}{}{}: [{}]\n",
                     fmt(s.x),
                     fmt(s.y),
                     fmt(len.round()),
                     span,
                     if turns.is_empty() { String::new() } else { format!(", turning sharply at {}", turns.join(" ")) },
+                    met,
                     list.join(", ")
                 ));
             }

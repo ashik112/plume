@@ -47,8 +47,9 @@
   `--follow x,y` traces the one line through a point the agent picks, both ways and straight on
   through crossings, and prints its points every 12 units, ready for `curve()`. It stops where
   that line ends, turns a sharp corner, forks or runs into another line (the stem of a T), and
-  says which, so where hair, neck and collar meet it gives one piece per line instead of running
-  from one into the next.
+  says which; where one line clearly goes on it keeps going past lines that branch off or end on
+  it, and names where they meet it, so the agent can cut there where one object ends and the next
+  begins (hair, neck and collar) without losing long lines such as a lock's edge.
 - **Feather:** `| feather(r)` fades a fill or a hatch out over `r` units inside its outline, so a
   patch of shading has no hard edge. Unlike `blur()`, the texture inside stays sharp and nothing
   spreads past the outline.

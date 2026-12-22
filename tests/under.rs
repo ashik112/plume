@@ -197,6 +197,23 @@ fn scan_follow_stops_where_one_line_meets_the_next() {
     assert!(e.iter().all(|p| p.1 >= 212.0), "{}", root);
 }
 #[test]
+fn scan_follow_keeps_going_where_a_line_branches_off() {
+    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("scan_branch");
+    std::fs::create_dir_all(&d).unwrap();
+    // A long line down x = 60, and another branching off it at (60, 120), leaving at 40 degrees,
+    // as a lock's edge leaves the outline of the hair.
+    let reference = d.join("ref.png");
+    let src = "canvas(200, 300, bg=\"white\")\nmain = line([(60, 20), (60, 280)], w=2.5) | fill(\"#333\")\nbranch = line([(60, 120), (124, 197)], w=2.5) | fill(\"#333\")";
+    let r = go(src, vec![reference.clone()], None);
+    assert!(r.ok, "{}", r.text);
+    let t = plume::run::scan(&format!("{}@0,0", reference.display()), None, None, &["60,40".into(), "60,250".into()], std::path::Path::new(".")).unwrap();
+    for seed in ["60,40", "60,250"] {
+        let l = t.lines().find(|l| l.starts_with(&format!("follow {}:", seed))).unwrap_or_else(|| panic!("{}", t));
+        let len: f64 = l.split(" long").next().and_then(|s| s.rsplit(' ').next()).and_then(|s| s.parse().ok()).unwrap_or(0.0);
+        assert!(len >= 250.0, "the main line runs on past the branch, end to end: {}", l);
+    }
+}
+#[test]
 fn line_weight_against_the_reference_is_named() {
     let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("line_weight");
     std::fs::create_dir_all(&d).unwrap();
