@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.5 (2026-12-22)
 
 - **Hidden-part warnings by object:** the parts of a list share a line ("2 of the 4 parts of
   'bars' do not show: 'bars_2', 'bars_3'; 'pc' drawn after them covers them"). Whole objects
