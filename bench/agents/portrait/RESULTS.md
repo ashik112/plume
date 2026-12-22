@@ -1,5 +1,30 @@
 # Portrait test
 
+## Latest
+
+![The reference, Plume's latest copy and the first round's copies with the other tools](comparison.png)
+
+| | Plume (latest build) | Inkscape | p5.js | Chrome + SVG | Manim |
+|---|---|---|---|---|---|
+| Line match (higher is better) | **0.93** | **0.93** | 0.77 | 0.74 | 0.84 |
+| Tone error (lower is better) | 0.029 | **0.023** | 0.040 | 0.043 | 0.035 |
+| Agent tokens | 170k | 241k | **126k** | 150k | 185k |
+| Tool calls | 60 | 52 | 49 | 52 | 46 |
+| Agent time | 13.0 min | 26.1 min | **11.9 min** | 14.9 min | 19.0 min |
+| Render time | **0.4 s** | 1.9 s | 2.4 s | 1.4 s | 2.7 s |
+
+Every copy was made by a fresh Claude Opus 5.5 agent. Plume's is
+[plume_latest/picture.plume](plume_latest/picture.plume), made with the same brief after Plume gained pencil strokes, hatching, smudged and streaked graphite,
+and tools for copying a reference (`--under`, `--zoom`, `plume scan`). The other tools' copies
+are from the first round below.
+
+Line match: the share of the reference's lines that have a line of the copy within a few pixels,
+and the other way round. Tone error: the mean difference in darkness between the two, both
+blurred over about 6 px. Each copy is scored with the reference placed as its agent placed it:
+1:1 with the sheet's middle for Plume, the whole sheet fitted to the canvas for the others.
+
+## First round
+
 One reference, a pencil drawing of an anime-style girl ([reference.png](reference.png)), given to five fresh Claude agents (Opus 5.5), one per tool, each told to draw it as faithfully as it could as a 640 x 720 pencil-style picture and allowed to render and look at its work as often as it liked (up to about 40 tool calls). One run each.
 
 ![The reference and the five pictures](all_five.png)

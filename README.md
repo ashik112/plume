@@ -186,6 +186,27 @@ pixel.
 Geometric means over the 20 pictures, median of 5 runs each. The one picture Chrome and Inkscape
 miss by a little is the poster, whose text each tool sets in its own font.
 
+### Agent test: copy a pencil drawing
+
+One fresh **Claude Opus 5.5** agent per tool was given a photo of a pencil drawing and asked to
+draw it as a 640 x 720 pencil picture, looking at its work as often as it liked (up to about 40
+tool calls).
+
+<p align="center"><img src="bench/agents/portrait/comparison.png" width="820" alt="The reference pencil drawing and the copies made with Plume, Inkscape, p5.js, Chrome + SVG and Manim"></p>
+
+| | Plume | Inkscape | p5.js | Chrome + SVG | Manim |
+|---|---|---|---|---|---|
+| Line match (higher is better) | **0.93** | **0.93** | 0.77 | 0.74 | 0.84 |
+| Tone error (lower is better) | 0.029 | **0.023** | 0.040 | 0.043 | 0.035 |
+| Agent tokens | 170k | 241k | **126k** | 150k | 185k |
+| Agent time | 13.0 min | 26.1 min | **11.9 min** | 14.9 min | 19.0 min |
+| Render time | **0.4 s** | 1.9 s | 2.4 s | 1.4 s | 2.7 s |
+
+Line match is how much of the reference's lines the copy's lines lie on; tone error is how far its
+shading is from the reference's, on average. Plume's picture is from the latest build; the other
+tools' are from the first round, one run each. Details:
+[bench/agents/portrait/RESULTS.md](bench/agents/portrait/RESULTS.md).
+
 <details>
 <summary><b>Every picture as each tool drew it</b></summary>
 
@@ -213,7 +234,7 @@ Every message, word for word: [bench/results/BENCH.md](bench/results/BENCH.md#pl
 </details>
 
 <details>
-<summary><b>Agent tests: ten everyday pictures, and a pencil portrait</b></summary>
+<summary><b>Agent test: ten everyday pictures</b></summary>
 
 **Ten pictures.** Claude (Opus 5.5) drew ten everyday pictures (an app icon, a sale sticker, a bar
 chart, weather icons, a pizza and so on) twice: once with Plume, once with hand-written SVG. A
@@ -227,11 +248,6 @@ judge agent, shown each pair in shuffled order, checked every item on the pixels
 
 A tie on quality; SVG cost fewer tokens, since the agent already knows SVG and has to learn Plume.
 Details: [bench/agents/RESULTS.md](bench/agents/RESULTS.md).
-
-**A pencil portrait.** Five agents, one per tool, copied a pencil drawing. All five got the pose;
-p5.js came closest to real pencil, and Plume rendered slowest (3 s), because pencil texture had to
-be built by hand. That led to Plume's coming pencil tools. Details:
-[bench/agents/portrait/RESULTS.md](bench/agents/portrait/RESULTS.md).
 
 </details>
 
