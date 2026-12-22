@@ -601,7 +601,23 @@ pub fn scan(under: &str, rows: Option<&str>, cols: Option<&str>, follow: &[Strin
     Ok(text)
 }
 
-fn line_offsets(r: &RefPic, scene: &Scene, rpaper: f64) -> Vec<String> {
+/// The graphite lying across a line at `p`, in units of fully dark width: darkness summed over
+/// 4 units each side along `n`, above what lies just beyond (the lighter side, so a line along
+/// the edge of a shading still counts as a line).
+fn ink_across(dark: &dyn Fn(crate::geom::V2) -> Option<f64>, p: crate::geom::V2, n: crate::geom::V2) -> Option<f64> {
+    let side = |a: f64, b: f64| -> Option<f64> {
+        let v: Option<Vec<f64>> = [a, (a + b) * 0.5, b].iter().map(|t| dark(p + n * *t)).collect();
+        v.map(|v| v.iter().sum::<f64>() / 3.0)
+    };
+    let base = side(-7.0, -5.0)?.min(side(5.0, 7.0)?);
+    let mut ink = 0.0;
+    for k in -8..=8 {
+        ink += (dark(p + n * (k as f64 * 0.5))? - base).max(0.0) * 0.5;
+    }
+    Some(ink)
+}
+
+fn line_offsets(r: &RefPic, scene: &Scene, rpaper: f64, pic: Option<(&[f32], usize, usize, f64)>) -> Vec<String> {
     const FAR: f32 = 40.0;
     let (cw, ch) = (scene.settings.width, scene.settings.height);
     // One cell per canvas unit, coarser for a huge canvas.
@@ -655,6 +671,14 @@ fn line_offsets(r: &RefPic, scene: &Scene, rpaper: f64) -> Vec<String> {
         }
     };
     let mut rows: Vec<(String, f32, f32, crate::geom::V2)> = Vec::new();
+    // Line weight against the reference's: (name, picture ink / reference ink, length).
+    let mut weights: Vec<(String, f64, f64)> = Vec::new();
+    let rdark = |p: crate::geom::V2| r.at(p.x, p.y).map(|l| ((rpaper - l) / rpaper.max(1e-9)).clamp(0.0, 1.0));
+    let pdark = |p: crate::geom::V2| -> Option<f64> {
+        let (pd, pw, ph, s) = pic?;
+        let (x, y) = ((p.x * s).floor(), (p.y * s).floor());
+        (x >= 0.0 && y >= 0.0 && (x as usize) < pw && (y as usize) < ph).then(|| pd[y as usize * pw + x as usize] as f64)
+    };
     let mut lines = 0;
     for (name, part) in &scene.parts {
         if name.starts_with('_') {
@@ -700,6 +724,26 @@ fn line_offsets(r: &RefPic, scene: &Scene, rpaper: f64) -> Vec<String> {
         }
         if mid > 3.0 || worst > 8.0 {
             rows.push((name.to_string(), mid, worst, where_));
+        } else if pic.is_some() {
+            // Placed right: is it as heavy as the reference's line? Every 3 units where the
+            // reference has a clear line, the ink across both.
+            let mut ratios = Vec::new();
+            for k in (1..pts.len().saturating_sub(1)).step_by(3) {
+                let t = pts[k + 1] - pts[k - 1];
+                if t.len() < 1e-6 || t.len() > 4.0 {
+                    continue;
+                }
+                let n = crate::geom::v2(-t.y, t.x).norm();
+                if let (Some(ri), Some(pi)) = (ink_across(&rdark, pts[k], n), ink_across(&pdark, pts[k], n)) {
+                    if ri >= 0.4 {
+                        ratios.push(pi / ri);
+                    }
+                }
+            }
+            if ratios.len() >= 6 {
+                ratios.sort_by(f64::total_cmp);
+                weights.push((name.to_string(), ratios[ratios.len() / 2], ratios.len() as f64 * 3.0));
+            }
         }
     }
     if lines == 0 {
@@ -727,6 +771,26 @@ fn line_offsets(r: &RefPic, scene: &Scene, rpaper: f64) -> Vec<String> {
             lines,
             items.join("; ")
         ));
+    }
+    if !weights.is_empty() {
+        // The parts off most in weight, longest first among equals: a long heavy outline shows
+        // more than a short one.
+        let mut off: Vec<&(String, f64, f64)> = weights.iter().filter(|w| w.1 > 1.5 || w.1 < 0.6).collect();
+        off.sort_by(|a, b| (b.1.ln().abs() * b.2.sqrt()).total_cmp(&(a.1.ln().abs() * a.2.sqrt())));
+        let list = |heavy: bool| -> Vec<String> { off.iter().filter(|w| (w.1 > 1.0) == heavy).take(6).map(|w| format!("{} {}x", w.0, fmt((w.1 * 10.0).round() / 10.0))).collect() };
+        let (h, l) = (list(true), list(false));
+        if h.is_empty() && l.is_empty() {
+            notes.push(format!("under: line weight: all {} line parts on the reference's lines carry about its weight of graphite", weights.len()));
+        } else {
+            let mut parts = Vec::new();
+            if !h.is_empty() {
+                parts.push(format!("heavier than the reference's line: {}", h.join(", ")));
+            }
+            if !l.is_empty() {
+                parts.push(format!("lighter: {}", l.join(", ")));
+            }
+            notes.push(format!("under: line weight (graphite across the line, picture / reference): {}; w= and tone= set it", parts.join("; ")));
+        }
     }
     notes
 }
@@ -1169,7 +1233,8 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
             imgs.push(("under.png", pw, ph, tr.over));
             imgs.push(("diff.png", pw, ph, tr.diff));
             under_notes = tr.notes;
-            under_notes.extend(line_offsets(r, &scene, tr.rpaper));
+            let pd = darkness(&pic.chunks_exact(4).map(lum_of).collect::<Vec<f64>>(), tr.ppaper);
+            under_notes.extend(line_offsets(r, &scene, tr.rpaper, Some((&pd, pw, ph, s))));
             (ppaper, rpaper) = (tr.ppaper, tr.rpaper);
         } else if zoom.is_some() {
             let lums: Vec<f64> = pic.chunks_exact(4).map(lum_of).collect();

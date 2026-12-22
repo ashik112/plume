@@ -158,3 +158,21 @@ fn scan_follows_one_line_through_a_crossing() {
     assert!(xs.iter().cloned().fold(f64::MAX, f64::min) <= 14.0 && xs.iter().cloned().fold(0.0, f64::max) >= 206.0, "end to end: {}", bar);
     assert!(t.contains("follow 190,190: no reference line"), "{}", t);
 }
+#[test]
+fn line_weight_against_the_reference_is_named() {
+    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("line_weight");
+    std::fs::create_dir_all(&d).unwrap();
+    // Reference lines 2 wide; the picture draws one 5 wide, one the same, one thin and grey.
+    let reference = d.join("ref.png");
+    let src = "canvas(300, 200, bg=\"white\")\na = line([(20, 50), (280, 50)], w=2) | fill(\"#333\")\nb = line([(20, 120), (280, 150)], w=2) | fill(\"#333\")\nc = line([(20, 180), (280, 180)], w=2) | fill(\"#333\")";
+    let r = go(src, vec![reference.clone()], None);
+    assert!(r.ok, "{}", r.text);
+    let src = "canvas(300, 200, bg=\"white\")\nheavy = line([(20, 50), (280, 50)], w=5) | fill(\"#333\")\nsame = curve([(20, 120), (150, 135), (280, 150)], w=2) | pencil(w=2)\nlight = line([(20, 180), (280, 180)], w=1) | fill(\"#999\")";
+    let r = go(src, vec![d.join("pic.png")], Some(format!("{}@0,0", reference.display())));
+    assert!(r.ok, "{}", r.text);
+    let line = r.text.lines().find(|l| l.starts_with("under: line weight")).unwrap_or_else(|| panic!("{}", r.text));
+    let ratio = |name: &str| -> f64 { line.split(&format!("{} ", name)).nth(1).and_then(|s| s.split('x').next()).and_then(|s| s.parse().ok()).unwrap_or_else(|| panic!("{} in {}", name, line)) };
+    assert!((1.8..=3.0).contains(&ratio("heavy")), "{}", line);
+    assert!(ratio("light") <= 0.5, "{}", line);
+    assert!(!line.contains("same "), "{}", line);
+}

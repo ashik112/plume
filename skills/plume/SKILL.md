@@ -101,7 +101,7 @@ this to explore a few options, then choose one.
 - Copying a reference: `plume eval --out p.png --under ref.png@x,y[,w] p.plume` also writes
   `p.under.png` (your marks in red over the reference in grey) and `p.diff.png` (red where yours
   is darker, blue where lighter), and reports the line parts lying farthest from the reference's
-  lines, by how many units and where. `--zoom x,y,w[,h]` writes `p.zoom.png`, that window
+  lines, by how many units and where, and those much heavier or lighter than its lines. `--zoom x,y,w[,h]` writes `p.zoom.png`, that window
   enlarged beside the reference. `plume scan ref.png@x,y --rows 100..400/10` lists where the
   reference's lines cross each row, in canvas units: draw through those points;
   `plume scan ref.png@x,y --follow 465,400` traces the one line through a point you pick and
