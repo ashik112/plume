@@ -381,10 +381,34 @@ fn ref_lines(r: &RefPic, rpaper: f64, c: f64, w: usize, h: usize) -> (Vec<bool>,
     (line, known)
 }
 
+/// Why a followed line stops where it does, at one end.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum LineEnd {
+    /// The line ends.
+    Ends,
+    /// It runs into other lines: a fork, or the stem of a T meeting its bar; n lines meet there.
+    Meets(usize),
+    /// It turns a sharp corner, where one line usually meets the next.
+    Corner,
+    /// It runs off the reference.
+    Edge,
+    /// The trace was cut short at its longest.
+    Long,
+}
+
+struct Followed {
+    pts: Vec<crate::geom::V2>,
+    /// Why it stops at its first and at its last point.
+    ends: [LineEnd; 2],
+    closed: bool,
+}
+
 /// Follows one line of the reference from the point nearest `seed`, both ways, along the middle of
-/// the line: straight on through crossings, across gaps of up to a few units, until it ends or
-/// closes. Points in canvas units, about every `every` units. None when no line is near the seed.
-fn follow_line(line: &[bool], w: usize, h: usize, c: f64, seed: crate::geom::V2, every: f64) -> Option<Vec<crate::geom::V2>> {
+/// the line: straight on through crossings and past lines that join it from the side, across gaps
+/// of up to a few units, until it ends, closes, turns a sharp corner or runs into other lines (a
+/// fork, or a T met along its stem): there one object's line usually meets another's, so it stops
+/// and says why. Points in canvas units, about every `every` units. None when no line is near.
+fn follow_line(line: &[bool], w: usize, h: usize, c: f64, seed: crate::geom::V2, every: f64) -> Option<Followed> {
     use crate::geom::{v2, V2};
     let on = |p: V2| -> bool {
         let (x, y) = ((p.x / c).floor(), (p.y / c).floor());
@@ -420,10 +444,11 @@ fn follow_line(line: &[bool], w: usize, h: usize, c: f64, seed: crate::geom::V2,
     };
     p0 = centre(p0, dir0);
     let step = (c * 3.0).max(1.5);
-    let trace = |d0: V2| -> Vec<V2> {
+    let trace = |d0: V2| -> (Vec<V2>, LineEnd) {
         let (mut p, mut d) = (p0, d0);
         let mut pts = Vec::new();
         let mut gone = 0.0;
+        let mut end = LineEnd::Long;
         while gone < 3000.0 {
             // The way on: the run of open angles ahead nearest straight on, looking a little
             // further when the line breaks off.
@@ -450,11 +475,17 @@ fn follow_line(line: &[bool], w: usize, h: usize, c: f64, seed: crate::geom::V2,
                     break;
                 }
             }
-            let Some((nd, look)) = next else { break };
+            let Some((nd, look)) = next else {
+                end = LineEnd::Ends;
+                break;
+            };
             d = (d * 0.4 + nd * 0.6) * (1.0 / (d * 0.4 + nd * 0.6).len().max(1e-9));
             p = centre(p + nd * look, d);
             gone += look;
-            if p.x < 0.0 || p.y < 0.0 || p.x > w as f64 * c || p.y > h as f64 * c {
+            // Within 2 units of the reference's edge the line runs off it: a trace that ran on would
+            // slip along the border into the next line.
+            if p.x < 2.0 || p.y < 2.0 || p.x > w as f64 * c - 2.0 || p.y > h as f64 * c - 2.0 {
+                end = LineEnd::Edge;
                 break;
             }
             pts.push(p);
@@ -463,16 +494,165 @@ fn follow_line(line: &[bool], w: usize, h: usize, c: f64, seed: crate::geom::V2,
                 break;
             }
         }
-        pts
+        (pts, end)
     };
-    let fwd = trace(dir0);
+    let (fwd, fwd_end) = trace(dir0);
     let closed = fwd.last().is_some_and(|q| q.dist(p0) < step * 1.2) && fwd.len() > 10;
-    let mut all: Vec<V2> = if closed { Vec::new() } else { trace(dir0 * -1.0).into_iter().rev().collect() };
+    let (back, back_end) = if closed { (Vec::new(), LineEnd::Ends) } else { trace(dir0 * -1.0) };
+    let mut all: Vec<V2> = back.into_iter().rev().collect();
+    let i0 = all.len();
     all.push(p0);
     all.extend(fwd);
+    let n = all.len();
+    let mut s = vec![0.0; n];
+    for i in 1..n {
+        s[i] = s[i - 1] + all[i].dist(all[i - 1]);
+    }
+    // The point about `dist` units from i along the path, one way (dir -1 or 1), or the end.
+    let reach = |i: usize, dir: i64, dist: f64| -> usize {
+        let mut j = i as i64;
+        while j + dir >= 0 && j + dir < n as i64 && (s[(j + dir) as usize] - s[i]).abs() < dist {
+            j += dir;
+        }
+        (j + dir).clamp(0, n as i64 - 1) as usize
+    };
+    // How far the path turns at i, in degrees, between the 6 units before and the 6 after.
+    let turn = |i: usize| -> f64 {
+        let (a, b) = (reach(i, -1, 6.0), reach(i, 1, 6.0));
+        if a == i || b == i {
+            return 0.0;
+        }
+        let (u, v) = ((all[i] - all[a]).norm(), (all[b] - all[i]).norm());
+        (u.x * v.x + u.y * v.y).clamp(-1.0, 1.0).acos().to_degrees()
+    };
+    // The lines leaving a circle 9 units round p that reach in to p: two on a plain line, three at
+    // a fork or a T, four at a crossing. None inside a dark patch, where there is no telling.
+    let branches = |p: V2| -> Option<Vec<V2>> {
+        const N: usize = 72;
+        let ring: Vec<bool> = (0..N).map(|k| on(p + v2(9.0, 0.0).rot(k as f64 * 5.0))).collect();
+        if ring.iter().filter(|b| **b).count() * 100 > N * 40 {
+            return None;
+        }
+        let gap = (0..N).find(|&k| !ring[k])?;
+        let mut angles = Vec::new();
+        let mut k = 0;
+        while k < N {
+            if ring[(gap + k) % N] {
+                let s0 = k;
+                while k < N && ring[(gap + k) % N] {
+                    k += 1;
+                }
+                let a = ((gap as f64 + (s0 + k - 1) as f64 * 0.5) * 5.0).rem_euclid(360.0);
+                let d = v2(1.0, 0.0).rot(a);
+                if (2..=8).filter(|r| !on(p + d * *r as f64)).count() <= 1 {
+                    angles.push(a);
+                }
+            } else {
+                k += 1;
+            }
+        }
+        // Arcs closer than 25 degrees are one line broken by a speck (a pencil line's ragged tip).
+        angles.sort_by(|a, b| a.total_cmp(b));
+        let mut merged: Vec<f64> = Vec::new();
+        for a in angles {
+            match merged.last_mut() {
+                Some(l) if a - *l < 25.0 => *l = (*l + a) * 0.5,
+                _ => merged.push(a),
+            }
+        }
+        if merged.len() > 1 && merged[0] + 360.0 - merged[merged.len() - 1] < 25.0 {
+            let l = merged.pop().unwrap_or(0.0);
+            merged[0] = ((merged[0] + 360.0 + l) * 0.5).rem_euclid(360.0);
+        }
+        Some(merged.into_iter().map(|a| v2(1.0, 0.0).rot(a)).collect())
+    };
+    // Whether the path, going the way `dir`, runs into other lines at i: the way on forks, or no
+    // line goes on straight while others leave to the side (the stem of a T). A line that crosses
+    // or joins from the side while one goes on straight is passed.
+    let meets = |i: usize, dir: i64| -> Option<usize> {
+        let (a, b) = (reach(i, -dir, 4.0), reach(i, dir, 4.0));
+        if a == b {
+            return None;
+        }
+        let d = (all[b] - all[a]).norm();
+        let mut br = branches(all[i])?;
+        if br.len() < 3 {
+            return None;
+        }
+        let count = br.len();
+        let along = |q: &V2| (q.x * d.x + q.y * d.y).clamp(-1.0, 1.0).acos().to_degrees();
+        let back = (0..br.len()).max_by(|x, y| along(&br[*x]).total_cmp(&along(&br[*y])))?;
+        br.remove(back);
+        let angles: Vec<f64> = br.iter().map(along).collect();
+        let straight = angles.iter().cloned().fold(f64::MAX, f64::min);
+        // Passed: one line goes on nearly straight, and every other leaves well to the side, clear
+        // of both the way on and the way back (a crossing, or a line ending on this one).
+        let side = angles.iter().filter(|a| **a > straight).all(|a| *a >= straight + 45.0 && *a <= 135.0);
+        if straight <= 20.0 && side { None } else { Some(count) }
+    };
+    // From the seed, the first stop each way, a few units out so a seed near one still gives a line.
+    let stop = |dir: i64| -> Option<(usize, LineEnd)> {
+        if closed {
+            return None;
+        }
+        let mut j = i0 as i64 + dir;
+        while j >= 0 && j < n as i64 {
+            let ju = j as usize;
+            if (s[ju] - s[i0]).abs() >= 6.0 && (turn(ju) > 60.0 || meets(ju, dir).is_some()) {
+                // The run of points that say so. Where other lines meet there, that is the reason
+                // (a trace that turned along a T's bar turns a corner too): stop in the middle of
+                // the meeting; otherwise at the sharpest point of the corner.
+                let (mut k, mut sharpest) = (j, ju);
+                let mut met: Option<(usize, usize, usize)> = None; // (first, last, lines)
+                while k >= 0 && k < n as i64 {
+                    let ku = k as usize;
+                    let m = meets(ku, dir);
+                    let t = turn(ku);
+                    if m.is_none() && t <= 60.0 {
+                        break;
+                    }
+                    if t > turn(sharpest) {
+                        sharpest = ku;
+                    }
+                    if let Some(lines) = m {
+                        met = Some(match met {
+                            None => (ku, ku, lines),
+                            Some((f, _, l)) => (f, ku, l.max(lines)),
+                        });
+                    }
+                    k += dir;
+                }
+                return Some(match met {
+                    Some((f, l, lines)) => ((f + l) / 2, LineEnd::Meets(lines)),
+                    None => (sharpest, LineEnd::Corner),
+                });
+            }
+            j += dir;
+        }
+        None
+    };
+    // Where the trace found no way on, a line may still go on round a corner too sharp to look
+    // round, or several may meet: the lines that leave the end other than the one it came along.
+    let refine = |i: usize, dir: i64, e: LineEnd| -> LineEnd {
+        if e != LineEnd::Ends {
+            return e;
+        }
+        let back = all[reach(i, -dir, 4.0)];
+        let Some(br) = branches(all[i]) else { return e };
+        let b = (back - all[i]).norm();
+        let others = br.iter().filter(|q| q.x * b.x + q.y * b.y < 0.9).count();
+        match others {
+            0 => e,
+            1 => LineEnd::Corner,
+            _ => LineEnd::Meets(others + 1),
+        }
+    };
+    let (first, first_end) = stop(-1).unwrap_or_else(|| (0, refine(0, -1, back_end)));
+    let (last, last_end) = stop(1).unwrap_or_else(|| (n - 1, refine(n - 1, 1, fwd_end)));
+    let all = &all[first..=last];
     // The centre found from pixel to pixel wavers by a unit or so, and a curve through such points
     // bends at every one of them: smooth along the line first, so the points keep its course.
-    let all = smooth_along(&all, 3.0, closed);
+    let all = smooth_along(all, 3.0, closed);
     // Thin to about one point every `every` units, keeping both ends.
     let mut out = vec![all[0]];
     let mut acc = 0.0;
@@ -483,7 +663,7 @@ fn follow_line(line: &[bool], w: usize, h: usize, c: f64, seed: crate::geom::V2,
             acc = 0.0;
         }
     }
-    (out.len() >= 2).then_some(out)
+    (out.len() >= 2).then_some(Followed { pts: out, ends: [first_end, last_end], closed })
 }
 
 /// Points averaged with their neighbours along the path, weighted by a Gaussian of the distance
@@ -618,8 +798,7 @@ pub fn scan(under: &str, rows: Option<&str>, cols: Option<&str>, follow: &[Strin
     }
     for s in seeds {
         match follow_line(&line, w, h, c, s, 12.0) {
-            Some(pts) => {
-                let closed = pts.len() > 3 && pts[0].dist(pts[pts.len() - 1]) < 8.0;
+            Some(Followed { pts, ends, closed }) => {
                 // A tenth of a unit: whole units would put back the kinks the smoothing took out.
                 let list: Vec<String> = pts.iter().map(|p| format!("({},{})", fmt((p.x * 10.0).round() / 10.0), fmt((p.y * 10.0).round() / 10.0))).collect();
                 let len: f64 = pts.windows(2).map(|q| q[0].dist(q[1])).sum();
@@ -631,14 +810,24 @@ pub fn scan(under: &str, rows: Option<&str>, cols: Option<&str>, follow: &[Strin
                     })
                     .map(|k| list[k].clone())
                     .collect();
+                let why = |e: LineEnd| match e {
+                    LineEnd::Ends => "where it ends".to_string(),
+                    LineEnd::Meets(k) => format!("where {} lines meet", k),
+                    LineEnd::Corner => "at a sharp corner".to_string(),
+                    LineEnd::Edge => "at the edge of the reference".to_string(),
+                    LineEnd::Long => "where the trace was cut short".to_string(),
+                };
+                let span = if closed {
+                    ", closed".to_string()
+                } else {
+                    format!(", from {} {} to {} {}", list[0], why(ends[0]), list[list.len() - 1], why(ends[1]))
+                };
                 text.push_str(&format!(
-                    "follow {},{}: a line {} long{}, {} to {}{}: [{}]\n",
+                    "follow {},{}: a line {} long{}{}: [{}]\n",
                     fmt(s.x),
                     fmt(s.y),
                     fmt(len.round()),
-                    if closed { ", closed" } else { "" },
-                    list[0],
-                    list[list.len() - 1],
+                    span,
                     if turns.is_empty() { String::new() } else { format!(", turning sharply at {}", turns.join(" ")) },
                     list.join(", ")
                 ));

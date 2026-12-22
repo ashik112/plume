@@ -45,7 +45,10 @@
   lines cross each row and column, in canvas units, with the reference placed as `--under` places
   it. An agent copying a picture draws through measured points instead of guessed ones.
   `--follow x,y` traces the one line through a point the agent picks, both ways and straight on
-  through crossings, and prints its points every 12 units, ready for `curve()`.
+  through crossings, and prints its points every 12 units, ready for `curve()`. It stops where
+  that line ends, turns a sharp corner, forks or runs into another line (the stem of a T), and
+  says which, so where hair, neck and collar meet it gives one piece per line instead of running
+  from one into the next.
 - **Feather:** `| feather(r)` fades a fill or a hatch out over `r` units inside its outline, so a
   patch of shading has no hard edge. Unlike `blur()`, the texture inside stays sharp and nothing
   spreads past the outline.

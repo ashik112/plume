@@ -123,7 +123,8 @@ Copying a picture: --under ref.png@x,y,w places the reference's top-left at canv
  its lines ("jaw 2.2x": fix w= or tone=); "missed:" reference lines with nothing of yours on them and "extra:" lines of yours with no reference line under them, (x, y)-(x, y)
  --zoom x,y,w[,h]: NAME.zoom.png, that window about 480 px on its long side (with --under: reference, picture, both); the report averages big areas, zoom to judge an eye or ear
  plume scan ref.png@x,y[,w] [--rows 100..400/10] [--cols 200,320]: the x of every reference line crossing each row and the y crossing each column, in canvas units
-  ("475(10)": a line 10 wide; default every 20 units). --follow x,y (repeat it): traces the line nearest that point, both ways and straight on through crossings, its
-  points every 12 units, smoothed for curve(); where lines join it runs on into the next line, so cut the list where your part ends (sharp turns are named)
+  ("475(10)": a line 10 wide; default every 20 units). --follow x,y (repeat it): traces the line nearest that point both ways, its points every 12 units, smoothed
+  for curve(); straight on through crossings and past lines that end on it, it stops where it ends, turns a sharp corner, forks or runs into another line, and says
+  which ("from (x, y) where 3 lines meet"): one piece per line where hair, neck and collar meet. --follow a point past a stop to trace the next line
  plume mcp: an MCP server on stdio with the tools spec, eval and render (render shows the picture)
 "##;

@@ -159,6 +159,44 @@ fn scan_follows_one_line_through_a_crossing() {
     assert!(t.contains("follow 190,190: no reference line"), "{}", t);
 }
 #[test]
+fn scan_follow_stops_where_one_line_meets_the_next() {
+    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("scan_meet");
+    std::fs::create_dir_all(&d).unwrap();
+    // A T: a bar along y = 60 from x 20 to 200 and a stem down from (110, 60) to (110, 150). A V
+    // with a sharp corner at (60, 210). A fork: a line from (150, 280) up to (150, 220), where it
+    // splits into two that run on up and out at 30 degrees each side.
+    let reference = d.join("ref.png");
+    let src = "canvas(240, 300, bg=\"white\")\nbar = line([(20, 60), (200, 60)], w=2.5) | fill(\"#333\")\nstem = line([(110, 60), (110, 150)], w=2.5) | fill(\"#333\")\nvee = line([(20, 170), (60, 210), (100, 170)], w=2.5) | fill(\"#333\")\nroot = line([(150, 290), (150, 220)], w=2.5) | fill(\"#333\")\nfork = line([(115, 159), (150, 220), (185, 159)], w=2.5) | fill(\"#333\")";
+    let r = go(src, vec![reference.clone()], None);
+    assert!(r.ok, "{}", r.text);
+    let t = plume::run::scan(&format!("{}@0,0", reference.display()), None, None, &["110,120".into(), "40,60".into(), "35,185".into(), "150,260".into()], std::path::Path::new(".")).unwrap();
+    let line = |seed: &str| t.lines().find(|l| l.starts_with(&format!("follow {}:", seed))).unwrap_or_else(|| panic!("{}", t)).to_string();
+    let ends = |l: &str| -> Vec<(f64, f64)> {
+        let head = &l[..l.find('[').unwrap()];
+        head.split(" from ").nth(1).unwrap().split(" to ").map(|s| { let s = &s[s.find('(').unwrap() + 1..s.find(')').unwrap()]; let v: Vec<f64> = s.split(',').map(|x| x.parse().unwrap()).collect(); (v[0], v[1]) }).collect()
+    };
+    let near = |p: (f64, f64), q: (f64, f64), r: f64| ((p.0 - q.0).powi(2) + (p.1 - q.1).powi(2)).sqrt() <= r;
+    // Up the stem: it stops at the bar, where 3 lines meet, and does not turn along it.
+    let stem = line("110,120");
+    let e = ends(&stem);
+    assert!(stem.contains("where 3 lines meet") && e.iter().any(|p| near(*p, (110.0, 60.0), 6.0)), "{}", stem);
+    assert!(e.iter().any(|p| near(*p, (110.0, 150.0), 4.0)) && stem.contains("where it ends"), "{}", stem);
+    // Along the bar: the stem only ends on it, so the trace goes on past, end to end.
+    let bar = line("40,60");
+    let e = ends(&bar);
+    assert!(e.iter().any(|p| p.0 <= 24.0) && e.iter().any(|p| p.0 >= 196.0), "{}", bar);
+    // Down one arm of the V: it stops at the corner instead of running up the other arm.
+    let vee = line("35,185");
+    let e = ends(&vee);
+    assert!(vee.contains("at a sharp corner") && e.iter().any(|p| near(*p, (60.0, 210.0), 5.0)), "{}", vee);
+    assert!(e.iter().all(|p| p.0 <= 64.0), "{}", vee);
+    // Up the root of the fork: it stops where the way on splits.
+    let root = line("150,260");
+    let e = ends(&root);
+    assert!(root.contains("where 3 lines meet") && e.iter().any(|p| near(*p, (150.0, 220.0), 6.0)), "{}", root);
+    assert!(e.iter().all(|p| p.1 >= 212.0), "{}", root);
+}
+#[test]
 fn line_weight_against_the_reference_is_named() {
     let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("line_weight");
     std::fs::create_dir_all(&d).unwrap();

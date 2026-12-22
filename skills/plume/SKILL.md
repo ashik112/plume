@@ -39,9 +39,10 @@ When asked to draw from a reference image, put it under your canvas and let Plum
   it does not have, each from (x, y) to (x, y). It is a guide, not warnings to clear.
 - `--zoom x,y,w` writes `p.zoom.png`: that window enlarged beside the reference (an eye, an ear).
 - `plume scan ref.png@x,y --rows 100..400/10` lists where the reference's lines cross each row, in
-  canvas units; `--follow x,y` traces one line through a point and prints points for `curve()` (cut
-  the list where your part ends). `curve()` rounds off between points: give it one every 10 to 20
-  units.
+  canvas units; `--follow x,y` traces one line through a point and prints points for `curve()`. It
+  stops where that line ends, turns a sharp corner or meets other lines, and says which, so where
+  many things overlap you get one piece per line; follow a point past the stop for the next one.
+  `curve()` rounds off between points: give it one every 10 to 20 units.
 
 ## Many pictures at once
 
