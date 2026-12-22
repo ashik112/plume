@@ -4,7 +4,9 @@ name: release
 # publishes the binaries, the Claude Desktop bundle (plume.mcpb) and their SHA256SUMS as a GitHub
 # release tagged with the version in Cargo.toml. Bump that version (and the CHANGELOG heading)
 # before each release:
-#   git checkout release && git merge main && git push
+#   git checkout release && git pull && git merge main && git push
+# The version and checksums in skills/plume/SKILL.md are filled in here: the release is tagged on
+# a commit that adds them, which then goes to main too.
 on:
   push:
     branches: [release]
@@ -140,14 +142,35 @@ jobs:
           merge-multiple: true
       - name: checksums
         run: cd dist && sha256sum plume-* plume.mcpb > SHA256SUMS && cat SHA256SUMS
+      # A push made with the workflow's own token does not start another release.
+      # If a later step fails, start a new run (Run workflow, on release) instead of re-running this
+      # one, which would lack the commit pushed here. 41898282 is the GitHub user id of
+      # github-actions[bot] (api.github.com/users/github-actions[bot], checked 2026-12-23).
+      - name: pin the skill to this release
+        run: |
+          tag="${{ needs.version.outputs.tag }}"
+          sh tools/pin-skill.sh "${tag#v}" dist/SHA256SUMS
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add skills/plume/SKILL.md
+          git diff --cached --quiet || git commit -m "Skill: pin Plume $tag"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
       - name: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${{ needs.version.outputs.tag }}"
           notes=$(awk '/^## /{n++} n==1' CHANGELOG.md | tail -n +2)
-          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "Plume $tag" --latest \
+          gh release create "$tag" dist/* --target "$(git rev-parse HEAD)" --title "Plume $tag" --latest \
             --notes "$notes"
+      # The release is out by now, so a conflict here only warns.
+      - name: bring the pinned skill to main
+        run: |
+          pinned=$(git rev-parse HEAD)
+          { git fetch --unshallow origin || git fetch origin; } &&
+            git fetch origin main && git checkout -B main FETCH_HEAD &&
+            git merge --no-edit "$pinned" && git push origin main ||
+            echo "::warning::main did not get the pinned SKILL.md; merge ${{ github.ref_name }} into main"
 
   # Then the new version's listing in the official MCP Registry.
   registry:
