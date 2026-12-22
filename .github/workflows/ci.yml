@@ -10,7 +10,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Intel Mac: GitHub's Apple Silicon runners are short of capacity and jobs on them
+        # get cancelled unrun. Apple Silicon is tested on a real Mac before each release.
+        os: [ubuntu-latest, windows-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

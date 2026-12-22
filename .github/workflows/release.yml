@@ -48,14 +48,16 @@ jobs:
             target: aarch64-unknown-linux-musl
             name: plume-linux-arm64
             native: true
-          - os: macos-latest
+          # Both Mac builds run on the Intel runner: GitHub's Apple Silicon runners are short
+          # of capacity and jobs on them get cancelled unrun. The arm64 one is cross-built.
+          - os: macos-26-intel
             target: aarch64-apple-darwin
             name: plume-macos-arm64
-            native: true
-          - os: macos-latest
+            native: false
+          - os: macos-26-intel
             target: x86_64-apple-darwin
             name: plume-macos-x86_64
-            native: false
+            native: true
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             name: plume-windows-x86_64.exe
