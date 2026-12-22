@@ -23,7 +23,10 @@
   the reference's lines: how many units off on average, and where the worst stretch is. Line
   parts on the reference's lines but carrying far more or less graphite across them than its
   lines do are named too, with the ratio ("jaw 2.2x"), since line weight is most of the tone
-  difference in a pencil copy. The
+  difference in a pencil copy. Read from the pixels alone, so it works however the picture was
+  drawn, it also lists stretches of reference line with nothing drawn within 3 units ("missed")
+  and clear lines of the picture with no reference line within 3 units ("extra"), each from where
+  to where, longest first: a collar edge left out, or a shape the reference does not have. The
   picture itself never includes the reference. `--zoom x,y,w[,h]` writes `NAME.zoom.png`, that window enlarged. With `--under` it
   shows three panels side by side: the reference, the picture and both together.
 - **Pencil streaks:** `fill(..., pattern="streak", angle=)` fills a shape with graphite dragged

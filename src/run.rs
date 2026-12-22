@@ -665,15 +665,10 @@ fn ink_across(dark: &dyn Fn(crate::geom::V2) -> Option<f64>, p: crate::geom::V2,
     Some(ink)
 }
 
-fn line_offsets(r: &RefPic, scene: &Scene, rpaper: f64, pic: Option<(&[f32], usize, usize, f64)>) -> Vec<String> {
-    const FAR: f32 = 40.0;
-    let (cw, ch) = (scene.settings.width, scene.settings.height);
-    // One cell per canvas unit, coarser for a huge canvas.
-    let c = (cw.max(ch) / 1200.0).max(1.0);
-    let (w, h) = ((cw / c).ceil().max(1.0) as usize, (ch / c).ceil().max(1.0) as usize);
-    let (line, known) = ref_lines(r, rpaper, c, w, h);
-    // Distance to the nearest line cell: two chamfer passes.
-    let mut dist: Vec<f32> = (0..w * h).map(|i| if line[i] { 0.0 } else { FAR }).collect();
+/// Distance in cells from each cell to the nearest set cell of `mask` (two chamfer passes), at
+/// most `far`.
+fn chamfer(mask: &[bool], w: usize, h: usize, far: f32) -> Vec<f32> {
+    let mut dist: Vec<f32> = mask.iter().map(|&m| if m { 0.0 } else { far }).collect();
     let d2 = std::f32::consts::SQRT_2;
     for y in 0..h {
         for x in 0..w {
@@ -701,6 +696,108 @@ fn line_offsets(r: &RefPic, scene: &Scene, rpaper: f64, pic: Option<(&[f32], usi
             dist[i] = v;
         }
     }
+    dist
+}
+
+/// The stretches of line one picture has and the other lacks, both ways, read from the pixels
+/// alone (any picture, however it was drawn): reference lines with nothing of the picture's drawn
+/// within 3 units (a collar edge left out), and strong lines of the picture with no reference line
+/// within 3 units (a shape the reference does not have). Each stretch at least 15 units long and
+/// thin (so a patch of shading is not a line), longest first.
+/// `rline` and `known` are the reference's lines on a grid of `w` x `h` cells `c` units across.
+fn missed_and_extra(rline: &[bool], known: &[bool], c: f64, w: usize, h: usize, pic: (&[f32], usize, usize, f64)) -> Vec<String> {
+    // The picture on the same grid, and its lines by the reference's rule (any mark that reads as
+    // a line) and by a strict one (a clear dark line, not shading).
+    let (pd, pw, ph, s) = pic;
+    let mut dark = vec![0.0f32; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let (px, py) = (((x as f64 + 0.5) * c * s) as usize, ((y as f64 + 0.5) * c * s) as usize);
+            if px < pw && py < ph {
+                dark[y * w + x] = pd[py * pw + px];
+            }
+        }
+    }
+    let mut soft = dark.clone();
+    crate::render::fx::blur_buf(&mut soft, w, h, 2.0 / c);
+    let pline: Vec<bool> = (0..w * h).map(|i| dark[i] > 0.25 && dark[i] - soft[i] > 0.12 || dark[i] > 0.6).collect();
+    let strong: Vec<bool> = (0..w * h).map(|i| known[i] && dark[i] > 0.45 && dark[i] - soft[i] > 0.2).collect();
+    let near = 3.0 / c as f32;
+    let (to_pic, to_ref) = (chamfer(&pline, w, h, 64.0), chamfer(rline, w, h, 64.0));
+    let missed: Vec<bool> = (0..w * h).map(|i| rline[i] && to_pic[i] > near).collect();
+    let extra: Vec<bool> = (0..w * h).map(|i| strong[i] && to_ref[i] > near).collect();
+    // The joined stretches of a mask: (length, one end, the other end), in canvas units.
+    let stretches = |m: &[bool]| -> Vec<(f64, crate::geom::V2, crate::geom::V2)> {
+        let mut seen = vec![false; w * h];
+        let mut out = Vec::new();
+        let pt = |i: usize| crate::geom::v2(((i % w) as f64 + 0.5) * c, ((i / w) as f64 + 0.5) * c);
+        for s0 in 0..w * h {
+            if !m[s0] || seen[s0] {
+                continue;
+            }
+            let (mut comp, mut stack) = (Vec::new(), vec![s0]);
+            seen[s0] = true;
+            while let Some(i) = stack.pop() {
+                comp.push(i);
+                let (x, y) = ((i % w) as i64, (i / w) as i64);
+                for (dx, dy) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+                    let (nx, ny) = (x + dx, y + dy);
+                    if nx >= 0 && ny >= 0 && (nx as usize) < w && (ny as usize) < h {
+                        let j = ny as usize * w + nx as usize;
+                        if m[j] && !seen[j] {
+                            seen[j] = true;
+                            stack.push(j);
+                        }
+                    }
+                }
+            }
+            // Its two ends: the point farthest from where it was found, then the one farthest
+            // from that.
+            let far_from = |p: crate::geom::V2| comp.iter().map(|&i| pt(i)).max_by(|a, b| a.dist(p).total_cmp(&b.dist(p))).unwrap_or(p);
+            let a = far_from(pt(s0));
+            let b = far_from(a);
+            let len = a.dist(b) + c;
+            let width = comp.len() as f64 * c * c / len;
+            if len >= 15.0 && width <= 5.0 {
+                out.push((len, a, b));
+            }
+        }
+        out.sort_by(|x, y| y.0.total_cmp(&x.0));
+        out
+    };
+    let say = |list: &[(f64, crate::geom::V2, crate::geom::V2)]| -> String {
+        list.iter()
+            .take(6)
+            .map(|(l, a, b)| format!("({}, {})-({}, {}) {} long", fmt(a.x.round()), fmt(a.y.round()), fmt(b.x.round()), fmt(b.y.round()), fmt(l.round())))
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    let (m, e) = (stretches(&missed), stretches(&extra));
+    let mut notes = Vec::new();
+    if m.is_empty() {
+        notes.push("under: missed: every reference line 15 units or longer has a mark of yours on it".into());
+    } else {
+        notes.push(format!("under: missed: {} stretches of reference line with nothing of yours within 3 units, longest: {}", m.len(), say(&m)));
+    }
+    if e.is_empty() {
+        notes.push("under: extra: every clear line of yours 15 units or longer lies on a reference line".into());
+    } else {
+        notes.push(format!("under: extra: {} stretches of your lines with no reference line within 3 units, longest: {} (--zoom there to see what the reference has)", e.len(), say(&e)));
+    }
+    notes
+}
+
+fn line_offsets(r: &RefPic, scene: &Scene, rpaper: f64, pic: Option<(&[f32], usize, usize, f64)>) -> Vec<String> {
+    const FAR: f32 = 40.0;
+    let (cw, ch) = (scene.settings.width, scene.settings.height);
+    // One cell per canvas unit, coarser for a huge canvas.
+    let c = (cw.max(ch) / 1200.0).max(1.0);
+    let (w, h) = ((cw / c).ceil().max(1.0) as usize, (ch / c).ceil().max(1.0) as usize);
+    let (line, known) = ref_lines(r, rpaper, c, w, h);
+    // Lines left out and lines added, read from the pixels (whatever the parts are).
+    let both_ways = pic.map(|p| missed_and_extra(&line, &known, c, w, h, p)).unwrap_or_default();
+    // Distance to the nearest line cell.
+    let dist = chamfer(&line, w, h, FAR);
     let at = |p: crate::geom::V2| -> Option<f32> {
         let (x, y) = ((p.x / c).floor(), (p.y / c).floor());
         if x < 0.0 || y < 0.0 || x >= w as f64 || y >= h as f64 {
@@ -795,7 +892,7 @@ fn line_offsets(r: &RefPic, scene: &Scene, rpaper: f64, pic: Option<(&[f32], usi
         }
     }
     if lines == 0 {
-        return Vec::new();
+        return both_ways;
     }
     rows.sort_by(|a, b| b.2.total_cmp(&a.2));
     let mut notes = Vec::new();
@@ -840,6 +937,7 @@ fn line_offsets(r: &RefPic, scene: &Scene, rpaper: f64, pic: Option<(&[f32], usi
             notes.push(format!("under: line weight (graphite across the line, picture / reference): {}; w= and tone= set it", parts.join("; ")));
         }
     }
+    notes.extend(both_ways);
     notes
 }
 

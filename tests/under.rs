@@ -176,3 +176,37 @@ fn line_weight_against_the_reference_is_named() {
     assert!(ratio("light") <= 0.5, "{}", line);
     assert!(!line.contains("same "), "{}", line);
 }
+
+#[test]
+fn lines_left_out_and_lines_added_are_named_with_where() {
+    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("missed_extra");
+    std::fs::create_dir_all(&d).unwrap();
+    // The reference: a frame of three lines and a faint short tick (under 15 long: not listed).
+    let reference = d.join("ref.png");
+    let src = "canvas(300, 200, bg=\"white\")\na = line([(20, 40), (280, 40)], w=2) | fill(\"#333\")\nb = line([(20, 100), (280, 100)], w=2) | fill(\"#555\")\nc = line([(150, 130), (150, 190)], w=2) | fill(\"#444\")\ntick = line([(250, 150), (258, 150)], w=2) | fill(\"#444\")";
+    let r = go(src, vec![reference.clone()], None);
+    assert!(r.ok, "{}", r.text);
+    // The picture draws a and b (b as a pencil line), leaves out c, adds a slanted line no
+    // reference line is near, and shades a patch (shading is not a line).
+    let src = "canvas(300, 200, bg=\"white\")\na = line([(20, 40), (280, 40)], w=2) | fill(\"#333\")\nb = curve([(20, 100), (150, 101), (280, 100)], w=2) | pencil()\nnew = line([(40, 140), (90, 185)], w=2) | fill(\"#333\")\npatch = rect(60, 40, at=(230, 160)) | hatch(tone=0.5)";
+    let r = go(src, vec![d.join("pic.png")], Some(format!("{}@0,0", reference.display())));
+    assert!(r.ok, "{}", r.text);
+    let find = |head: &str| r.text.lines().find(|l| l.starts_with(head)).unwrap_or_else(|| panic!("no {} in {}", head, r.text)).to_string();
+    let pts = |l: &str| -> Vec<(f64, f64)> {
+        l.split('(').skip(1).filter_map(|s| s.split(')').next()).filter_map(|s| s.split_once(", ")).filter_map(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))).collect()
+    };
+    // Missed: the vertical line c, from about (150, 130) to (150, 190), and nothing else.
+    let missed = find("under: missed:");
+    assert!(missed.contains("under: missed: 1 stretches"), "{}", missed);
+    let m = pts(&missed);
+    assert!(m.len() == 2 && m.iter().all(|p| (p.0 - 150.0).abs() <= 3.0) && m.iter().any(|p| p.1 <= 135.0) && m.iter().any(|p| p.1 >= 185.0), "{}", missed);
+    // Extra: the slanted line, and not the hatched patch.
+    let extra = find("under: extra:");
+    assert!(extra.contains("under: extra: 1 stretches"), "{}", extra);
+    let e = pts(&extra);
+    assert!(e.len() == 2 && e.iter().all(|p| p.0 >= 35.0 && p.0 <= 95.0 && p.1 >= 135.0 && p.1 <= 190.0), "{}", extra);
+    // A faithful copy: both say so.
+    let src = "canvas(300, 200, bg=\"white\")\na = line([(20, 40), (280, 40)], w=2) | fill(\"#333\")\nb = line([(20, 100), (280, 100)], w=2) | fill(\"#555\")\nc = line([(150, 130), (150, 190)], w=2) | fill(\"#444\")";
+    let r = go(src, vec![d.join("pic2.png")], Some(format!("{}@0,0", reference.display())));
+    assert!(r.text.contains("under: missed: every reference line") && r.text.contains("under: extra: every clear line"), "{}", r.text);
+}

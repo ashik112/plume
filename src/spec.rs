@@ -116,7 +116,8 @@ plume eval [options] --out-dir DIR [--ext png|svg|gif|apng]... [--variant "a=1;b
  --set w=2 (or "w=2;c=\"red\""): the value, any expression, replaces the script's first top-level w = ...; an unknown name is an error
  --under ref.png@x,y,w: copying a reference? Each --out NAME.png also writes NAME.under.png: your marks in red over the reference in grey, so a line that misses
   shows as red beside grey; and NAME.diff.png: red where your picture is darker than the reference, blue where lighter, white where the tone matches, plus
-  an "under:" report naming the areas off most in tone, and the line parts lying farthest from the reference's lines: how many units, and where; and those much heavier or lighter than its lines ("jaw 2.2x": fix w= or tone=) (a guide, not warnings to clear). The reference's top-left sits at canvas (x, y), w units wide (default: 1 unit per pixel). Never part of the picture itself
+  an "under:" report naming the areas off most in tone, and the line parts lying farthest from the reference's lines: how many units, and where; and those much heavier or lighter than its lines ("jaw 2.2x": fix w= or tone=); then "missed:" stretches of reference line with nothing of yours on them and
+  "extra:" lines of yours with no reference line under them, each from (x, y) to (x, y) (a guide, not warnings to clear). The reference's top-left sits at canvas (x, y), w units wide (default: 1 unit per pixel). Never part of the picture itself
  --zoom x,y,w[,h]: see small things up close (an eye, an ear). Each --out NAME.png also writes NAME.zoom.png: the window from canvas (x, y), w by h units, about 480 px
   on its long side; with --under, three panels: the reference, your picture, and both (red over grey). The under: report averages big areas; zoom to judge detail
  plume scan ref.png@x,y[,w] [--rows 100..400/10] [--cols 200,320]: measured positions to draw through. Lists, in canvas units (the reference placed as --under places
