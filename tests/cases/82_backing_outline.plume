@@ -1,0 +1,8 @@
+# backing() puts one outline part under a list of parts: first in the list, lowest z, a pixel out.
+canvas(20, 20)
+render(pixel=true)
+hero = [rect(6, 6, at=(10, 8)) | fill("#3a7"), rect(2, 4, at=(10, 13)) | fill("#888") | z(-1)] | backing("#111")
+# check: parts.hero_0.bbox_min.0 ~ 6
+# check: parts.hero_0.bbox_max.1 ~ 16
+# check: parts.hero_0.area ~ 74
+# check: no warnings

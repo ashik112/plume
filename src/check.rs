@@ -36,6 +36,62 @@ fn silhouette(part: &Part, tol: f64) -> Region {
     }
 }
 
+/// How far a part shows past its shape: a blur or a glow spreads it (both blur with a sigma of
+/// half their radius; at one sigma out the paint still shows at about a sixth).
+fn reach(part: &Part) -> f64 {
+    let st = &part.style;
+    let glow = st.glow.as_ref().map(|g| g.spread.max(0.0) + g.blur / 2.0).unwrap_or(0.0);
+    (st.blur / 2.0).max(glow)
+}
+
+/// What each part shows over, for the parts that show past their shape (see `reach`): its mask
+/// grown by that much (as a square, which is close enough to measure what shows). The others
+/// show over their mask, as they cover.
+fn seen_masks(scene: &Scene, masks: &[raster::Mask], k: f64, full: IRect) -> Vec<Option<raster::Mask>> {
+    scene.parts.iter().zip(masks).map(|((_, p), m)| {
+        let d = (reach(p) * k).round() as i32;
+        (d > 0 && !m.r.is_empty()).then(|| grow_mask(m, d, full))
+    }).collect()
+}
+
+/// A mask's covered pixels (more than half) grown by `d` pixels each way, within `full`: a
+/// running count along each row, then each column, so it costs the same for any `d`.
+fn grow_mask(m: &raster::Mask, d: i32, full: IRect) -> raster::Mask {
+    let r = m.r.grow(d).intersect(&full);
+    let (w, h) = (r.w(), r.h());
+    let mut out = raster::Mask::empty(r);
+    if w == 0 || h == 0 {
+        return out;
+    }
+    let on = |x: i32, y: i32| x >= m.r.x0 && x < m.r.x1 && y >= m.r.y0 && y < m.r.y1 && m.a[(y - m.r.y0) as usize * m.r.w() + (x - m.r.x0) as usize] > 0.5;
+    // Rows: a pixel is set when a covered pixel lies within d of it along the row.
+    let mut rows = vec![false; w * h];
+    let mut pre = vec![0u32; w + 1];
+    for y in 0..h {
+        let yy = r.y0 + y as i32;
+        for x in 0..w {
+            pre[x + 1] = pre[x] + on(r.x0 + x as i32, yy) as u32;
+        }
+        for x in 0..w {
+            let (a, b) = (x.saturating_sub(d as usize), (x + d as usize + 1).min(w));
+            rows[y * w + x] = pre[b] > pre[a];
+        }
+    }
+    let mut pre = vec![0u32; h + 1];
+    for x in 0..w {
+        for y in 0..h {
+            pre[y + 1] = pre[y] + rows[y * w + x] as u32;
+        }
+        for y in 0..h {
+            let (a, b) = (y.saturating_sub(d as usize), (y + d as usize + 1).min(h));
+            if pre[b] > pre[a] {
+                out.a[y * w + x] = 1.0;
+            }
+        }
+    }
+    out
+}
+
 /// The widest gap between two parts that counts as a hairline seam (canvas units).
 const SEAM_LIM: f64 = 0.75;
 /// How far the seam test looks for edges of two parts that come close: the seam width plus a
@@ -288,7 +344,8 @@ pub fn check(scene: &mut Scene) -> (Vec<PartReport>, Vec<Hidden>) {
     // more frames of an animation first (see `hidden_warnings`).
     let px = full.w() * full.h();
     let outside: Vec<f64> = reports.iter().map(|r| r.outside).collect();
-    let (vis, hidden) = visibility(scene, &masks, full, &outside);
+    let seen = seen_masks(scene, &masks, k, full);
+    let (vis, hidden) = visibility(scene, &masks, &seen, full, &outside);
     for (r, v) in reports.iter_mut().zip(vis) {
         r.visible = v;
     }
@@ -355,21 +412,29 @@ pub fn check(scene: &mut Scene) -> (Vec<PartReport>, Vec<Hidden>) {
     let mut cand: Vec<(usize, usize)> = Vec::new();
     let seams = if scene.settings.pixel.is_some() { 0 } else { n };
     let boxes: Vec<Rect> = sils.iter().map(|r| r.bbox()).collect();
-    'outer: for i in 0..seams {
-        for j in i + 1..n {
-            if sils[i].is_empty() || sils[j].is_empty() || boxes[i].gap(&boxes[j]) > lim {
-                continue;
+    // Pencil strokes are meant to be loose: nearly touching is no mistake there.
+    let open = |i: usize| !sils[i].is_empty() && scene.parts[i].1.sketch.is_none();
+    // Boxes in order of their left edge: a part meets only those that start before its right
+    // edge (plus the gap), so a crowd of parts costs no more than its neighbours.
+    let mut by_x: Vec<usize> = (0..seams).filter(|&i| open(i)).collect();
+    by_x.sort_by(|&a, &b| boxes[a].min.x.total_cmp(&boxes[b].min.x));
+    for (k, &i) in by_x.iter().enumerate() {
+        for &j in &by_x[k + 1..] {
+            if boxes[j].min.x > boxes[i].max.x + lim {
+                break;
             }
-            // Pencil strokes are meant to be loose: nearly touching is no mistake there.
-            if scene.parts[i].1.sketch.is_some() || scene.parts[j].1.sketch.is_some() {
-                continue;
+            if boxes[i].gap(&boxes[j]) <= lim {
+                cand.push((i.min(j), i.max(j)));
             }
-            if cand.len() == 4000 {
-                break 'outer;
-            }
-            cand.push((i, j));
+        }
+        // A dense heap of overlapping parts: enough pairs to pick the first 4000 from.
+        if cand.len() > 400_000 {
+            break;
         }
     }
+    // In drawing order, as before: the first 4000.
+    cand.sort_unstable();
+    cand.truncate(4000);
     let hides: Vec<f64> = scene.parts.iter().map(|(_, p)| hiding(p)).collect();
     let gaps = crate::geom::overlay::par_map(&cand, |&(i, j)| {
         let (a, b) = (&sils[i], &sils[j]);
@@ -444,26 +509,28 @@ pub struct Hidden {
 
 /// How much of each part shows (0 to 1), walking from the top part down and tracking how much
 /// is already covered, and the parts that do not show. `outside` tells a part with nothing on
-/// the canvas that is off it (shows 0) from an empty one (counts as showing).
-fn visibility(scene: &Scene, masks: &[raster::Mask], full: IRect, outside: &[f64]) -> (Vec<f64>, Vec<Hidden>) {
+/// the canvas that is off it (shows 0) from an empty one (counts as showing). A part covers with
+/// `masks` and shows over `seen` where it has one: a blurred glow under a disc still shows round it.
+fn visibility(scene: &Scene, masks: &[raster::Mask], seen: &[Option<raster::Mask>], full: IRect, outside: &[f64]) -> (Vec<f64>, Vec<Hidden>) {
     let n = masks.len();
     let fw = full.w();
     let mut cover = vec![0.0f32; full.w() * full.h()];
     let mut vis = vec![1.0f64; n];
     for i in (0..n).rev() {
         let m = &masks[i];
-        let total: f64 = m.sum();
+        let sm = seen[i].as_ref().unwrap_or(m);
+        let total: f64 = sm.sum();
         if total <= 0.0 {
             vis[i] = if outside[i] > 0.999 { 0.0 } else { 1.0 };
             continue;
         }
-        let mut seen = 0.0f64;
-        each_px(m, fw, |j, a| {
+        let mut shows = 0.0f64;
+        each_px(sm, fw, |j, a| {
             if a > 0.0 {
-                seen += (a * (1.0 - cover[j])) as f64;
+                shows += (a * (1.0 - cover[j])) as f64;
             }
         });
-        vis[i] = (seen / total).clamp(0.0, 1.0);
+        vis[i] = (shows / total).clamp(0.0, 1.0);
         let h = hiding(&scene.parts[i].1) as f32;
         each_px(m, fw, |j, a| cover[j] += (1.0 - cover[j]) * a * h);
     }
@@ -493,7 +560,62 @@ pub fn hidden(scene: &Scene) -> Vec<Hidden> {
     let full = IRect { x0: 0, y0: 0, x1: (s.width * k).ceil() as i32, y1: (s.height * k).ceil() as i32 };
     let sils: Vec<Region> = scene.parts.iter().map(|(_, p)| silhouette(p, 0.5 / k)).collect();
     let masks: Vec<raster::Mask> = crate::geom::overlay::par_map(&sils, |r| raster::rasterize(r, k, full));
-    visibility(scene, &masks, full, &vec![0.0; masks.len()]).1
+    let seen = seen_masks(scene, &masks, k, full);
+    visibility(scene, &masks, &seen, full, &vec![0.0; masks.len()]).1
+}
+
+/// The parts of a frame that its edge cuts: (name, share outside), for parts more than half an
+/// art pixel (`cell` canvas units) outside.
+pub fn cut_by_edge(scene: &Scene, cell: f64) -> Vec<(String, f64)> {
+    let s = &scene.settings;
+    let cr = Rect { min: v2(0.0, 0.0), max: v2(s.width, s.height) };
+    let canvas = Region::new(vec![vec![v2(0.0, 0.0), v2(s.width, 0.0), v2(s.width, s.height), v2(0.0, s.height)]]);
+    let mut out = Vec::new();
+    for (name, p) in &scene.parts {
+        let sil = silhouette(p, 0.05 * cell);
+        let b = sil.bbox();
+        if b.is_empty() || cr.intersect(&b).area() >= b.area() - 1e-9 {
+            continue;
+        }
+        let area = sil.area();
+        let gone = area - sil.intersection(&canvas).area();
+        if area > 0.0 && gone > 0.5 * cell * cell {
+            out.push((name.to_string(), (gone / area).clamp(0.0, 1.0)));
+        }
+    }
+    out
+}
+
+/// The warnings for sprite frames whose edge cuts parts: one line per part, naming the frames.
+/// `cuts` holds (part, frame name, share outside) for every frame.
+pub fn cut_warnings(cuts: &[(String, String, f64)], w: f64, h: f64) -> Vec<String> {
+    let objects = Objects::new(cuts.iter().map(|c| c.0.as_str()));
+    let mut by: Vec<(String, Vec<&str>, Vec<&str>, f64)> = Vec::new();
+    for (part, frame, share) in cuts {
+        let obj = objects.of(part).to_string();
+        let e = match by.iter_mut().position(|b| b.0 == obj) {
+            Some(i) => &mut by[i],
+            None => {
+                by.push((obj, Vec::new(), Vec::new(), 0.0));
+                by.last_mut().unwrap()
+            }
+        };
+        if !e.1.contains(&part.as_str()) {
+            e.1.push(part);
+        }
+        if !e.2.contains(&frame.as_str()) {
+            e.2.push(frame);
+        }
+        e.3 = e.3.max(*share);
+    }
+    by.iter().map(|(obj, parts, frames, most)| {
+        let what = if parts.len() == 1 { format!("part '{}'", parts[0]) } else { format!("parts of '{obj}'") };
+        let n = frames.len();
+        let fr = quoted(frames, 6).replace('\'', "");
+        let pct = (most * 100.0).round().max(1.0);
+        format!("{what} {} cut off by the frame edge in {} ({fr}), up to {pct}% outside: a sprite shows only its {} x {} frame, so move {} in or make the canvas bigger",
+            if parts.len() == 1 { "is" } else { "are" }, if n == 1 { "frame".to_string() } else { format!("{n} frames") }, fmt(w), fmt(h), if parts.len() == 1 { "it" } else { "them" })
+    }).collect()
 }
 
 /// At most this many lines of warnings about parts that do not show.

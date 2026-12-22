@@ -17,6 +17,13 @@ impl Json {
     pub fn obj() -> Json {
         Json::Obj(Vec::new())
     }
+    /// Adds a key the caller knows is new, without looking for it: a hundred thousand parts
+    /// would otherwise cost each a walk past all the others.
+    pub fn push(&mut self, k: &str, v: Json) {
+        if let Json::Obj(o) = self {
+            o.push((k.to_string(), v));
+        }
+    }
     pub fn set(&mut self, k: &str, v: Json) {
         if let Json::Obj(o) = self {
             if let Some(e) = o.iter_mut().find(|(kk, _)| kk == k) {

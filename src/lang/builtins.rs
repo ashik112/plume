@@ -26,7 +26,7 @@ pub const NAMES: &[&str] = &[
     "area", "bbox", "center", "width", "height", "left", "right", "top", "bottom", "pieces", "holes", "gap", "contains",
     // shapes
     "rect", "square", "circle", "ellipse", "ngon", "star", "ring", "pie", "arc", "poly", "path", "line", "curve", "blob",
-    "heart", "drop", "text", "image", "union", "empty",
+    "heart", "drop", "text", "image", "union", "empty", "backing",
     // geometry ops
     "add", "cut", "intersect", "xor", "clip", "move", "place", "align", "on", "rot", "scale", "skew", "flip", "mirror",
     "array", "grid", "around", "offset", "round_corners", "outline", "smooth", "wobble", "wave", "bend", "taper", "twist",

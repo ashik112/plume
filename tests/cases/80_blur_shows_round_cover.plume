@@ -1,0 +1,11 @@
+# A blurred or glowing part shows round a part that covers its shape, so it is not hidden.
+canvas(300, 200)
+halo = circle(40, at=(80, 100)) | fill("#ffb040") | blur(30)
+lamp_glow = circle(30, at=(220, 100)) | fill("#ffe080") | glow(30, "#ffa030")
+dead = circle(20, at=(150, 40)) | fill("#888")
+disc = circle(40, at=(80, 100)) | fill("#223")
+cover = circle(30, at=(220, 100)) | fill("#223")
+lid = circle(24, at=(150, 40)) | fill("#223")
+# check: warning ~ "part 'dead' does not show at all"
+# check: no warning ~ "'halo'"
+# check: no warning ~ "'lamp_glow'"

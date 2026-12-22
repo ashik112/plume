@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **`backing(color, w=1)`: an outline round a whole character.** On a list of parts it adds one
+  part under them all, their shapes together grown by w, first in the list and at their lowest
+  z. In pixel art it takes the pixels beside the shape and not those across its corners, as
+  pixel artists draw outlines, whether the shapes sit on the grid or not.
+- **Sprite sheets are checked in every frame:** a warning names parts the frame edge cuts (a
+  sword raised out of the cell) and the frames where it does. Frames are checked on all threads
+  (about 70 ms for a 24-frame sprite).
+- **A blurred or glowing part that shows round what covers it no longer counts as hidden:** the
+  hidden-part check measures it over its shape grown by its blur or glow.
+- **Faster on huge scenes:** the near-miss check compares only parts whose boxes are near, and the
+  report adds parts without a lookup each. 100,000 parts went from about 34 s to 1.5 s.
 ## 0.2.5 (2026-12-22)
 
 - **Hidden-part warnings by object:** the parts of a list share a line ("2 of the 4 parts of

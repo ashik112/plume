@@ -1385,6 +1385,45 @@ type Loaded = (Vec<(String, std::sync::Arc<crate::font::ttf::Font>)>, Vec<(Strin
 /// fails is reported as that loop reports it. Also gives what each frame added to the cache (up
 /// to the first failure), so the shared cache ends up as that loop leaves it. None when no
 /// thread could be started: then nothing was drawn.
+/// The parts each frame's edge cuts (see `check::cut_by_edge`), frames 1 on, on `workers`
+/// threads; it stops after `budget` seconds. (frame, part, share outside).
+fn cuts_in_parallel(job: &Job, ctx: &[(String, usize, usize, f64)], tol: f64, shared: &Assets, cell: f64, workers: usize, budget: f64) -> Vec<(usize, String, f64)> {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    use std::sync::Mutex;
+    let next = AtomicUsize::new(1);
+    let out: Mutex<Vec<(usize, String, f64)>> = Mutex::new(Vec::new());
+    let started = Instant::now();
+    let mode = crate::fpmode::current();
+    let worker = || {
+        mode.apply();
+        lang::guard_stack(EVAL_STACK);
+        render::fx::set_share(1);
+        let Ok(mut stmts) = lang::parse(&job.src) else { return };
+        if lang::apply_sets(&mut stmts, &job.sets).is_err() {
+            return;
+        }
+        let assets = Rc::new(RefCell::new(shared.clone()));
+        loop {
+            let f = next.fetch_add(1, SeqCst);
+            if f >= ctx.len() || started.elapsed().as_secs_f64() > budget {
+                break;
+            }
+            let (anim, frame, frames, fps) = &ctx[f];
+            let o = RunOpts { t: *frame as f64 / fps, frame: *frame, frames: *frames, fps: *fps, anim: Rc::from(anim.as_str()), base_dir: job.base_dir.clone(), tol, stop: None };
+            if let Ok(sc) = lang::eval_frame(&stmts, o, assets.clone()) {
+                let cuts = check::cut_by_edge(&sc, cell);
+                out.lock().unwrap_or_else(|p| p.into_inner()).extend(cuts.into_iter().map(|(n, s)| (f, n, s)));
+            }
+        }
+    };
+    std::thread::scope(|s| {
+        for _ in 0..workers.max(1) {
+            let _ = std::thread::Builder::new().stack_size(EVAL_STACK).spawn_scoped(s, &worker);
+        }
+    });
+    out.into_inner().unwrap_or_else(|p| p.into_inner())
+}
+
 fn frames_in_parallel(job: &Job, ctx: &[(String, usize, usize, f64)], tol: f64, shared: &Assets, draw: FrameDraw, workers: usize, share: usize) -> Option<(Result<Vec<Vec<u8>>, String>, Vec<(usize, Loaded)>)> {
     use std::collections::HashSet;
     use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
@@ -1592,6 +1631,35 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
     let shows: Vec<(&str, f64)> = reports.iter().map(|r| (r.name.as_str(), r.visible)).collect();
     let hw: Vec<String> = check::hidden_warnings(&hidden, &shows, frames > 1, &looked, job.full).into_iter().filter(|w| !scene.warnings.contains(w)).collect();
     scene.warnings.splice(first..first, hw);
+    // A sprite sheet shows every frame as it is, in a game: look at each for parts its edge cuts
+    // (a sword raised out of the cell), on all threads; at most 512 frames or two seconds.
+    if job.sheet || scene.settings.sheet.is_some() {
+        let cell = pixel.unwrap_or(1.0);
+        let label = |f: usize| {
+            let (anim, k, _, _) = frame_ctx(&anims, f, frames, fps);
+            if anims.is_empty() { format!("frame {k}") } else { format!("{anim}_{k}") }
+        };
+        let mut found: Vec<(usize, String, f64)> = check::cut_by_edge(&scene, cell).into_iter().map(|(n, s)| (0, n, s)).collect();
+        if frames > 1 {
+            let ctx: Vec<(String, usize, usize, f64)> = (0..frames.min(512))
+                .map(|f| {
+                    let (anim, frame, n, fps) = frame_ctx(&anims, f, frames, fps);
+                    (anim.to_string(), frame, n, fps)
+                })
+                .collect();
+            let shared = assets.borrow().clone();
+            let threads = if scene.settings.threads > 0 { scene.settings.threads } else { render::fx::threads() };
+            found.extend(cuts_in_parallel(job, &ctx, tol, &shared, cell, threads.min(frames - 1), 2.0));
+        }
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        let cuts: Vec<(String, String, f64)> = found.into_iter().map(|(f, n, s)| (n, label(f), s)).collect();
+        let (w, h) = (scene.settings.width, scene.settings.height);
+        let cw = check::cut_warnings(&cuts, w, h);
+        // These lines name every part frame 0's check finds off or mostly off the canvas; keep
+        // only its hint about shapes left round (0, 0).
+        scene.warnings.retain(|x| !(x.contains(" off the canvas") && !x.contains("round (0, 0)")));
+        scene.warnings.extend(cw);
+    }
     if let Some(n) = pixel {
         check::pixel_check(&mut scene, n);
     }
@@ -1905,8 +1973,9 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
         j.set("pixels", Json::Arr(vec![Json::Num(pw as f64), Json::Num(ph as f64)]));
     }
     let mut parts = Json::obj();
+    // Part names are unique.
     for r in &reports {
-        parts.set(&r.name, part_json(r, job.full));
+        parts.push(&r.name, part_json(r, job.full));
     }
     j.set("parts", parts);
     if !scene.lights.is_empty() {

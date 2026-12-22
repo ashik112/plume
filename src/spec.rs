@@ -26,7 +26,7 @@ Args go by position or name. Shapes are centred on (0, 0); all take at=(x,y)|[po
  blob(r,n=7,wobble=0.25,seed=0) heart(size) drop(r,h) text("Hi",size=40,font="plume"|"sans"|"serif"|"mono"|"f.ttf",width=wrap) image("f.png",w=)
 Ops: add(b,at=) cut(b,at=) intersect(b) xor(b) (or a+b a-b a*b) move(dx,dy) place(x,y,anchor=) align(left=|right=|cx=, top=|bottom=|cy=) on(base)
  rot(deg) scale(s|sx,sy) skew(ax,ay) flip(x|y): about the part's centre (origin=(x,y) for another point); mirror(x|y,at=0) reflects and adds
- array(n,dx,dy) grid(nx,ny,dx,dy) around(n,center=(0,0)) offset(d) round(r) outline(w) smooth() wobble(amp) wave(amp,len) bend(deg) taper(f) twist(deg) hull()
+ array(n,dx,dy) grid(nx,ny,dx,dy) around(n,center=(0,0)) offset(d) round(r) outline(w) smooth() wobble(amp) wave(amp,len) bend(deg) taper(f) twist(deg) hull() backing(color,w=1)
  More: spline bezier resample polar shift text warps queries lists (more); canvas light pixel art (scene); frames sprite sheets (anim); --under scan (cli)
 Look: fill(colour|gradient,pattern=) stroke(colour,w=2,dash=,align=inside|center|outside) opacity(a) blend("multiply") z(n) (more: look)
  shadow(dx=4,dy=6,blur=10,color=) glow(blur,color) inner(dy=3,blur=6) blur(r) feather(r) bevel(w) grain(a). Colours: "#rrggbb", CSS names, (r,g,b) from 0 to 1, rgb(255,99,71), hsl(h,s,l)
@@ -84,6 +84,8 @@ Pixel art: render(pixel=true) draws one art pixel per canvas unit (pixel=N: N un
  blocks. palette="pico8"|"gameboy"|"db16"|a palette() name|["#hex", ...]|N (N colours chosen from the picture) snaps every colour to it; dither=true mixes neighbours
  Works for PNG, GIF, APNG, numbered frames and sprite sheets; SVG is the grid as squares (crispEdges). Shadows become flat shapes, glows two flat rings, blur a grown shape;
  translucent paint stays translucent. Draw on the grid: strokes at least one art pixel wide; a warning names parts too small or thin to show
+ An outline round a whole sprite: hero = [body, head, sword] | backing("#1d1a2f") adds one part under them all, one pixel out (w=2: two),
+ taking the pixels beside the shape, not across its corners; it comes first in the list (hero_0). Outside pixel art it is the shapes grown by w
 
 @anim
 render(frames=48, fps=24) reruns the script for each frame with t (seconds), frame (0..frames-1), frames and fps set (a still has t=0)
@@ -95,6 +97,7 @@ Sprites: render(sheet=true) writes --out f.png as one sprite sheet plus f.json (
  anims=[("idle", 4), ("walk", 8, 12)]: named animations in turn (frames name, count, optional fps); each starts a new sheet row. Inside one,
  anim is its name and frame, frames, fps and t count within it: e.g. _step = sin(2 * pi * frame / frames) if anim == "walk" else 0
  Frames are named <anim>_<k> (<file stem>_<k> without anims). A game sprite: canvas(64, 64), render(scale=2, sheet=true, anims=...), draw it centred
+ Every frame of a sheet is checked: a warning names parts the frame edge cuts (a raised sword) and the frames where it does
 
 @more
 Curves: spline(pts,n=8,closed=false) passes through pts (a point (x,y,"corner") stays sharp, as in curve()); bezier(pts,segs=24) one Bézier through control points; resample(pts,n=24) even spacing; arc_pts(r,start,end,n=16,c=) circle_pts(n,r,c=,start=-90)

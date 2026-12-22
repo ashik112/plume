@@ -1,0 +1,8 @@
+# A sprite sheet's frames are each checked for parts the frame edge cuts, not only frame 0.
+canvas(32, 32)
+render(pixel=true, sheet=true, anims=[("idle", 2), ("swing", 4)])
+body = rect(12, 14, at=(16, 22)) | fill("#3a7")
+_up = anim == "swing" and frame >= 2
+sword = rect(3, 16, at=(24, 2 if _up else 18)) | fill("#ccd")
+# check: warning ~ "part 'sword' is cut off by the frame edge in 2 frames (swing_2, swing_3), up to 38% outside: a sprite shows only its 32 x 32 frame"
+# check: no warning ~ "'body'"

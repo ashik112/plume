@@ -476,6 +476,58 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
             done(out)
         })(),
         "empty" => done(new_part(Region::empty())),
+        // An outline round a whole character: one part under the others, their silhouettes
+        // together grown by w. It comes back first in the list, so it is drawn first, and it takes
+        // the lowest z among them.
+        "backing" => (|| {
+            let v = a.req(Some(0), "parts")?;
+            let mut ps = Vec::new();
+            v.parts(&mut ps);
+            if ps.is_empty() {
+                return Err("backing: works on a part or a list of parts (write [head, body] | backing(\"black\"))".into());
+            }
+            let paint = to_paint(&a.req(Some(1), "color")?)?;
+            let w = a.num_or(Some(2), "w", 1.0)?;
+            if !(w > 0.0) {
+                return Err(format!("backing: w= is how far it reaches past the parts, more than 0, not {}", fmt_num(w)));
+            }
+            let mut all: Vec<Contour> = Vec::new();
+            for p in &ps {
+                all.extend(p.region.contours.iter().cloned());
+                if let Some(s) = crate::render::stroke_region(p, t) {
+                    all.extend(s.contours);
+                }
+            }
+            // Pixel art: the shape moved a whole pixel each way (and w pixels in all at most), so
+            // the outline takes the pixels beside the shape and not those across its corners, as
+            // pixel artists draw it, on the grid or off it.
+            let region = match it.scene.settings.pixel {
+                // Up to 6 pixels out (85 copies); past that, grown, as outside pixel art.
+                Some(cell) if w / cell < 6.5 => {
+                    let n = ((w / cell).round() as i32).max(1);
+                    let mut moved = Vec::new();
+                    for dx in -n..=n {
+                        for dy in -n..=n {
+                            if dx.abs() + dy.abs() <= n {
+                                let (mx, my) = (dx as f64 * cell, dy as f64 * cell);
+                                moved.extend(all.iter().map(|c| c.iter().map(|q| crate::geom::v2(q.x + mx, q.y + my)).collect::<Contour>()));
+                            }
+                        }
+                    }
+                    union_all(&moved)
+                }
+                _ => stroke::offset(&union_all(&all), w, Join::Round, t),
+            };
+            let mut out = new_part(region);
+            out.style.fill = Some(paint);
+            out.style.z = ps.iter().map(|p| p.style.z).fold(f64::INFINITY, f64::min);
+            let mut list = vec![Value::Part(Rc::new(out))];
+            match v {
+                Value::List(items) => list.extend(items.iter().cloned()),
+                other => list.push(other),
+            }
+            Ok(Value::List(Rc::new(list)))
+        })(),
 
         // ---- booleans ----
         "add" | "cut" | "intersect" | "xor" | "clip" => (|| {
