@@ -118,13 +118,43 @@ fn scan_lists_where_the_reference_lines_cross() {
     let r = go(src, vec![reference.clone()], None);
     assert!(r.ok, "{}", r.text);
     // Placed 10 units right: the lines read 10 more.
-    let t = plume::run::scan(&format!("{}@10,0", reference.display()), Some("20,30"), Some("50"), std::path::Path::new(".")).unwrap();
+    let t = plume::run::scan(&format!("{}@10,0", reference.display()), Some("20,30"), Some("50"), &[], std::path::Path::new(".")).unwrap();
     let row = t.lines().find(|l| l.starts_with("y 20:")).unwrap_or_else(|| panic!("{}", t));
     assert_eq!(row, "y 20: 40 80(8)", "{}", t);
     let col = t.lines().find(|l| l.starts_with("x 50:")).unwrap_or_else(|| panic!("{}", t));
     assert_eq!(col, "x 50: 80", "{}", t);
     // Ranges, and a clear error for nonsense.
-    let t = plume::run::scan(&format!("{}@0,0", reference.display()), Some("10..30/10"), None, std::path::Path::new(".")).unwrap();
+    let t = plume::run::scan(&format!("{}@0,0", reference.display()), Some("10..30/10"), None, &[], std::path::Path::new(".")).unwrap();
     assert_eq!(t.lines().filter(|l| l.starts_with("y ")).count(), 3, "{}", t);
-    assert!(plume::run::scan(&format!("{}@0,0", reference.display()), Some("a..b"), None, std::path::Path::new(".")).is_err());
+    assert!(plume::run::scan(&format!("{}@0,0", reference.display()), Some("a..b"), None, &[], std::path::Path::new(".")).is_err());
+}
+#[test]
+fn scan_follows_one_line_through_a_crossing() {
+    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("scan_follow");
+    std::fs::create_dir_all(&d).unwrap();
+    // A circle of radius 50 round (100, 100), crossed by a straight line along y = 100, and a
+    // shaded patch that is no line.
+    let reference = d.join("ref.png");
+    let src = "canvas(220, 220, bg=\"white\")\nring = circle(50, at=(100, 100)) | fill(\"none\") | stroke(\"#333\", 2.5)\nbar = line([(10, 100), (210, 100)], w=2.5) | fill(\"#333\")\nwash = rect(30, 30, at=(190, 190)) | fill(\"#c8c8c8\")";
+    let r = go(src, vec![reference.clone()], None);
+    assert!(r.ok, "{}", r.text);
+    let t = plume::run::scan(&format!("{}@0,0", reference.display()), None, None, &["103,52".into(), "30,101".into(), "190,190".into()], std::path::Path::new(".")).unwrap();
+    let pts = |l: &str| -> Vec<(f64, f64)> {
+        let s = &l[l.rfind('[').unwrap() + 1..l.rfind(']').unwrap()];
+        s.split("), (").map(|p| { let v: Vec<f64> = p.trim_matches(|c| c == '(' || c == ')').split(',').map(|x| x.parse().unwrap()).collect(); (v[0], v[1]) }).collect()
+    };
+    let ring = t.lines().find(|l| l.starts_with("follow 103,52:")).unwrap_or_else(|| panic!("{}", t));
+    assert!(ring.contains("closed"), "{}", ring);
+    let p = pts(ring);
+    for (x, y) in &p {
+        let r = ((x - 100.0).powi(2) + (y - 100.0).powi(2)).sqrt();
+        assert!((r - 50.0).abs() <= 2.0, "off the circle at ({}, {}): {}", x, y, ring);
+    }
+    assert!(p.len() >= 20, "about every 12 units round 314: {}", ring);
+    let bar = t.lines().find(|l| l.starts_with("follow 30,101:")).unwrap_or_else(|| panic!("{}", t));
+    let p = pts(bar);
+    assert!(p.iter().all(|(_, y)| (y - 100.0).abs() <= 1.5), "straight on through both crossings: {}", bar);
+    let xs: Vec<f64> = p.iter().map(|q| q.0).collect();
+    assert!(xs.iter().cloned().fold(f64::MAX, f64::min) <= 14.0 && xs.iter().cloned().fold(0.0, f64::max) >= 206.0, "end to end: {}", bar);
+    assert!(t.contains("follow 190,190: no reference line"), "{}", t);
 }

@@ -25,6 +25,8 @@
 - **Scan:** `plume scan ref.png@x,y[,w] [--rows a..b/step] [--cols a,b]` lists where the reference's
   lines cross each row and column, in canvas units, with the reference placed as `--under` places
   it. An agent copying a picture draws through measured points instead of guessed ones.
+  `--follow x,y` traces the one line through a point the agent picks, both ways and straight on
+  through crossings, and prints its points every 12 units, ready for `curve()`.
 - **Feather:** `| feather(r)` fades a fill or a hatch out over `r` units inside its outline, so a
   patch of shading has no hard edge. Unlike `blur()`, the texture inside stays sharp and nothing
   spreads past the outline.

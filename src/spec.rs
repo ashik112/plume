@@ -114,7 +114,9 @@ plume eval [options] --out-dir DIR [--ext png|svg|gif|apng]... [--variant "a=1;b
  --zoom x,y,w[,h]: see small things up close (an eye, an ear). Each --out NAME.png also writes NAME.zoom.png: the window from canvas (x, y), w by h units, about 480 px
   on its long side; with --under, three panels: the reference, your picture, and both (red over grey). The under: report averages big areas; zoom to judge detail
  plume scan ref.png@x,y[,w] [--rows 100..400/10] [--cols 200,320]: measured positions to draw through. Lists, in canvas units (the reference placed as --under places
-  it), the x of every reference line crossing each row and the y of every line crossing each column ("475(10)": a line 10 wide); default: every 20 units
+  it), the x of every reference line crossing each row and the y of every line crossing each column ("475(10)": a line 10 wide); default: every 20 units.
+  --follow x,y (repeat it): traces the reference line nearest that point, both ways and straight on through crossings, and prints its points every
+  12 units, ready for curve(); where lines join, the trace runs on into the next line, so cut the list where your part ends (sharp turns are named)
  Batch: several scripts, --out-dir, --ext or --variant run each script (and each variant, on top of --set) in one process, writing DIR/<stem>.<ext>
   (DIR/<stem>_<k>.<ext> for variant k; --ext defaults to png) and one JSON line each with "script" (and "set") first. A failing one does not stop the rest; any failure exits 1
  plume mcp: an MCP server on stdio with the tools spec, eval and render (render shows the picture)

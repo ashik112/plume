@@ -381,10 +381,113 @@ fn ref_lines(r: &RefPic, rpaper: f64, c: f64, w: usize, h: usize) -> (Vec<bool>,
     (line, known)
 }
 
+/// Follows one line of the reference from the point nearest `seed`, both ways, along the middle of
+/// the line: straight on through crossings, across gaps of up to a few units, until it ends or
+/// closes. Points in canvas units, about every `every` units. None when no line is near the seed.
+fn follow_line(line: &[bool], w: usize, h: usize, c: f64, seed: crate::geom::V2, every: f64) -> Option<Vec<crate::geom::V2>> {
+    use crate::geom::{v2, V2};
+    let on = |p: V2| -> bool {
+        let (x, y) = ((p.x / c).floor(), (p.y / c).floor());
+        x >= 0.0 && y >= 0.0 && (x as usize) < w && (y as usize) < h && line[y as usize * w + x as usize]
+    };
+    // The line point nearest the seed, within 8 units.
+    let mut start: Option<(f64, V2)> = None;
+    let r = (8.0 / c).ceil() as i64;
+    for dy in -r..=r {
+        for dx in -r..=r {
+            let p = seed + v2(dx as f64 * c, dy as f64 * c);
+            let d = p.dist(seed);
+            if d <= 8.0 && on(p) && start.is_none_or(|s| d < s.0) {
+                start = Some((d, p));
+            }
+        }
+    }
+    let mut p0 = start?.1;
+    // Run length of line cells from p along d, both ways (no gaps).
+    let run = |p: V2, d: V2| -> (f64, f64) {
+        let (mut a, mut b) = (0.0, 0.0);
+        while a < 60.0 && on(p + d * (a + c * 0.5)) { a += c * 0.5; }
+        while b < 60.0 && on(p - d * (b + c * 0.5)) { b += c * 0.5; }
+        (a, b)
+    };
+    // Its direction: the angle along which the line runs longest through it.
+    let dir0 = (0..36).map(|k| v2(1.0, 0.0).rot(k as f64 * 5.0)).max_by(|a, b| { let (x, y) = run(p0, *a); let (u, v) = run(p0, *b); (x + y).total_cmp(&(u + v)) })?;
+    // Into the middle of the line, across it.
+    let centre = |p: V2, d: V2| -> V2 {
+        let n = v2(-d.y, d.x);
+        let (a, b) = run(p, n);
+        if a + b > 12.0 { p } else { p + n * ((a - b) * 0.5) }
+    };
+    p0 = centre(p0, dir0);
+    let step = (c * 3.0).max(1.5);
+    let trace = |d0: V2| -> Vec<V2> {
+        let (mut p, mut d) = (p0, d0);
+        let mut pts = Vec::new();
+        let mut gone = 0.0;
+        while gone < 3000.0 {
+            // The way on: the run of open angles ahead nearest straight on, looking a little
+            // further when the line breaks off.
+            let mut next = None;
+            for look in [step, step * 2.0, step * 3.5] {
+                let angles: Vec<f64> = (-10..=10).map(|k| k as f64 * 5.0).collect();
+                let open: Vec<bool> = angles.iter().map(|a| on(p + d.rot(*a) * look)).collect();
+                let mut best: Option<(f64, f64)> = None; // (|centre angle|, centre angle)
+                let mut i = 0;
+                while i < open.len() {
+                    if open[i] {
+                        let j0 = i;
+                        while i < open.len() && open[i] { i += 1; }
+                        let mid = (angles[j0] + angles[i - 1]) * 0.5;
+                        if best.is_none_or(|b| mid.abs() < b.0) {
+                            best = Some((mid.abs(), mid));
+                        }
+                    } else {
+                        i += 1;
+                    }
+                }
+                if let Some((_, a)) = best {
+                    next = Some((d.rot(a), look));
+                    break;
+                }
+            }
+            let Some((nd, look)) = next else { break };
+            d = (d * 0.4 + nd * 0.6) * (1.0 / (d * 0.4 + nd * 0.6).len().max(1e-9));
+            p = centre(p + nd * look, d);
+            gone += look;
+            if p.x < 0.0 || p.y < 0.0 || p.x > w as f64 * c || p.y > h as f64 * c {
+                break;
+            }
+            pts.push(p);
+            // Closed: back where it began.
+            if gone > 30.0 && p.dist(p0) < step * 1.2 {
+                break;
+            }
+        }
+        pts
+    };
+    let fwd = trace(dir0);
+    let closed = fwd.last().is_some_and(|q| q.dist(p0) < step * 1.2) && fwd.len() > 10;
+    let mut all: Vec<V2> = if closed { Vec::new() } else { trace(dir0 * -1.0).into_iter().rev().collect() };
+    all.push(p0);
+    all.extend(fwd);
+    // Thin to about one point every `every` units, keeping both ends.
+    let mut out = vec![all[0]];
+    let mut acc = 0.0;
+    for k in 1..all.len() {
+        acc += all[k].dist(all[k - 1]);
+        if acc >= every || k == all.len() - 1 {
+            out.push(all[k]);
+            acc = 0.0;
+        }
+    }
+    (out.len() >= 2).then_some(out)
+}
+
 /// `plume scan ref.png@x,y[,w]`: where the reference's lines cross rows and columns of the canvas,
 /// in canvas units, placed as `--under` places it: measured positions to draw through instead of
 /// guessed ones. `rows` and `cols` are "a,b,c" or "a..b/step"; with neither, every 20 units.
-pub fn scan(under: &str, rows: Option<&str>, cols: Option<&str>, base: &Path) -> Result<String, String> {
+/// Each `follow` "x,y" traces the line nearest that point and lists its points for `curve()`.
+pub fn scan(under: &str, rows: Option<&str>, cols: Option<&str>, follow: &[String], base: &Path) -> Result<String, String> {
     let u = parse_under(&format!("{}", under), base).map_err(|e| e.replace("--under", "scan"))?;
     let r = load_ref(&u).map_err(|e| e.replace("--under", "scan"))?;
     // The reference's extent on the canvas, from canvas (0, 0).
@@ -413,7 +516,16 @@ pub fn scan(under: &str, rows: Option<&str>, cols: Option<&str>, base: &Path) ->
         }
         s.split(',').map(|v| v.trim().parse::<f64>().map_err(|_| format!("scan: --{} {}: give a,b,c or a..b/step", what, s))).collect()
     };
+    let mut seeds = Vec::new();
+    for f in follow {
+        let v: Vec<f64> = f.split(',').filter_map(|s| s.trim().parse::<f64>().ok()).collect();
+        if v.len() != 2 {
+            return Err(format!("scan: --follow {}: give a point on the line as x,y", f));
+        }
+        seeds.push(crate::geom::v2(v[0], v[1]));
+    }
     let (rs, cs) = match (rows, cols) {
+        (None, None) if !seeds.is_empty() => (Vec::new(), Vec::new()),
         (None, None) => (list(None, y1, "rows")?, list(None, x1, "cols")?),
         _ => (if rows.is_some() { list(rows, y1, "rows")? } else { Vec::new() }, if cols.is_some() { list(cols, x1, "cols")? } else { Vec::new() }),
     };
@@ -456,6 +568,35 @@ pub fn scan(under: &str, rows: Option<&str>, cols: Option<&str>, base: &Path) ->
         }
         let cx = cx as usize;
         text.push_str(&format!("x {}: {}\n", fmt(x), runs(h, &|i| line[i * w + cx])));
+    }
+    for s in seeds {
+        match follow_line(&line, w, h, c, s, 12.0) {
+            Some(pts) => {
+                let closed = pts.len() > 3 && pts[0].dist(pts[pts.len() - 1]) < 8.0;
+                let list: Vec<String> = pts.iter().map(|p| format!("({},{})", fmt(p.x.round()), fmt(p.y.round()))).collect();
+                let len: f64 = pts.windows(2).map(|q| q[0].dist(q[1])).sum();
+                // Sharp turns: often where one line meets the next and the trace ran on into it.
+                let turns: Vec<String> = (1..pts.len().saturating_sub(1))
+                    .filter(|&k| {
+                        let (a, b) = ((pts[k] - pts[k - 1]).norm(), (pts[k + 1] - pts[k]).norm());
+                        a.x * b.x + a.y * b.y < 0.6
+                    })
+                    .map(|k| list[k].clone())
+                    .collect();
+                text.push_str(&format!(
+                    "follow {},{}: a line {} long{}, {} to {}{}: [{}]\n",
+                    fmt(s.x),
+                    fmt(s.y),
+                    fmt(len.round()),
+                    if closed { ", closed" } else { "" },
+                    list[0],
+                    list[list.len() - 1],
+                    if turns.is_empty() { String::new() } else { format!(", turning sharply at {}", turns.join(" ")) },
+                    list.join(", ")
+                ));
+            }
+            None => text.push_str(&format!("follow {},{}: no reference line within 8 units\n", fmt(s.x), fmt(s.y))),
+        }
     }
     Ok(text)
 }

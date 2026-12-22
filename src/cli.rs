@@ -152,13 +152,15 @@ pub fn main() -> i32 {
         "scan" => {
             // plume scan ref.png@x,y[,w] [--rows a,b|a..b/step] [--cols ...]
             let (mut spec, mut rows, mut cols) = (None, None, None);
+            let mut follow = Vec::new();
             let mut it = rest.iter();
             while let Some(a) = it.next() {
                 match a.as_str() {
                     "--rows" => rows = it.next().cloned(),
                     "--cols" => cols = it.next().cloned(),
+                    "--follow" => follow.extend(it.next().cloned()),
                     s if s.starts_with("--") => {
-                        eprintln!("error: scan takes ref.png@x,y[,w], --rows and --cols, not {}", s);
+                        eprintln!("error: scan takes ref.png@x,y[,w], --rows, --cols and --follow, not {}", s);
                         return 1;
                     }
                     s => spec = Some(s.to_string()),
@@ -168,7 +170,7 @@ pub fn main() -> i32 {
                 eprintln!("error: scan needs the reference: plume scan ref.png@x,y[,w] [--rows 100..300/10] [--cols 200,250]");
                 return 1;
             };
-            match crate::run::scan(&spec, rows.as_deref(), cols.as_deref(), Path::new(".")) {
+            match crate::run::scan(&spec, rows.as_deref(), cols.as_deref(), &follow, Path::new(".")) {
                 Ok(t) => {
                     print!("{}", t);
                     0
