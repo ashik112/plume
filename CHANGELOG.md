@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.6 (2026-12-23)
 
 - **`backing(color, w=1)`: an outline round a whole character.** On a list of parts it adds one
   part under them all, their shapes together grown by w, first in the list and at their lowest
