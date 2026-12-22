@@ -271,9 +271,11 @@ fn feather(m: &mut Mask, region: &Region, scale: f64, r: f64) {
 /// point up to `r` pixels short of the outline (measured along the streaks), as pencil strokes
 /// end raggedly instead of on a ruled line. Edges running along the streaks are left as they are.
 fn fray(m: &mut Mask, region: &Region, scale: f64, paint: &crate::scene::Paint, r: f64) {
-    let crate::scene::PaintKind::Pattern { kind: crate::scene::PatternKind::Streak, scale: ps, angle, seed, .. } = &paint.kind else {
+    let crate::scene::PaintKind::Pattern { kind: kind @ (crate::scene::PatternKind::Streak | crate::scene::PatternKind::Smudge), scale: ps, angle, seed, .. } = &paint.kind else {
         return;
     };
+    // Streaks end one by one, sharply; rubbed graphite ends in soft, broader tongues.
+    let (rows, soft) = if *kind == crate::scene::PatternKind::Smudge { (0.5, (0.3 * r).max(1.5)) } else { (1.3, 1.5) };
     let Some(fwd) = paint.inv.inverse() else { return };
     // The streaks run along +x of the pattern, turned by `angle`: that direction on the canvas.
     let dp = v2(1.0, 0.0).rot(*angle);
@@ -303,12 +305,12 @@ fn fray(m: &mut Mask, region: &Region, scale: f64, paint: &crate::scene::Paint, 
         let Some(d) = d else { continue };
         // Each streak (a row of the pattern) stops at its own depth, from 0 to r.
         let q = paint.inv.apply(v2((px + 0.5) / scale, (py + 0.5) / scale));
-        let row = q.rot(-angle).y / ps * 1.3;
+        let row = q.rot(-angle).y / ps * rows;
         let (i, f) = (row.floor(), row - row.floor());
         let h = |j: f64| noise::hash01(j as i64, 17, seed ^ 0xF4A7);
         let f = f * f * (3.0 - 2.0 * f);
         let stop = (h(i) * (1.0 - f) + h(i + 1.0) * f) * r;
-        *a *= ((d - stop) / 1.5 + 0.5).clamp(0.0, 1.0) as f32;
+        *a *= ((d - stop) / soft + 0.5).clamp(0.0, 1.0) as f32;
     }
 }
 

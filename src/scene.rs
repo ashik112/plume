@@ -30,10 +30,11 @@ pub enum PatternKind {
     Brick,
     Scales,
     Streak,
+    Smudge,
 }
 
 impl PatternKind {
-    pub const ALL: [(&'static str, PatternKind); 15] = [
+    pub const ALL: [(&'static str, PatternKind); 16] = [
         ("noise", PatternKind::Noise),
         ("grain", PatternKind::Grain),
         ("stripes", PatternKind::Stripes),
@@ -49,6 +50,7 @@ impl PatternKind {
         ("brick", PatternKind::Brick),
         ("scales", PatternKind::Scales),
         ("streak", PatternKind::Streak),
+        ("smudge", PatternKind::Smudge),
     ];
     pub fn name(self) -> &'static str {
         PatternKind::ALL.iter().find(|(_, k)| *k == self).map(|(n, _)| *n).unwrap_or("noise")

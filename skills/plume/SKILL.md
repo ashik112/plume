@@ -93,8 +93,10 @@ this to explore a few options, then choose one.
 
 ## More tools
 
-- Pencil: `pencil()` redraws a line as graphite, `hatch()` shades a part with strokes, and
-  `fill(..., pattern="streak")` fills with pencil streaks; `feather(r)` fades a shading out toward its edge. Arguments: `plume spec look`.
+- Pencil: `pencil()` redraws a line as graphite, `hatch()` shades a part with strokes,
+  `fill(..., pattern="streak")` fills with pencil streaks and `fill(..., pattern="smudge")` with
+  graphite rubbed in (soft tone, no lines: smeared pencil shading such as hair); `feather(r)`
+  fades a shading out toward its edge. Arguments: `plume spec look`.
 - Pixel art: `render(pixel=true, scale=8, palette="pico8")` draws one art pixel per canvas unit
   with hard edges. Use a small canvas, whole-number positions and strokes at least `w=1`. See
   `examples/pixel_hero.plume`.

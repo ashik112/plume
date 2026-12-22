@@ -938,7 +938,9 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
                     let hint = super::value::closest(&kind, names.iter().copied()).map(|h| format!("; did you mean \"{}\"?", h)).unwrap_or_default();
                     format!("fill: no pattern \"{}\"{} (have: {})", kind, hint, names.join(" "))
                 })?;
-                let streak = k == PatternKind::Streak;
+                // Graphite patterns: paper (clear) as the second paint, a pencil-sized scale and
+                // ragged ends.
+                let streak = matches!(k, PatternKind::Streak | PatternKind::Smudge);
                 let c2 = match a.get(None, "color2")? {
                     Some(v) => to_paint(&v)?,
                     // Pencil streaks: the paper shows between them.

@@ -103,6 +103,17 @@ fn pattern_value(kind: PatternKind, u: V2, fw: f64, seed: u64) -> f64 {
             let dense = (0.45 + n * 4.0).clamp(0.0, 1.0) * tooth;
             1.0 - dense
         }
+        PatternKind::Smudge => {
+            // Graphite rubbed in with a finger or a stump: a continuous tone, lighter and darker in
+            // long soft strands along x (noise stretched 7 times along, about 2 units across),
+            // a broad mottle, and the paper's tooth (grain about 2/3 of a unit) where the
+            // graphite sits in the hollows. Little bare paper, no separate lines.
+            let strands = noise::fbm_lod(u.x * 0.07, u.y * 0.5, seed, 2, fw * 0.5);
+            let mottle = noise::fbm_lod(u.x * 0.15, u.y * 0.25, seed ^ 0x3c1, 2, fw * 0.25);
+            let tooth = (0.5 + 1.6 * noise::fbm_lod(u.x * 1.6, u.y * 1.6, seed ^ 0x7a, 2, fw * 1.6)).clamp(0.0, 1.0);
+            let tone = (0.72 + 1.4 * strands + 0.5 * mottle).clamp(0.15, 1.0);
+            1.0 - tone * (0.5 + 0.5 * tooth)
+        }
         PatternKind::Brick => {
             // Bricks 2 x 1; mortar on whole rows, and every other row shifted half a brick.
             let row = u.y.floor();

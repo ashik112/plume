@@ -30,6 +30,10 @@
   along a direction, with the paper showing between the streaks. Fade it with a gradient for
   pencil hair. Where the outline cuts across the streaks they end raggedly, each up to `fray=`
   units short of it (default 4 x scale), as hair tips do.
+- **Smudged pencil:** `fill(..., pattern="smudge", angle=)` fills with graphite rubbed in with a
+  finger or a stump: a soft continuous tone with the paper's grain and faint strands along the
+  direction, and no separate lines. This is how pencil hair, skin and cloth are often shaded;
+  strand lines go over it. It takes the same options as `streak`, and its ends fray in soft tongues.
 - **Scan:** `plume scan ref.png@x,y[,w] [--rows a..b/step] [--cols a,b]` lists where the reference's
   lines cross each row and column, in canvas units, with the reference placed as `--under` places
   it. An agent copying a picture draws through measured points instead of guessed ones.

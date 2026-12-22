@@ -146,6 +146,22 @@ fn feather_fades_the_edge_and_keeps_the_texture() {
 }
 
 #[test]
+fn a_smudge_is_a_soft_tone_not_lines() {
+    // Streaks along x leave bare paper between them; a smudge covers most of the area, and from
+    // one row to the next it changes far less than streaks do, while along a row it stays alike.
+    let streak = draw("s = rect(80, 80, at=(50, 50)) | fill(\"black\", pattern=\"streak\", angle=0)");
+    let smudge = draw("s = rect(80, 80, at=(50, 50)) | fill(\"black\", pattern=\"smudge\", angle=0)");
+    let bare = |img: &(u32, u32, Vec<u8>)| (20..80).flat_map(|y| (20..80).map(move |x| (x, y))).filter(|&(x, y)| ink(img, x, y) < 0.1).count();
+    assert!(bare(&smudge) * 4 < bare(&streak), "bare pixels: smudge {}, streak {}", bare(&smudge), bare(&streak));
+    let across = |img: &(u32, u32, Vec<u8>)| (20..80).flat_map(|x| (20..79).map(move |y| (x, y))).map(|(x, y)| (ink(img, x, y) - ink(img, x, y + 1)).abs()).sum::<f64>();
+    let along = |img: &(u32, u32, Vec<u8>)| (20..79).flat_map(|x| (20..80).map(move |y| (x, y))).map(|(x, y)| (ink(img, x, y) - ink(img, x + 1, y)).abs()).sum::<f64>();
+    assert!(across(&smudge) < 0.6 * across(&streak), "row to row: smudge {:.0}, streak {:.0}", across(&smudge), across(&streak));
+    assert!(along(&smudge) < across(&smudge), "faint strands along x: along {:.0}, across {:.0}", along(&smudge), across(&smudge));
+    let mean = ink_in(&smudge, 20, 20, 80, 80) / 3600.0;
+    assert!(mean > 0.45 && mean < 0.75, "a smudge of black covers {:.2}", mean);
+}
+
+#[test]
 fn streaks_and_hatching_end_raggedly_where_the_outline_cuts_across_them() {
     // Streaks along x: the left edge cuts across them, the top edge runs along them.
     let cut = draw("s = rect(80, 80, at=(50, 50)) | fill(\"black\", pattern=\"streak\", angle=0, fray=0)");

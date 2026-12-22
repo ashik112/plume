@@ -50,10 +50,13 @@ Example (a sticker):
 fill(paint, pattern=, color2=, scale=20, angle=0, seed=0, amount=1, opacity=): paint is a colour or a gradient; fill("none") leaves only the stroke
  linear(c1, c2, ..., angle=90 (0: left to right, 90: top to bottom), from=(x,y), to=(x,y), space=srgb|oklab, units=box|canvas)
  radial(c1, c2, ..., center=(0.5,0.5), r=0.5) conic(c1, ..., center=, angle=-90). A stop is a colour or (position, colour); box units are fractions 0..1 of the part's box
- pattern= noise grain stripes checker dots hatch cross waves wood marble cells paper brick scales streak: mixes the paint with color2 (default a lighter or darker shade); scale= feature size, angle= turns it
+ pattern= noise grain stripes checker dots hatch cross waves wood marble cells paper brick scales streak smudge: mixes the paint with color2 (default a lighter or darker shade); scale= feature size, angle= turns it
  streak: pencil graphite dragged along angle= (90: downward), clear between the streaks (color2 defaults to clear), scale=3; a gradient paint fades it; it covers about
   45% of the area, so alpha("#333", 0.5) greys white paper about 18% (a solid fill of it, 40%); where the outline cuts across the streaks they end raggedly, each up to
   fray= units short of it (default 4 x scale; fray=0: a clean cut), as hair tips and pencil strokes end
+ smudge: graphite rubbed in with a finger: a soft continuous tone with the paper's grain and faint strands along angle=, no separate lines (smeared
+  pencil shading, as hair, skin and cloth are often shaded; pencil the strand lines over it); same options as streak; it covers about 57%, so
+  alpha("#333", 0.5) greys white paper about 23%
  mix(a,b,t=0.5) lighten(c,0.1) darken(c,0.1) saturate(c,x) hue(c,deg) alpha(c,a) gray(level)
  palette(name): sunset ocean forest pastel neon earth candy retro nordic autumn midnight mono spring desert (5 colours, dark to light or in harmony order)
 stroke(paint="#222", w=2, join=round|miter|bevel, cap=round|butt|square, dash=[on,off,...], align=center|inside|outside); stroke("none") removes it
