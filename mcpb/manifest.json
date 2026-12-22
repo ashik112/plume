@@ -1,0 +1,53 @@
+{
+  "$schema": "https://raw.githubusercontent.com/modelcontextprotocol/mcpb/main/schemas/mcpb-manifest-v0.3.schema.json",
+  "manifest_version": "0.3",
+  "name": "plume",
+  "display_name": "Plume",
+  "version": "0.2.2",
+  "description": "Draw 2D pictures from short scripts: icons, scenes, pencil sketches, pixel art, sprites and GIFs.",
+  "long_description": "Plume is a 2D illustration engine built for AI agents. Claude writes a short Plume script, checks it (Plume reports where every part is, how much of it shows and how readable its text is, and warns about likely mistakes), fixes it and renders PNG, SVG, GIF, APNG or a game sprite sheet. This bundle carries Plume itself, so there is nothing else to install.",
+  "author": {
+    "name": "ashik112",
+    "url": "https://github.com/ashik112"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ashik112/plume.git"
+  },
+  "homepage": "https://github.com/ashik112/plume",
+  "documentation": "https://github.com/ashik112/plume/blob/main/docs/MCP.md",
+  "support": "https://github.com/ashik112/plume/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/plume",
+    "mcp_config": {
+      "command": "${__dirname}/server/plume",
+      "args": ["mcp"],
+      "platform_overrides": {
+        "win32": {
+          "command": "${__dirname}/server/plume.exe"
+        }
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "spec",
+      "description": "The Plume language reference. Read it before writing a script."
+    },
+    {
+      "name": "eval",
+      "description": "Run a script and get the check of every part plus warnings; optionally write PNG, SVG, GIF or APNG files."
+    },
+    {
+      "name": "render",
+      "description": "Run a script, write the picture and show it."
+    }
+  ],
+  "keywords": ["illustration", "drawing", "png", "svg", "gif", "pixel art", "sprites", "pencil"],
+  "license": "AGPL-3.0-or-later",
+  "compatibility": {
+    "platforms": ["darwin", "win32"]
+  }
+}

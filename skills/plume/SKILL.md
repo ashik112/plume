@@ -1,6 +1,6 @@
 ---
 name: plume
-description: Draw 2D pictures with Plume, a headless illustration engine: icons, stickers, posters, scenes, pencil sketches, pixel art, sprite sheets and animated GIFs, from a short script. Use when asked to make a picture, icon, illustration, sketch, sprite or animation, or to copy a reference picture, and the plume binary or its MCP server is available.
+description: Draw 2D pictures with Plume, a headless illustration engine: icons, stickers, posters, scenes, pencil sketches, pixel art, sprite sheets and animated GIFs, from a short script. Use when asked to make a picture, icon, illustration, sketch, sprite or animation, or to copy a reference picture. If the plume binary is missing, this skill says how to install it.
 ---
 
 # Drawing with Plume
@@ -9,6 +9,16 @@ Run `plume spec` first: the grammar, the shapes and operations with their argume
 pencil, the pitfalls and an example that runs as is. Read `plume spec look`, `pencil`, `scene`,
 `anim`, `more` (curves, text, warps, queries) or `cli` only when you need them. Through MCP the
 same steps are the tools `spec`, `eval` and `render` (it shows you the picture).
+
+If `plume` is not found and there are no Plume MCP tools, install it, after telling the user
+(one file, no Rust needed; `PLUME_NO_SKILL=1` skips saving a second copy of this skill):
+
+- Linux, macOS: `curl -fsSL https://raw.githubusercontent.com/ashik112/plume/main/tools/install.sh | PLUME_NO_SKILL=1 sh`
+- Windows, in PowerShell: `$env:PLUME_NO_SKILL=1; irm https://raw.githubusercontent.com/ashik112/plume/main/tools/install.ps1 | iex`
+
+Until a new terminal has `plume` on PATH, use the full path the installer prints. Plume's MCP
+tools (the Claude Code plugin sets them up) come after the user restarts the agent, on Windows
+from a new terminal; if `/mcp` still shows plume as failed, Reconnect it there.
 
 ## The loop
 

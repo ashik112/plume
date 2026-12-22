@@ -1,0 +1,20 @@
+{
+  "name": "plume",
+  "displayName": "Plume",
+  "description": "Draw 2D pictures from short scripts: icons, scenes, pencil sketches, pixel art, sprites and GIFs. Adds Plume's agent skill and its MCP server (spec, eval, render), which runs `plume mcp`, so the plume binary must be on your PATH.",
+  "author": {
+    "name": "ashik112",
+    "url": "https://github.com/ashik112"
+  },
+  "homepage": "https://github.com/ashik112/plume#install",
+  "repository": "https://github.com/ashik112/plume",
+  "license": "AGPL-3.0-or-later",
+  "keywords": ["illustration", "drawing", "png", "svg", "gif", "pixel-art", "sprites", "mcp"],
+  "icon": "./docs/plume-icon.png",
+  "mcpServers": {
+    "plume": {
+      "command": "plume",
+      "args": ["mcp"]
+    }
+  }
+}

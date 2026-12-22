@@ -49,6 +49,18 @@ Draw a red 50% OFF sale sticker: a starburst with a dashed white ring. 400 px, P
 Make a 64 px adventurer sprite: idle 4 frames, walk 8, jump 6. One sprite sheet for Phaser.
 ```
 
+**Or as a Claude Code plugin:** the agent skill and the MCP server in one go. It runs `plume mcp`,
+so Plume itself must be installed too; if it is missing, the skill tells Claude how.
+
+```text
+/plugin marketplace add ashik112/plume
+/plugin install plume@plume
+```
+
+**Claude Desktop** (macOS, Windows; from the next release): download `plume.mcpb` from
+[Releases](https://github.com/ashik112/plume/releases/latest) and double-click it. It carries its
+own copy of Plume, so there is nothing else to install.
+
 <details>
 <summary><b>Install it yourself</b></summary>
 

@@ -16,6 +16,14 @@
   with a plain error instead of a crash.
 - **Animations stay inside a memory budget:** frames drawn at once share about 1 GB, so a film
   of huge frames draws fewer at a time; if a frame fails, the frames after it stop early.
+- **Claude Code plugin:** `/plugin marketplace add ashik112/plume`, then
+  `/plugin install plume@plume`, adds the agent skill and the MCP server in one go. The plugin
+  runs `plume mcp`, so Plume itself is still installed as before.
+- **One-click install for Claude Desktop:** each release now carries `plume.mcpb`. Double-click
+  it to add Plume's MCP server to Claude Desktop on macOS (one binary for Apple Silicon and
+  Intel) or Windows, with no terminal and nothing else to install.
+- **The skill says how to install Plume:** when the `plume` binary is missing, the skill gives
+  the agent the install line (and leaves itself in place).
 
 ## 0.2.2 (2026-12-22)
 

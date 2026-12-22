@@ -1,8 +1,9 @@
 name: release
 
 # Every push to the release branch builds Plume for Linux, macOS and Windows, tests it, and
-# publishes the binaries and their SHA256SUMS as a GitHub release tagged with the version in
-# Cargo.toml. Bump that version (and the CHANGELOG heading) before each release:
+# publishes the binaries, the Claude Desktop bundle (plume.mcpb) and their SHA256SUMS as a GitHub
+# release tagged with the version in Cargo.toml. Bump that version (and the CHANGELOG heading)
+# before each release:
 #   git checkout release && git merge main && git push
 on:
   push:
@@ -95,8 +96,41 @@ jobs:
           name: ${{ matrix.name }}
           path: dist/${{ matrix.name }}
 
-  release:
+  # plume.mcpb, the one-click bundle for Claude Desktop (macOS and Windows), from mcpb/manifest.json
+  # with the version in Cargo.toml. A bundle picks its command by platform only, not by chip, so
+  # the two Mac binaries are joined into one that runs on Apple Silicon and Intel.
+  mcpb:
     needs: [version, build]
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      # The runner has lipo, jq and Node.js (for the official MCPB packer, pinned below).
+      - name: assemble
+        run: |
+          set -euo pipefail
+          tag="${{ needs.version.outputs.tag }}"
+          mkdir -p bundle/server
+          lipo -create dist/plume-macos-arm64 dist/plume-macos-x86_64 -output bundle/server/plume
+          chmod +x bundle/server/plume
+          lipo -info bundle/server/plume
+          bundle/server/plume version
+          cp dist/plume-windows-x86_64.exe bundle/server/plume.exe
+          cp docs/plume-icon.png bundle/icon.png
+          jq --arg v "${tag#v}" '.version = $v' mcpb/manifest.json > bundle/manifest.json
+          cat bundle/manifest.json
+      - name: pack
+        run: npx -y @anthropic-ai/mcpb@2.1.2 pack bundle plume.mcpb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plume.mcpb
+          path: plume.mcpb
+
+  release:
+    needs: [version, build, mcpb]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -105,7 +139,7 @@ jobs:
           path: dist
           merge-multiple: true
       - name: checksums
-        run: cd dist && sha256sum plume-* > SHA256SUMS && cat SHA256SUMS
+        run: cd dist && sha256sum plume-* plume.mcpb > SHA256SUMS && cat SHA256SUMS
       - name: publish
         env:
           GH_TOKEN: ${{ github.token }}
