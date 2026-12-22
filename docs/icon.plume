@@ -1,0 +1,7 @@
+# Plume's square icon (512 x 512): the README banner's feather, three times the size, on its cream.
+# Run from docs: plume eval --out plume-icon.png icon.plume
+canvas(512, 512, bg="#f6f1e7")
+
+_v = ellipse(72, 222) | taper(0.25) | cut(rect(102, 12, at=(48, -54), rot=-32)) | cut(rect(102, 12, at=(-48, 42), rot=32))
+vane = _v | rot(30) | move(256, 248) | fill(linear("#6c3fd1", "#e8559a", angle=90))
+quill = line([(154, 452), (364, 62)], w=9) | fill("#f6f1e7")
