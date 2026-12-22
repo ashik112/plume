@@ -3,5 +3,12 @@
 version = 4
 
 [[package]]
+name = "plume"
+version = "0.2.0"
+
+[[package]]
 name = "plume-codec-devtests"
 version = "0.0.0"
+dependencies = [
+ "plume",
+]

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Smaller animated GIFs:** inside the changed area of each frame, pixels that did not change
+  are stored as "keep what is there", which costs almost nothing. A 2 s rainy night scene went
+  from 21.0 MB to 4.9 MB, frame for frame the same picture.
+- **Hidden parts read as mistakes:** a part that does not show now says so plainly ("does not
+  show at all ... so it adds nothing to the picture") and says to delete it if that was meant,
+  so an agent cannot wave it off as layering.
+- **New example:** `ramen_alley`, a rainy night alley drawn by a fresh Claude Opus agent from
+  one prompt.
+
 ## 0.2.0 (2026-12-22)
 
 - **AGPL-3.0-or-later:** Plume is licensed under the GNU Affero General Public License, version

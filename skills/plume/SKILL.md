@@ -20,7 +20,8 @@ same steps are the tools `spec`, `eval` and `render` (it shows you the picture).
    canvas and `contrast=` for text. Warnings name likely mistakes: a hidden part, a cut that
    removed nothing, a near miss that leaves a hairline, unreadable text, a cutter that is also drawn.
 3. Fix until every part is where you meant (smaller y is higher), in as many pieces as you meant,
-   with no warnings. Layout and contact come from the boxes: no render needed for that.
+   with no warnings. A part that does not show is never a style choice: make it show or delete it.
+   Layout and contact come from the boxes: no render needed for that.
 4. Look: `plume eval --preview --out p.png f.plume` (400 px) and judge composition, balance and
    colour. `--ascii` gives a text picture when you cannot view images.
 5. Final: `plume eval --out f.png f.plume` (or `.svg`, `.gif`, `.apng`; `--scale 2` for a sharper PNG).

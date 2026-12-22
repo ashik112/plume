@@ -245,6 +245,10 @@ every script and full results are in [bench/](bench); run it yourself with
 
 ## Examples
 
+<p align="center"><img src="docs/gallery/ramen_alley.png" width="820" alt="A ramen stall in a rainy alley at night: neon RAMEN sign, red paper lantern, steaming bowl, a cat under the awning, reflections in the wet ground"></p>
+
+A fresh Claude Opus agent drew this from one prompt, with no touch-ups: [the script](examples/ramen_alley.plume), and [the 2 second loop](docs/gallery/ramen_alley.gif) with falling rain, a flickering sign and rising steam.
+
 <p align="center"><img src="docs/gallery/overview.png" width="820" alt="Examples: two app icons, a sale sticker, a pizza, a poster, a lit room, a landscape, a donut chart, pencil studies, a pixel-art potion and a sunset"></p>
 
 <p align="center"><img src="docs/gallery/weather.gif" width="420" alt="Animated weather icons: turning sun, drifting cloud, falling rain"> <img src="docs/gallery/hero.gif" width="150" alt="A game sprite: idle, walk and jump"> <img src="docs/gallery/pixel_hero.gif" width="150" alt="The same sprite as pixel art"></p>
@@ -256,7 +260,7 @@ one-line request, in the [agent test](bench/agents).
 - **Pictures:** [app_icon](examples/app_icon.plume) · [plane_icon](examples/plane_icon.plume) ·
   [sale](examples/sale.plume) · [pizza](examples/pizza.plume) · [poster](examples/poster.plume) ·
   [night_lamp](examples/night_lamp.plume) · [landscape](examples/landscape.plume) ·
-  [donut](examples/donut.plume) · [sunset](examples/sunset.plume)
+  [donut](examples/donut.plume) · [sunset](examples/sunset.plume) · [ramen_alley](examples/ramen_alley.plume)
 - **Pencil and pixel art (new in 0.2):** [pencil](examples/pencil.plume) ·
   [pixel_potion](examples/pixel_potion.plume) · [pixel_hero](examples/pixel_hero.plume)
 - **Animation and sprites:** [weather](examples/weather.plume) (GIF) ·

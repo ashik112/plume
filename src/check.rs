@@ -235,12 +235,24 @@ pub fn check(scene: &mut Scene) -> Vec<PartReport> {
             }
             over.sort_by(|a, b| b.0.total_cmp(&a.0));
             let names: Vec<String> = over.iter().take(3).map(|(_, n)| format!("'{}'", n)).collect();
+            let covers = if names.is_empty() {
+                "parts drawn after it cover".to_string()
+            } else {
+                format!("{} drawn after it cover{}", names.join(", "), if names.len() == 1 { "s" } else { "" })
+            };
+            // A part nobody sees is a mistake or dead weight, never a style choice: say so, and
+            // say what to do either way, so it is not waved off as "intentional layering".
+            let pct = (reports[i].visible * 100.0).round();
+            let when = if s.frames > 1 { " in frame 0" } else { "" };
+            let what = if pct < 1.0 {
+                format!("does not show at all{when}: {covers} all of it")
+            } else {
+                format!("barely shows{when} ({pct}% visible): {covers} almost all of it")
+            };
+            let to = if s.frames > 1 { "that frame" } else { "the picture" };
             warnings.push(format!(
-                "part '{}' is hidden ({}% visible): {} drawn after it cover{} it; move it later in the script or give it z=1",
-                scene.parts[i].0,
-                (reports[i].visible * 100.0).round(),
-                if names.is_empty() { "parts".to_string() } else { names.join(", ") },
-                if names.len() == 1 { "s" } else { "" }
+                "part '{}' {what}, so it adds nothing to {to}. If it should show, move it later in the script or give it z=1; if not, delete it",
+                scene.parts[i].0
             ));
         }
     }

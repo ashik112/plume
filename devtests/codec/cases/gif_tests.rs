@@ -197,6 +197,39 @@ fn many_colour_animation_is_close_and_stable() {
 }
 
 #[test]
+fn rain_over_a_still_picture_is_exact_and_small() {
+    // Thin streaks spread over the whole picture move every frame, so the changed rectangle
+    // is the full frame; pixels that did not change are stored as "keep" and cost little.
+    let (w, h) = (200, 120);
+    let base = flat_image(w, h, 3);
+    let frames: Vec<Vec<u8>> = (0..8)
+        .map(|f| {
+            let mut img = base.clone();
+            for s in 0..60 {
+                let x = (s * 37 + 11) % w;
+                let y0 = (s * 53 + f * 9) % h;
+                for dy in 0..6 {
+                    let o = (((y0 + dy) % h) * w + x) * 4;
+                    img[o..o + 3].copy_from_slice(&[200, 210, 255]);
+                }
+            }
+            img
+        })
+        .collect();
+    let gif = encode_gif(w as u32, h as u32, &frames, 12.0);
+    std::fs::write(out_dir("gif").join("rain_anim.gif"), &gif).unwrap();
+    let (_, _, dec) = decode_gif_frames(&gif).unwrap();
+    assert_eq!(dec.len(), 8);
+    for (i, (d, _)) in dec.iter().enumerate() {
+        assert!(d == &frames[i], "frame {i} is not exact");
+    }
+    let one = encode_gif(w as u32, h as u32, &frames[..1], 12.0).len();
+    println!("8 frames: {} bytes, one frame: {one} bytes", gif.len());
+    // Without "keep" pixels each frame costs about a full frame (97% of 8 full frames here).
+    assert!(gif.len() * 10 < one * 8 * 7, "8 frames take {} bytes, one frame {one}", gif.len());
+}
+
+#[test]
 fn transparent_animation_clears_between_frames() {
     let (w, h) = (40, 20);
     let frames: Vec<Vec<u8>> = (0..3)

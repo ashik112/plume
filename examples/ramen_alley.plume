@@ -1,0 +1,172 @@
+# A ramen stall in a rainy alley at night. Drawn by Claude (Opus) with Plume from one prompt.
+# A still by default; --frames 40 --fps 20 gives a 2 s loop (docs/gallery/ramen_alley.gif).
+canvas(1600, 900, bg="#0a1230")
+render(frames=1, fps=20, vignette=0.35)
+_u = frame / frames
+_tau = 2 * pi
+# neon level: steady, with one flicker (frames 18 to 22 of 40)
+_dip = [0.35, 0.05, 0.05, 0.12, 0.6]
+_n = _dip[frame - 18] if frame >= 18 and frame <= 22 else 1
+_g = 620                     # where the stall meets the ground
+_k = 0.47                    # reflections are this much shorter than the thing
+_dark = (0, 0, 0.05, 0.5)
+
+# --- sky and the far end of the alley (vanishing point 600, 470)
+sky = rect(W, 560, anchor="top_left", at=(0, 0)) | fill(linear("#0a1230", "#1a2c5e", "#3f5f97"))
+far1 = union([rect(70, h, anchor="bottom", at=(455 + 62 * i, 560)) for (i, h) in enumerate([330, 260, 380, 300])]) | fill("#223866")
+far2 = union([rect(58, h, anchor="bottom", at=(470 + 56 * i, 560)) for (i, h) in enumerate([190, 240, 150, 215])]) | fill("#182a52")
+far_win = union([rect(8, 11, at=(452 + 19 * (i % 12), 350 + 24 * floor(i / 12))) for i in range(72) if rand(i, seed=5) > 0.72]) | fill("#8fb4e8") | opacity(0.75) | unlit()
+mist = ellipse(210, 80, at=(570, 520)) | fill(radial(alpha("#9cc0f5", 0.5), alpha("#9cc0f5", 0))) | feather(60) | unlit()
+
+# --- wet ground
+ground = rect(W, 365, anchor="top_left", at=(0, 535)) | fill(linear("#3a5488", "#1c2c56", "#101b3c"))
+_vp = (600, 470)
+seams = union([line([(600 + 0.5 * (x - 600) * 0.32, 541), (x, 900)], w=2.5) for x in [-900, -500, -150, 180, 480, 780, 1100, 1450, 1850, 2300]] + [line([(0, y), (W, y)], w=2) for y in [562, 594, 640, 705, 795]]) * rect(W, 365, anchor="top_left", at=(0, 535)) | fill(alpha("#070d22", 0.4))
+
+# --- left building, in perspective: h is the height measured at x = 0
+def py(x, h) = 470 + h * (600 - x) / 600
+def quad(a, b, h0, h1) = poly([(a, py(a, h0)), (b, py(b, h0)), (b, py(b, h1)), (a, py(a, h1))])
+left_wall = poly([(0, 0), (268, 0), (430, py(430, -850)), (430, py(430, 250)), (0, 720)]) | fill(linear("#2a3b68", "#1b294f", angle=0))
+courses = union([line([(0, py(0, h)), (430, py(430, h))], w=1.6) for h in range(-840, 250, 42)]) * poly([(0, 0), (268, 0), (430, 229), (430, 541), (0, 720)]) | fill(alpha("#0b1430", 0.5))
+_wins = [(50, 125), (185, 245), (292, 335), (368, 398)]
+win_frames = union([quad(a - 5, b + 5, h - 8, h + 148) for (a, b) in _wins for h in [-400, -170]]) | fill("#121d3f")
+win_dark = union([quad(a, b, h, h + 140) for (a, b) in _wins for h in [-400, -170]]) | fill(linear("#2d4478", "#1d2e5c"))
+win_lit = (quad(185, 245, -400, -260) + quad(368, 398, -170, -30)) | fill("#86aee6") | opacity(0.7) | unlit()
+bars = union([quad((a + b) / 2 - 1.5, (a + b) / 2 + 1.5, h, h + 140) for (a, b) in _wins for h in [-400, -170]]) | fill("#121d3f")
+door = quad(275, 335, 45, 248) | fill("#131f42")
+pipe_l = quad(150, 160, -850, 248) | fill("#3d5488")
+bin = (poly([(48, 640), (142, 640), (134, 752), (56, 752)]) | round(5)) | fill(linear("#3c5282", "#1c2a50", angle=0)) | shadow(dx=0, dy=6, blur=10, color=_dark)
+bin_lid = rect(108, 14, r=6, at=(95, 636)) | fill("#4d669b")
+bag = blob(42, n=7, wobble=0.16, seed=4, at=(182, 720)) | fill(linear("#2b3a66", "#121c3c")) | shadow(dx=0, dy=6, blur=9, color=_dark)
+
+# --- right building
+right_side = poly([(760, 0), (690, 206), (690, 537), (760, 590)]) | fill("#141f42")
+right_wall = rect(840, 590, anchor="top_left", at=(760, 0)) | fill("#38466f", pattern="brick", color2="#2a3659", scale=34)
+wall_foot = rect(840, 16, anchor="bottom_left", at=(760, 594)) | fill("#1c2747")
+r_win_frame = rect(92, 132, at=(850, 130)) | fill("#18233f")
+r_win = rect(36, 116, at=[(829, 130), (871, 130)]) | fill(linear("#3d5a94", "#21345f"))
+r_sill = rect(108, 9, at=(850, 200)) | fill("#56689a")
+pipe_r = rect(13, 590, anchor="top", at=(780, 0)) | fill(linear("#24325a", "#647bb0", "#24325a", angle=0))
+clamps = rect(23, 7, at=[(780, 90), (780, 300), (780, 500)]) | fill("#5d72a6")
+cable = curve([(262, 60), (460, 118), (640, 122), (770, 78)], w=3) | fill("#0a1026")
+cable2 = curve([(330, 130), (480, 176), (640, 172), (755, 120)], w=2.5) | fill("#0a1026")
+
+# --- light thrown on the brick
+pink_wall = ellipse(430, 190, at=(1215, 115)) | fill(radial(alpha("#ff4fa8", 0.42 * _n), alpha("#ff4fa8", 0))) | feather(70) | unlit()
+red_wall = circle(190, at=(925, 365)) | fill(radial(alpha("#ff5a34", 0.5), alpha("#ff5a34", 0))) | feather(60) | unlit()
+
+# --- reflections: each thing mirrored in the ground, squashed, rippled and blurred
+_wet = rect(W, 280, anchor="top_left", at=(0, _g))
+def refl(p) = (p | scale(1, -_k, origin=(0, _g)) | wave(2.6, 26, axis="x")) * _wet
+warm_pool = ellipse(420, 125, at=(1210, 690)) | fill(radial(alpha("#ffae58", 0.5), alpha("#ff9a48", 0))) | feather(60) | unlit()
+re_counter = refl(rect(500, 155, anchor="top_left", at=(975, 465))) | fill(alpha("#6a3420", 0.75)) | blur(4) | unlit()
+re_inside = refl(rect(470, 165, anchor="top_left", at=(990, 297))) | fill(linear(alpha("#ff9f4a", 0.62), alpha("#ffc470", 0.75))) | blur(5) | unlit()
+re_awning = refl(poly([(960, 222), (1470, 222), (1525, 300), (905, 300)])) | fill(alpha("#a5303a", 0.5)) | blur(7) | unlit()
+re_lantern_streak = (ellipse(40, 150, at=(925, 752)) * _wet) | fill(radial(alpha("#ff5030", 0.75), alpha("#ff3a24", 0))) | feather(22) | blur(5) | unlit()
+re_lantern = refl(ellipse(46, 74, at=(925, 365))) | fill(radial("#ffc27a", "#ff4a2c", "#d42420")) | opacity(0.88) | blur(2.5) | unlit()
+pink_pool = ellipse(400, 95, at=(1215, 852)) | fill(radial(alpha("#ff4fa8", 0.5 * _n), alpha("#ff4fa8", 0))) | feather(70) | unlit()
+re_sign = refl(text("RAMEN", size=112, weight=0.13, at=(1215, 112))) | fill(alpha("#ff7cc0", 0.05 + 0.85 * _n)) | blur(1.5) | unlit()
+re_far = ellipse(90, 170, at=(560, 610)) * rect(W, 365, anchor="top_left", at=(0, 541)) | fill(radial(alpha("#a9c9fa", 0.4), alpha("#a9c9fa", 0))) | feather(45) | unlit()
+
+# puddle sheen and the rings raindrops make
+puddles = union([ellipse(150, 17, at=(420, 800)), ellipse(90, 10, at=(660, 690)), ellipse(120, 13, at=(250, 860)), ellipse(70, 7, at=(500, 630))]) | fill(alpha("#8fb2ee", 0.16)) | blur(4)
+def rq(i) = (rand(i, seed=41) + _u * (1 + i % 2)) % 1
+def ryy(i) = 640 + 250 * rand(i, seed=43)
+def rr(i) = (3 + 20 * rq(i)) * (0.45 + (ryy(i) - 600) / 300)
+rings = [ellipse(rr(i), rr(i) * 0.3, at=(20 + 1560 * (i + rand(i, seed=42)) / 34, ryy(i))) | fill("none") | stroke(alpha("#cfe0ff", 0.6 * (1 - rq(i))), w=1.8) | unlit() for i in range(34)]
+
+# --- rain behind the stall. Each streak falls a whole number of times per loop.
+def fall(i, s, k) = -90 + 1080 * ((rand(i, seed=s) + _u * k) % 1)
+def streak(i, s, k, l, w) = line([(1760 * rand(i, seed=s + 1) - 0.13 * fall(i, s, k), fall(i, s, k)), (1760 * rand(i, seed=s + 1) - 0.13 * (fall(i, s, k) + l), fall(i, s, k) + l)], w=w)
+rain_far = union([streak(i, 60, 2, 26 + 16 * rand(i, seed=62), 1.2) for i in range(170)]) | fill(alpha("#a9c4f5", 0.34)) | unlit()
+
+# --- the stall
+stall_shadow = ellipse(300, 13, at=(1225, 622)) | fill((0, 0, 0.03, 0.55)) | blur(6)
+inside = rect(480, 175, anchor="top_left", at=(985, 292)) | fill(linear("#ffc46e", "#f59a48", "#c9662f")) | unlit()
+planks = rect(2, 170, anchor="top", at=[(1045 + 60 * i, 295) for i in range(7)]) | fill(alpha("#8a3d1c", 0.4)) | unlit()
+shelf = rect(400, 8, at=(1225, 384)) | fill("#7a3b20") | unlit()
+jars = union([rect(17, 32, r=[6, 6, 2, 2], anchor="bottom", at=(1290 + 23 * i, 380)) for i in range(5)]) | fill("#8c3f22") | unlit()
+bowls = union([pie(17, 0, 180, at=(1052 + 42 * i, 363)) for i in range(3)]) | fill("#fbe6c0") | unlit()
+slips = rect(17, 42, anchor="top", at=[(1030 + 27 * i, 394) for i in range(3)]) | fill("#fff0cf") | unlit()
+slip_ink = rect(4, 28, anchor="top", at=[(1030 + 27 * i, 400) for i in range(3)]) | fill("#b0452c") | unlit()
+pot = rect(96, 60, r=[4, 4, 8, 8], anchor="bottom", at=(1385, 465)) | fill(linear("#7d6a62", "#e2c9ad", "#6d5a54", angle=0))
+pot_lid = (rect(106, 9, r=4, at=(1385, 404)) + rect(20, 9, r=3, at=(1385, 396))) | fill("#c9ab8c")
+posts = rect(15, 330, anchor="bottom", at=[(985, _g), (1465, _g)]) | fill(linear("#5e2f1c", "#9a5732", "#4e2616", angle=0))
+counter = rect(486, 145, anchor="top_left", at=(982, 475)) | fill("#a45a32", pattern="wood", color2="#87462a", scale=46)
+panel_lines = rect(3, 135, anchor="top", at=[(1063 + 81 * i, 484) for i in range(5)]) | fill(alpha("#46200f", 0.6))
+counter_top = rect(520, 16, r=4, at=(1225, 470)) | fill(linear("#f0a868", "#b9683a")) | shadow(dx=0, dy=6, blur=8, color=_dark)
+
+# stools
+stool_legs = union([line([(x + s * 16, 552), (x + s * 25, 634)], w=6) for x in [1085, 1235] for s in [-1, 1]] + [line([(x - 21, 600), (x + 21, 600)], w=4) for x in [1085, 1235]]) | fill("#4d2a1c")
+stool_seats = rect(66, 14, r=7, at=[(1085, 548), (1235, 548)]) | fill(linear("#d3483c", "#8f2a2a")) | shadow(dx=0, dy=4, blur=5, color=_dark)
+
+# the bowl of ramen
+_b = (1165, 422)
+sticks = union([line([(_b[0] + 12, _b[1] - 2), (_b[0] + 72, _b[1] - 40)], w=4), line([(_b[0] + 22, _b[1] - 1), (_b[0] + 80, _b[1] - 33)], w=4)]) | fill("#7a2e1e")
+broth = ellipse(52, 11, at=_b) | fill("#e08a35")
+noodles = union([curve([(_b[0] - 42 + 13 * i, _b[1] + 2), (_b[0] - 34 + 13 * i, _b[1] - 8), (_b[0] - 24 + 13 * i, _b[1] + 1)], w=4) for i in range(5)]) | fill("#ffe08c")
+nori = poly([(_b[0] - 44, _b[1] - 1), (_b[0] - 40, _b[1] - 30), (_b[0] - 20, _b[1] - 33), (_b[0] - 20, _b[1] - 1)]) | fill("#1f3a30")
+egg = ellipse(13, 9, at=(_b[0] + 4, _b[1] - 7)) | fill("#fff6e4")
+yolk = ellipse(6.5, 4.5, at=(_b[0] + 4, _b[1] - 7)) | fill("#ff9a2e")
+bowl = (ellipse(54, 46, at=_b) * rect(130, 60, anchor="top", at=(_b[0], _b[1] + 1)) + rect(46, 8, r=2, anchor="bottom", at=(_b[0], 464))) * rect(130, 42, anchor="top", at=(_b[0], _b[1])) | fill(linear("#fff3de", "#d9b796"))
+bowl_band = (ellipse(54, 46, at=_b) * rect(130, 8, at=(_b[0], _b[1] + 13))) | fill("#c93a34")
+
+# awning, with a scalloped edge
+def ax(i, y) = lerp(960 + 51 * i, 905 + 62 * i, (y - 222) / 70)
+awning = poly([(960, 222), (1470, 222), (1525, 292), (905, 292)]) | fill(linear("#8f2430", "#c93d3f")) | shadow(dx=0, dy=8, blur=12, color=_dark)
+stripes = union([poly([(ax(i, 222), 222), (ax(i + 1, 222), 222), (ax(i + 1, 292), 292), (ax(i, 292), 292)]) for i in [1, 3, 5, 7, 9]]) | fill(linear("#c9a58c", "#f3dcb8"))
+scallop_r = union([pie(31, 0, 180, at=(936 + 62 * i, 291)) | scale(1, 0.62, origin=(0, 291)) for i in [0, 2, 4, 6, 8]]) | fill("#b8343a")
+scallop_c = union([pie(31, 0, 180, at=(936 + 62 * i, 291)) | scale(1, 0.62, origin=(0, 291)) for i in [1, 3, 5, 7, 9]]) | fill("#ecd2ac")
+drips = union([ellipse(1.8, 5 + 4 * rand(i, seed=71), at=(936 + 62 * i, 312 + 320 * ((rand(i, seed=72) + _u * 2) % 1) ** 2)) for i in range(10) if i != 7 and i != 8]) | fill(alpha("#e8f0ff", 0.75)) | unlit()
+
+# steam
+_steam = [[(_b[0] + 22 * (i - 1) + (1 + j) * 2.6 * sin(_tau * _u - 0.95 * j + 1.7 * i), _b[1] - 14 - 21 * j) for j in range(9 - (i % 2))] for i in range(3)]
+steam_soft = union([curve(s, w=20) for s in _steam]) | fill(linear(alpha("#fff4e2", 0), alpha("#fff4e2", 0.42))) | blur(9) | unlit()
+steam = union([curve(s, w=7) for s in _steam]) | fill(linear(alpha("#ffffff", 0), alpha("#fffaf0", 0.8))) | blur(3) | unlit()
+
+# --- the paper lantern
+cord = line([(925, 296), (925, 312)], w=3) | fill("#1c0f12")
+lantern = ellipse(46, 54, at=(925, 366)) | fill(radial("#ffe0a0", "#ff6a3a", "#dc2a22", r=0.62)) | unlit() | glow(42, "#ff4a2a")
+ribs = union([curve([(925 - 46 * sqrt(1 - (d / 54) ** 2), 366 + d), (925, 366 + d + 5), (925 + 46 * sqrt(1 - (d / 54) ** 2), 366 + d)], w=1.8) for d in [-36, -24, -12, 0, 12, 24, 36]]) | fill(alpha("#8c1212", 0.5)) | unlit()
+caps = rect(42, 9, r=3, at=[(925, 315), (925, 417)]) | fill("#2a1216")
+tassel = line([(925, 421), (925, 444)], w=5, taper=0.4) | fill("#e8563a")
+
+# --- the neon sign
+brackets = rect(9, 50, anchor="top", at=[(1040, 180), (1390, 180)]) | fill("#1b2340")
+board = rect(540, 166, r=14, at=(1215, 112)) | fill("#151a35") | shadow(dx=-5, dy=8, blur=14, color=_dark)
+def tube(c0, c1) = mix(c0, c1, _n)
+neon_edge = rect(512, 138, r=20, at=(1215, 112)) | fill("none") | stroke(tube("#3a3558", "#76d2ff"), w=4) | unlit() | glow(12, alpha("#4fb8ff", 0.7 * _n))
+neon = text("RAMEN", size=112, weight=0.12, at=(1215, 112)) | fill(tube("#5a2c4c", "#ff4fa6")) | unlit() | glow(24, alpha("#ff3d9e", 0.95 * _n))
+neon_core = text("RAMEN", size=112, weight=0.045, at=(1215, 112)) | fill(tube("#6e3d5e", "#ffe3f2")) | unlit()
+
+# --- the cat, dry under the awning
+_c = 1385
+cat_reflection = refl(ellipse(34, 60, at=(_c, 570))) | fill(alpha("#e9d3bd", 0.4)) | blur(4) | unlit()
+cat_shadow = ellipse(50, 8, at=(_c, 634)) | fill((0, 0, 0.03, 0.6)) | blur(4)
+tail = curve([(_c + 24, 624), (_c + 52, 626), (_c + 62, 606), (_c + 54, 588)], w=12) | fill("#e08a42")
+cat_body = poly([(_c - 18, 552), (_c + 18, 552), (_c + 30, 590), (_c + 37, 620), (_c + 30, 635), (_c - 30, 635), (_c - 37, 620), (_c - 30, 590)]) | smooth() | fill(linear("#fff3e2", "#d8c3b2"))
+patch = (ellipse(20, 26, at=(_c + 32, 594)) * cat_body) | fill("#e08a42")
+legs = union([line([(_c + s * 8, 592), (_c + s * 9, 628)], w=2) for s in [-1, 1]]) | fill(alpha("#7a5a4c", 0.5))
+paws = ellipse(10, 6, at=[(_c - 11, 632), (_c + 11, 632)]) | fill("#fffaf0")
+ear_l = poly([(_c - 29, 532), (_c - 27, 499), (_c - 5, 517)]) | round(2) | fill("#fff3e2")
+ear_r = poly([(_c + 29, 532), (_c + 27, 499), (_c + 5, 517)]) | round(2) | fill("#e08a42")
+ear_in = union([poly([(_c + s * 24, 524), (_c + s * 24, 507), (_c + s * 12, 517)]) for s in [-1, 1]]) | fill("#f0a698")
+head = ellipse(32, 27, at=(_c, 537)) | fill(linear("#fffaf0", "#ead7c4")) | shadow(dx=0, dy=3, blur=5, color=(0.2, 0.08, 0.05, 0.45))
+head_patch = (ellipse(22, 20, at=(_c + 22, 522)) * ellipse(32, 27, at=(_c, 537))) | fill("#e08a42")
+eyes = ellipse(5.5, 6.5, at=[(_c - 13, 536), (_c + 13, 536)]) | fill("#a8d85a")
+pupils = ellipse(2.8, 5.5, at=[(_c - 13, 536), (_c + 13, 536)]) | fill("#14100f")
+glints = circle(1.4, at=[(_c - 14.5, 533), (_c + 11.5, 533)]) | fill("white") | unlit()
+nose = poly([(_c - 4, 545), (_c + 4, 545), (_c, 550)]) | fill("#e07a72")
+mouth = union([curve([(_c, 550), (_c + s * 3.5, 554), (_c + s * 8, 552)], w=1.6) for s in [-1, 1]]) | fill("#6b4238")
+whiskers = union([line([(_c + s * 14, 547 + 3 * k), (_c + s * 40, 543 + 8 * k)], w=1.1) for s in [-1, 1] for k in [0, 1]]) | fill(alpha("#fffaf0", 0.8))
+
+# --- rain in front of everything, except over the sheltered cat
+_dry = rect(130, 330, r=20, anchor="top", at=(_c + 8, 300))
+rain_mid = (union([streak(i, 80, 3, 42 + 22 * rand(i, seed=82), 1.6) for i in range(110)]) - _dry) | fill(alpha("#c3d7ff", 0.46)) | unlit()
+rain_near = (union([streak(i, 90, 4, 80 + 30 * rand(i, seed=92), 2.6) for i in range(26)]) - _dry) | fill(alpha("#dce8ff", 0.3)) | unlit()
+
+# --- light: warm at the stall, pink from the sign, cool blue everywhere
+light(at=(1215, 400), color="#ffb060", power=0.75, radius=210, size=40)
+light(at=(925, 366), color="#ff6a40", power=0.55, radius=120, size=40)
+light(at=(1215, 130), color="#ff5fb0", power=0.02 + 0.4 * _n, radius=110, size=40)
+ambient(0.95, color="#9db8f5")

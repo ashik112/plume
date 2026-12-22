@@ -15,10 +15,12 @@
 //! do not flicker between frames as they would with error diffusion.
 //!
 //! Frames: opaque animations store only the rectangle that changed (dispose
-//! "leave in place"); animations with transparency store full frames with
-//! dispose "restore to background", since GIF cannot turn a pixel back to
-//! transparent otherwise. Identical consecutive frames are merged by adding
-//! their delays.
+//! "leave in place"), and inside it write pixels that did not change as the
+//! transparent index ("keep what is there") whenever that compresses smaller,
+//! so rain or sparkle spread over the whole picture stays cheap. Animations
+//! with transparency store full frames with dispose "restore to background",
+//! since GIF cannot turn a pixel back to transparent otherwise. Identical
+//! consecutive frames are merged by adding their delays.
 
 use std::collections::{HashMap, HashSet};
 
@@ -66,12 +68,16 @@ pub fn encode_gif(w: u32, h: u32, frames: &[Vec<u8>], fps: f64) -> Vec<u8> {
     };
 
     let transparent = frames.iter().any(|f| frame_pixels(f, npx).any(|p| p[3] < ALPHA_CUTOFF));
-    let cap = if transparent { 255 } else { 256 };
+    let animated = frames.len() > 1;
+    // Opaque animations also keep a transparent slot: inside a changed rectangle, pixels that
+    // did not change are written as "keep what is there", which compresses to almost nothing.
+    let keep_slot = transparent || animated;
+    let cap = if keep_slot { 255 } else { 256 };
     let mut mapper = Mapper::new(frames, npx, cap);
-    let trans_index = mapper.palette.len(); // only meaningful when `transparent`
+    let trans_index = mapper.palette.len(); // only meaningful when `keep_slot`
 
     // Colour table: a power of two with room for the transparent slot.
-    let used = mapper.palette.len() + transparent as usize;
+    let used = mapper.palette.len() + keep_slot as usize;
     let table_bits = (usize::BITS - (used.max(2) - 1).leading_zeros()) as u8;
     let min_code = table_bits.max(2);
 
@@ -85,10 +91,13 @@ pub fn encode_gif(w: u32, h: u32, frames: &[Vec<u8>], fps: f64) -> Vec<u8> {
     for i in 0..1usize << table_bits {
         out.extend_from_slice(&mapper.palette.get(i).copied().unwrap_or([0; 3]));
     }
-    let animated = frames.len() > 1;
     if animated {
         out.extend_from_slice(b"\x21\xFF\x0BNETSCAPE2.0\x03\x01\x00\x00\x00"); // loop forever
     }
+    // Frames with real transparency are disposed to background and drawn in full; opaque
+    // frames stay on the canvas and later ones draw over them.
+    let disposal: u8 = if transparent { 2 } else { 1 };
+    let full_trans = if transparent { Some(trans_index as u8) } else { None };
 
     let delays = frame_delays(frames.len(), fps);
     let mut prev: Option<Vec<u8>> = None;
@@ -112,25 +121,40 @@ pub fn encode_gif(w: u32, h: u32, frames: &[Vec<u8>], fps: f64) -> Vec<u8> {
             // stay on the canvas, so one unchanged pixel is enough; frames
             // that are disposed to background must be drawn in full.
             if let Some(pf) = pending.take() {
-                pf.write(&mut out, animated, transparent, trans_index as u8);
+                pf.write(&mut out, animated, disposal);
             }
             let rect = if transparent { (0, 0, wu, hu) } else { (0, 0, 1, 1) };
             let n = if transparent { idx.len() } else { 1.min(idx.len()) };
-            pending = Some(PendingFrame { rect, lzw: lzw_encode(&idx[..n], min_code), delay });
+            pending = Some(PendingFrame { rect, lzw: lzw_encode(&idx[..n], min_code), delay, trans: full_trans });
             continue;
         };
         let mut sub = Vec::with_capacity(rw * rh);
         for row in y..y + rh {
             sub.extend_from_slice(&idx[row * wu + x..row * wu + x + rw]);
         }
-        if let Some(pf) = pending.take() {
-            pf.write(&mut out, animated, transparent, trans_index as u8);
+        let mut lzw = lzw_encode(&sub, min_code);
+        let mut trans = full_trans;
+        if let (Some(p), false) = (&prev, transparent) {
+            // The same rectangle with unchanged pixels as "keep": kept if it is smaller.
+            let mut keep = Vec::with_capacity(rw * rh);
+            for row in y..y + rh {
+                let r = row * wu + x..row * wu + x + rw;
+                keep.extend(idx[r.clone()].iter().zip(&p[r]).map(|(&n, &o)| if n == o { trans_index as u8 } else { n }));
+            }
+            let kept = lzw_encode(&keep, min_code);
+            if kept.len() < lzw.len() {
+                lzw = kept;
+                trans = Some(trans_index as u8);
+            }
         }
-        pending = Some(PendingFrame { rect: (x, y, rw, rh), lzw: lzw_encode(&sub, min_code), delay });
+        if let Some(pf) = pending.take() {
+            pf.write(&mut out, animated, disposal);
+        }
+        pending = Some(PendingFrame { rect: (x, y, rw, rh), lzw, delay, trans });
         prev = Some(idx);
     }
     if let Some(pf) = pending.take() {
-        pf.write(&mut out, animated, transparent, trans_index as u8);
+        pf.write(&mut out, animated, disposal);
     }
     out.push(0x3B); // trailer
     out
@@ -141,17 +165,16 @@ struct PendingFrame {
     rect: (usize, usize, usize, usize),
     lzw: Vec<u8>,
     delay: u32,
+    /// The index that leaves the canvas as it is, if this frame uses one.
+    trans: Option<u8>,
 }
 
 impl PendingFrame {
-    fn write(&self, out: &mut Vec<u8>, animated: bool, transparent: bool, trans_index: u8) {
-        if animated || transparent {
-            // Disposal 2 (restore background) when transparency is used,
-            // else 1 (leave in place) so later sub-rectangles draw over it.
-            let disposal: u8 = if transparent { 2 } else { 1 };
-            out.extend_from_slice(&[0x21, 0xF9, 0x04, disposal << 2 | transparent as u8]);
+    fn write(&self, out: &mut Vec<u8>, animated: bool, disposal: u8) {
+        if animated || self.trans.is_some() {
+            out.extend_from_slice(&[0x21, 0xF9, 0x04, disposal << 2 | self.trans.is_some() as u8]);
             out.extend_from_slice(&(self.delay as u16).to_le_bytes());
-            out.extend_from_slice(&[if transparent { trans_index } else { 0 }, 0x00]);
+            out.extend_from_slice(&[self.trans.unwrap_or(0), 0x00]);
         }
         let (x, y, w, h) = self.rect;
         out.push(0x2C);

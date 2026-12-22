@@ -4,8 +4,11 @@ version = "0.0.0"
 edition = "2021"
 publish = false
 
-# Standalone: tests src/codec without building the main crate.
+# Its own workspace, so it builds apart from the main crate's target folder.
 [workspace]
+
+[dependencies]
+plume = { path = "../.." }
 
 [lib]
 path = "lib.rs"
