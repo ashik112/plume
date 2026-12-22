@@ -31,7 +31,8 @@ Ops: add(b,at=) cut(b,at=) intersect(b) xor(b) (or a+b a-b a*b) move(dx,dy) plac
 Look: fill(colour|gradient,pattern=) stroke(colour,w=2,dash=,align=inside|center|outside) opacity(a) blend("multiply") z(n) (more: plume spec look)
  shadow(dx=4,dy=6,blur=10,color=) glow(blur,color) inner(dy=3,blur=6) blur(r) bevel(w) grain(a). Colours: "#rrggbb", CSS names, (r,g,b) from 0 to 1, rgb(255,99,71), hsl(h,s,l)
  linear(c1,c2,...,angle=90) radial(c1,c2,center=(0.5,0.5)) conic(...): gradient positions are fractions of the part's box; palette("sunset") gives 5 colours
-Pencil: | pencil() redraws a line as graphite; | hatch() shades a part with strokes; fill(..., pattern="streak") (more: plume spec look)
+Pencil: | pencil() redraws a line as graphite; | hatch() shades a part with strokes; fill(..., pattern="smudge") rubbed-in graphite, a soft tone with no lines
+ (smeared pencil shading, as hair usually is); fill(..., pattern="streak") graphite dragged in visible lines (more: plume spec look)
 Scene: canvas(w,h,bg=) light(at=,color=,power=,radius=) ambient(level) render(scale=,frames=,fps=,pixel=true,palette=) (pixel art; more: plume spec scene)
 Check: plume eval --json f.plume (per part: area, bbox; pieces if not 1; holes; visible if partly hidden; outside if off the canvas; text contrast; warnings)
  Look: plume eval --ascii f.plume (a text picture) or --preview --out f.png (400 px). Final: --out f.png|.svg|.gif|.apng
@@ -51,7 +52,8 @@ fill(paint, pattern=, color2=, scale=20, angle=0, seed=0, amount=1, opacity=): p
  linear(c1, c2, ..., angle=90 (0: left to right, 90: top to bottom), from=(x,y), to=(x,y), space=srgb|oklab, units=box|canvas)
  radial(c1, c2, ..., center=(0.5,0.5), r=0.5) conic(c1, ..., center=, angle=-90). A stop is a colour or (position, colour); box units are fractions 0..1 of the part's box
  pattern= noise grain stripes checker dots hatch cross waves wood marble cells paper brick scales streak smudge: mixes the paint with color2 (default a lighter or darker shade); scale= feature size, angle= turns it
- streak: pencil graphite dragged along angle= (90: downward), clear between the streaks (color2 defaults to clear), scale=3; a gradient paint fades it; it covers about
+ streak: pencil graphite dragged along angle= (90: downward) in visible lines, clear between the streaks (for smeared, soft shading use smudge, below)
+  (color2 defaults to clear), scale=3; a gradient paint fades it; it covers about
   45% of the area, so alpha("#333", 0.5) greys white paper about 18% (a solid fill of it, 40%); where the outline cuts across the streaks they end raggedly, each up to
   fray= units short of it (default 4 x scale; fray=0: a clean cut), as hair tips and pencil strokes end
  smudge: graphite rubbed in with a finger: a soft continuous tone with the paper's grain and faint strands along angle=, no separate lines (smeared
