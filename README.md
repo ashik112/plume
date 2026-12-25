@@ -52,15 +52,15 @@ All drawn by Claude Opus, with no edits by hand. Times are from prompt to finish
 
 <table>
 <tr>
-<td width="50%"><img src="docs/gallery/plume07_escape.gif" width="400" alt="A detailed starship with four blue engines pulls away from a black hole, whose glowing disc is bent over and under its shadow; sparks and scraps tear off the hull"></td>
-<td width="50%"><img src="docs/gallery/cozy_room.gif" width="400" alt="An isometric pixel-art developer's room at night: snow falls outside the window, code scrolls on the monitors, coffee steams and a cat sleeps on the bed"></td>
+<td width="50%"><img src="docs/gallery/plume07_escape.gif" width="380" alt="A detailed starship with four blue engines pulls away from a black hole, whose glowing disc is bent over and under its shadow; sparks and scraps tear off the hull"></td>
+<td width="50%"><img src="docs/gallery/cozy_room.gif" width="380" alt="An isometric pixel-art developer's room at night: snow falls outside the window, code scrolls on the monitors, coffee steams and a cat sleeps on the bed"></td>
 </tr>
 <tr>
 <td><i>"create a impressively detailed spaceship escaping blackhole"</i><br><b>3 min 54 s</b>, about 1,000 parts · <a href="examples/plume07_escape.plume">script</a></td>
 <td><i>"an isometric pixel art of a cozy software developers room. coffee computers, plants. bed. cozy lighting. and chill animation"</i><br><b>3 min 2 s</b> · <a href="examples/cozy_room.plume">script</a></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/gallery/plume07_doodle.gif" width="400" alt="The spaceship scene as a wobbly pen-and-crayon doodle on lined paper: the black hole has a face and bites its own disc, and a panicking pilot sits in the ship's glass dome"></td>
+<td width="50%"><img src="docs/gallery/plume07_doodle.gif" width="380" alt="The spaceship scene as a wobbly pen-and-crayon doodle on lined paper: the black hole has a face and bites its own disc, and a panicking pilot sits in the ship's glass dome"></td>
 <td width="50%" align="center"><img src="docs/gallery/frog_knight.gif" width="224" alt="A pixel-art frog knight sprite: idle, walk, jump and sword swing"></td>
 </tr>
 <tr>
