@@ -28,7 +28,7 @@ fn tools() -> Json {
         ),
         tool(
             "eval",
-            "Run a Plume script and get the compact check of every part (area, box, pieces, holes, how much is visible, off-canvas, text contrast) plus warnings. Optionally write files (.png .svg .gif .apng). For many models at once give `scripts` and/or `sets` with `out_dir`.",
+            "Run a Plume script and get the compact check of every part (area, box, pieces, holes, how much is visible, off-canvas, text contrast) plus warnings. Optionally write files (.png .svg .gif .apng, or .mp4 if ffmpeg is installed). For many models at once give `scripts` and/or `sets` with `out_dir`.",
             schema(
                 r#""script":{"type":"string"},"scripts":{"type":"object","description":"name -> script, for a batch"},"sets":{"type":"array","description":"variants: objects like {\"w\": 2} or strings like \"w=2;c=\\\"red\\\"\""},"out":{"type":"array","items":{"type":"string"}},"out_dir":{"type":"string"},"ext":{"type":"array","items":{"type":"string"}},"ascii":{"type":"integer","description":"columns of a text picture (0 for none)"},"full":{"type":"boolean"},"cwd":{"type":"string"}"#,
                 "",
@@ -38,7 +38,7 @@ fn tools() -> Json {
             "render",
             "Run a Plume script, write the picture and show it. `preview` renders 400 px on the long side. `show` is the width of the image sent back (default 512, 0 for none).",
             schema(
-                r#""script":{"type":"string"},"out":{"type":"string","description":".png .svg .gif or .apng"},"preview":{"type":"boolean"},"scale":{"type":"number"},"frames":{"type":"integer"},"sheet":{"type":"boolean","description":"write the frames as one sprite-sheet PNG plus a .json of frame positions"},"show":{"type":"integer"},"cwd":{"type":"string"}"#,
+                r#""script":{"type":"string"},"out":{"type":"string","description":".png .svg .gif .apng, or .mp4 (needs ffmpeg installed)"},"preview":{"type":"boolean"},"scale":{"type":"number"},"frames":{"type":"integer"},"sheet":{"type":"boolean","description":"write the frames as one sprite-sheet PNG plus a .json of frame positions"},"audio":{"type":"string","description":"a sound file for an .mp4"},"show":{"type":"integer"},"cwd":{"type":"string"}"#,
                 r#""script","out""#,
             ),
         ),
@@ -224,7 +224,7 @@ fn call_tool(name: &str, args: &Json, assets: &Rc<RefCell<Assets>>) -> Json {
             };
             let out = match args.get("out").and_then(|s| s.as_str()) {
                 Some(o) => resolve(&base, o),
-                None => return result(vec![text_content("render needs `out` (a .png, .svg, .gif or .apng path)")], true),
+                None => return result(vec![text_content("render needs `out` (a .png, .svg, .gif, .apng or .mp4 path)")], true),
             };
             let job = Job {
                 src,
@@ -234,6 +234,7 @@ fn call_tool(name: &str, args: &Json, assets: &Rc<RefCell<Assets>>) -> Json {
                 scale: args.get("scale").and_then(|s| s.as_f64()),
                 frames: args.get("frames").and_then(|f| f.as_f64()).map(|f| f as usize),
                 sheet: args.get("sheet").and_then(|s| s.as_bool()).unwrap_or(false),
+                audio: args.get("audio").and_then(|a| a.as_str()).map(String::from),
                 keep_image: true,
                 ..Default::default()
             };

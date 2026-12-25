@@ -2,7 +2,16 @@
 <h1 align="center">Plume</h1>
 <h3 align="center">A drawing and animation engine for AI agents</h3>
 
-<p align="center"><img src="docs/gallery/ramen_hero.gif" width="800" alt="A ramen stall in a rainy alley at night, animated: rain falls, the neon RAMEN sign flickers, the cook stirs a pot, a passer-by walks past with an umbrella, the lantern sways, and a cat looks up at the sign and washes its face, all reflected in the wet ground"></p>
+<table>
+<tr>
+<td width="50%"><img src="docs/gallery/ramen_hero.gif" width="400" alt="A ramen stall in a rainy alley at night, animated: rain falls, the neon RAMEN sign flickers, the cook stirs a pot, a passer-by walks past with an umbrella, the lantern sways, and a cat looks up at the sign and washes its face, all reflected in the wet ground"></td>
+<td width="50%"><a href="https://cdn.jsdelivr.net/gh/ashik112/plume@main/docs/gallery/whale.mp4"><img src="docs/gallery/whale.webp" width="400" alt="A whale leaps out of the sea in front of a full moon beside a child in a small wooden boat, then floats overhead through the northern lights, filled with stars. Click to watch the whole film"></a></td>
+</tr>
+<tr>
+<td align="center">Looping GIF · <a href="examples/ramen_alley_lively.plume">script</a></td>
+<td align="center"><a href="https://cdn.jsdelivr.net/gh/ashik112/plume@main/docs/gallery/whale.mp4"><b>Watch the whole film</b></a> (32 s, with sound) · <a href="docs/gallery/whale.plume">script</a></td>
+</tr>
+</table>
 
 <p align="center">Drawn by Claude Opus with Plume.</p>
 
@@ -23,7 +32,7 @@ and lists what looks wrong, and the agent fixes that before you see it.
 - **It handles detailed scenes.** The [spaceship](#gallery) below has about **1,000 parts** and took
   under 4 minutes from one sentence.
 - **It animates.** The same kind of script makes a **GIF, APNG or sprite sheet**, with the JSON that
-  Phaser and PixiJS load.
+  Phaser and PixiJS load, or an **MP4** if ffmpeg is installed.
 - **It is small.** One **2 MB** program in **Rust** with **no dependencies**. The other tools need
   over 500 MB each.
 
@@ -212,7 +221,17 @@ plume eval --out night.png --out night.svg night.plume
 
 `render(frames=48, fps=24)` runs the script once per frame with `t` (seconds) set, so
 `| rot(360 * t)` spins a part. `--out f.gif` writes a GIF, `f.apng` an animated PNG, `f.png`
-numbered frames for video (`ffmpeg -i f_%04d.png f.mp4`).
+numbered frames.
+
+`--out f.mp4` writes a video. This is the one output that needs another program, `ffmpeg`; if it is
+missing, Plume says how to install it. One script can hold several scenes, with fades and sound:
+
+```
+render(fps=30, fade=0.5, audio="music.mp3", anims=[("seed", 80), ("rain", 80), ("bloom", 110)])
+```
+
+Plume looks at every frame of the video and warns when a part jumps, or when text goes before it
+can be read.
 
 `render(sheet=true, anims=[("idle", 4, 6), ("walk", 8, 12)])` writes one transparent sprite sheet,
 a row per animation, plus the JSON game engines read:
@@ -351,7 +370,7 @@ Every picture is a script in [`examples/`](examples), rendered with no touch-ups
 | **Scenes and posters** | [Poster](examples/poster.plume) · [lit room](examples/night_lamp.plume) · [landscape](examples/landscape.plume) · [sunset](examples/sunset.plume) · [flower](examples/flower.plume) · [night train](examples/night_train.plume) · [ramen alley](examples/ramen_alley.plume) and its [livelier version](examples/ramen_alley_lively.plume) · [black hole escape](examples/plume07_escape.plume) |
 | **Pencil and doodle** | [Pencil studies](examples/pencil.plume) · [doodle spaceship](examples/plume07_doodle.plume) |
 | **Pixel art** | [Potion](examples/pixel_potion.plume) · [developer's room](examples/cozy_room.plume) |
-| **Animation** | [Weather icons](examples/weather.plume) · [bouncing ball](examples/bounce.plume) ([GIF](docs/gallery/bounce.gif)) |
+| **Animation** | [Weather icons](examples/weather.plume) · [bouncing ball](examples/bounce.plume) ([GIF](docs/gallery/bounce.gif)) · [whale film](docs/gallery/whale.plume) ([MP4](https://cdn.jsdelivr.net/gh/ashik112/plume@main/docs/gallery/whale.mp4)) |
 | **Game sprites** | [Frog knight](examples/frog_knight.plume) ([sheet](docs/gallery/frog_knight.png), [JSON](docs/gallery/frog_knight.json)) · [hero](examples/hero.plume) ([JSON](docs/gallery/hero.json)) · [pixel hero](examples/pixel_hero.plume) |
 | **Patterns** | [All 14 patterns](examples/patterns.plume) |
 
@@ -365,8 +384,8 @@ a one-line request, in the [agent test](bench/agents).
 - **No editing window:** made for agents; open the SVG in an editor to work by hand.
 - **SVG output is flattened:** curves become fine straight segments, exact but larger than
   hand-written SVG.
-- **Formats:** writes PNG, SVG, GIF and APNG; reads PNG and TrueType fonts. No PDF, MP4, WebP,
-  JPEG or SVG import yet.
+- **Formats:** writes PNG, SVG, GIF and APNG, and MP4 through ffmpeg; reads PNG and TrueType
+  fonts. No PDF, WebP, JPEG or SVG import yet.
 - **Size:** up to 16384 px a side and 100 million pixels.
 - **Platforms:** Windows, Linux and macOS; the tests run on all three for every change. Developed and
   benchmarked on Windows.

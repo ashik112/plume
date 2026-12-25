@@ -245,6 +245,8 @@ pub enum Expr {
     Not(Box<Expr>, Pos),
     Cond(Box<Expr>, Box<Expr>, Box<Expr>),
     Index(Box<Expr>, Box<Expr>, Pos),
+    /// xs[from:to:step], each part optional.
+    Slice(Box<Expr>, [Option<Box<Expr>>; 3], Pos),
     Comp(Box<Expr>, Vec<Clause>, Pos),
 }
 
@@ -543,9 +545,26 @@ impl Parser {
         while self.is_sym("[") {
             let pos = self.pos();
             self.next();
-            let i = self.expr()?;
+            let mut at: [Option<Box<Expr>>; 3] = [None, None, None];
+            let mut k = 0;
+            loop {
+                if !self.is_sym(":") && !self.is_sym("]") {
+                    at[k] = Some(Box::new(self.expr()?));
+                }
+                if k == 2 || !self.is_sym(":") {
+                    break;
+                }
+                self.next();
+                k += 1;
+            }
+            if k == 0 && at[0].is_none() {
+                at[0] = Some(Box::new(self.expr()?));
+            }
             self.expect("]")?;
-            e = Expr::Index(Box::new(e), Box::new(i), pos);
+            e = match (k, at) {
+                (0, [Some(i), ..]) => Expr::Index(Box::new(e), i, pos),
+                (_, at) => Expr::Slice(Box::new(e), at, pos),
+            };
         }
         Ok(e)
     }

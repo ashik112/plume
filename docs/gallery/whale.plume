@@ -1,0 +1,288 @@
+# "The whale": one script, four scenes, 32 seconds. Needs ffmpeg: plume render --out whale.mp4 whale.plume Every shape is worked out from t.
+shot = ""
+when = -1
+canvas(1920, 1080, bg="#04081a")
+_A = shot if when >= 0 else anim
+_t = when if when >= 0 else t
+render(frames=1, vignette=0.3) if when >= 0 else render(fps=30, fade=0.9, vignette=0.3, audio="whale.m4a", anims=[("sea", 210), ("deep", 255), ("breach", 171), ("sky", 312)])
+
+# ---------- the whale: built nose at (0, 0), 1000 long, swimming right ----------
+# P(s, d) is a place on it: s along the spine (0 nose, 1 tail), d across it (down is +).
+# b bends the whole body, a and ph are the swimming wave, so every mark on the skin moves with it.
+_top = [4, 27, 43, 57, 71, 83, 88, 80, 56, 29, 13]
+_bot = [4, 33, 66, 97, 120, 128, 118, 90, 55, 27, 13]
+def cr(p0, p1, p2, p3, u) = 0.5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u ** 2 + (3 * p1 - p0 - 3 * p2 + p3) * u ** 3)
+def tab2(T, x, i) = cr(T[max(0, i - 1)], T[i], T[i + 1], T[min(10, i + 2)], x - i)
+def tab(T, s) = tab2(T, 10 * max(0, s) ** 0.6667, min(9, floor(10 * max(0, s) ** 0.6667)))
+def swim(s, a, ph) = a * s ** 1.7 * sin(ph - 2.6 * s)
+def th(s, b, a, ph) = b * s + (swim(s + 0.01, a, ph) - swim(max(0, s - 0.01), a, ph)) / 20
+def P2(s, d, b, a, ph, h) = (-1000 * sin(b * s) / b + d * sin(h), 1000 * (1 - cos(b * s)) / b + swim(s, a, ph) + d * cos(h))
+def P(s, d, b, a, ph) = P2(s, d, b, a, ph, th(s, b, a, ph))
+def V(s, v, b, a, ph) = P(s, v * (tab(_bot, s) if v > 0 else tab(_top, s)), b, a, ph)
+def jaw(s) = 5 + 60 * s if s < 0.14 else 13.4 + 42 * ((s - 0.14) / 0.07) ** 2 if s < 0.21 else 55.4 + 420 * (s - 0.21) ** 1.15
+_S = [(i / 44) ** 1.4 for i in range(45)]
+def tailpt(p, h, x, y) = (p[0] - x * cos(h) + y * sin(h), p[1] + x * sin(h) + y * cos(h))
+def lobe(p, h, k) = poly(spline([(tailpt(p, h, q[0], q[1] * k)) for q in [(-90, 0), (-50, 11), (-6, 20), (34, 62), (62, 124), (94, 196), (146, 262), (140, 196), (126, 130), (112, 74), (90, 26), (66, -4)]], n=5))
+def finpt(p, g, k, x, y) = (p[0] - k * (x * cos(g) - y * sin(g)), p[1] + k * (x * sin(g) + y * cos(g)))
+def fin(p, g, k) = poly(spline([finpt(p, g, k, q[0], q[1]) for q in [(-26, -2), (6, 24), (60, 40), (110, 40), (150, 45), (190, 38), (232, 38), (270, 26), (312, 8), (290, -12), (230, -22), (160, -30), (90, -35), (30, -34), (-10, -24)]], n=5, closed=true))
+
+# c: back, side, belly, rim, light. g: how brightly its marks shine. T: time for the twinkle.
+def whale(b, a, ph, c, g, T) = [
+ lobe(P(1, 0, b, a, ph), th(1, b, a, ph), -0.62 - 0.16 * sin(ph - 2.2)) | fill(linear(c[1], c[0])),
+ fin(V(0.27, 0.5, b, a, ph), 0.95 + 0.22 * sin(ph + 0.9), 0.78) | fill(c[0]),
+ poly(spline([V(0.62, -0.88, b, a, ph), P(0.655, -tab(_top, 0.655) - 9, b, a, ph), P(0.69, -tab(_top, 0.69) - 27, b, a, ph), P(0.728, -tab(_top, 0.728) - 40, b, a, ph), P(0.726, -tab(_top, 0.726) - 22, b, a, ph), P(0.742, -tab(_top, 0.742) - 5, b, a, ph), V(0.77, -0.85, b, a, ph)])) | fill(linear(c[1], c[0])),
+ poly([V(s, -1, b, a, ph) for s in _S] + [V(s, 1, b, a, ph) for s in reversed(_S)]) | fill(linear(c[0], (0.45, c[1]), c[1])) | inner(dx=0, dy=-26, blur=46, color=alpha(c[0], 0.9)),
+ lobe(P(1, 0, b, a, ph), th(1, b, a, ph), 0.8 - 0.16 * sin(ph - 2.2)) | fill(linear(c[0], c[1])),
+ poly([P(s, jaw(s), b, a, ph) for s in _S if jaw(s) < tab(_bot, s)] + [V(s, 1, b, a, ph) for s in reversed(_S) if jaw(s) < tab(_bot, s)]) | fill(linear(alpha(c[2], 0.95), alpha(c[2], 0.35))) | feather(5),
+ [curve([P(s, lerp(jaw(s), tab(_bot, s), 0.1 + 0.1 * k), b, a, ph) for s in linspace(0.035 + 0.004 * k, 0.4 + 0.012 * k, 13) if jaw(s) < tab(_bot, s) - 3], w=2.6, taper=(0.2, 0.5)) | fill(alpha(c[0], 0.75)) for k in range(9)],
+ curve([P(s, jaw(s), b, a, ph) for s in linspace(0.004, 0.207, 16)], w=4) | fill(alpha(c[0], 0.95)),
+ poly([V(s, -0.985, b, a, ph) for s in _S if s > 0.01 and s < 0.93] + [V(s, -0.985 + 0.24 * max(0, 0.93 - s) ** 0.7, b, a, ph) for s in reversed(_S) if s > 0.01 and s < 0.93]) | fill(alpha(c[3], 0.75)) | blur(6),
+ curve([V(s, -0.985, b, a, ph) for s in _S if s > 0.005 and s < 0.95], w=3.4, taper=(0.1, 0.45)) | fill(alpha(c[3], 0.95)) | blur(0.8),
+ circle(7.5, at=P(0.178, 2, b, a, ph)) | fill("#050a18"),
+ arc(11, 190, 350, w=2.4, at=P(0.178, 2, b, a, ph)) | fill(alpha(c[3], 0.7)),
+ circle(2.3, at=P(0.175, -1, b, a, ph)) | fill("#ffffff"),
+ fin(V(0.29, 0.62, b, a, ph), 0.72 + 0.3 * sin(ph + 0.3), 1) | fill(linear(c[1], c[0])) | inner(dx=2, dy=5, blur=9, color=alpha(c[3], 0.55)),
+ [union([circle((0.9 + 2.9 * rand(i, seed=33) ** 4) * (0.72 + 0.28 * sin(2.4 * T + 40 * rand(i, seed=34))), at=V(0.05 + 0.9 * rand(i, seed=31), lerp(-0.86, 0.34, rand(i, seed=32)), b, a, ph)) for i in range(j, 170, 2)]) | fill(["#ffffff", c[4]][j]) | glow(9, alpha(c[4], 0.9)) | opacity(g) for j in range(2)],
+ [union([circle((0.8 + 3.6 * rand(i + 60 * k, seed=41) ** 2) * (0.45 + 0.55 * sin(pi * i / 46)) * (0.7 + 0.7 * max(0, sin(2.6 * T - 0.3 * i)) ** 3), at=V(0.24 + 0.62 * (i + 0.7 * rand(i + 60 * k, seed=42)) / 46, [-0.46, -0.1, 0.24][k] + 0.12 * sin(0.17 * i + 2 * k) + 0.1 * (rand(i + 60 * k, seed=43) - 0.5), b, a, ph)) for i in range(47)]) | fill(mix("#ffffff", c[4], 0.25)) | glow(14, c[4]) | opacity(g) for k in range(3)]
+]
+def put(w, x, y, k, r) = w | scale(k, k, origin=(0, 0)) | rot(r, origin=(0, 0)) | move(x, y)
+
+
+def seg(x, a, b) = clamp((x - a) / (b - a), 0, 1)
+def soft(x, a, b) = seg(x, a, b) ** 2 * (3 - 2 * seg(x, a, b))
+def g3(i, s) = (rand(i, seed=s) + rand(i, seed=s + 1) + rand(i, seed=s + 2)) / 1.5 - 1
+
+# ---------- shared pieces ----------
+# a soft light: a disc fading to nothing at its edge, squashed to rx by ry
+def soften(x, y, rx, ry, p) = circle(rx) | fill(p) | scale(1, ry / rx, origin=(0, 0)) | move(x, y)
+def stars(n, sd, h, T, col="#e8f0ff") = [union([circle(0.6 + 2.0 * rand(i, seed=sd) ** 5, at=(1920 * rand(i, seed=sd + 1), h * rand(i, seed=sd + 2) ** 1.15)) for i in range(j, n, 4)]) | fill(col) | opacity(0.62 + 0.33 * sin(1.7 * T + 1.9 * j)) for j in range(4)]
+def bigstars(n, sd, h, T) = [union([circle(1.9 + 1.4 * rand(i, seed=sd), at=(1920 * rand(i, seed=sd + 1), h * rand(i, seed=sd + 2))) for i in range(n)]) | fill("#ffffff") | glow(12, alpha("#a9cfff", 0.95)) | opacity(0.85 + 0.15 * sin(2.1 * T))]
+def moon(x, y, r) = [
+ circle(r * 2.6, at=(x, y)) | fill(radial(alpha("#bcd4ff", 0.42), (0.38, alpha("#8fb2f5", 0.2)), alpha("#6d92e0", 0))),
+ circle(r, at=(x, y)) | fill(radial("#fffdf2", (0.6, "#f6efda"), "#d9d3c8", center=(0.42, 0.4), r=0.68)) | glow(r * 0.22, alpha("#dbe7ff", 0.8)),
+ circle(r * 0.995, at=(x, y)) | fill(alpha("#a9a6b2", 0.34), pattern="noise", color2=alpha("#fffdf2", 0), scale=r * 0.42, seed=12),
+ union([ellipse(r * q[2], r * q[2] * 0.8, at=(x + r * q[0], y + r * q[1])) for q in [(-0.4, -0.34, 0.25), (-0.16, -0.24, 0.17), (0.12, -0.42, 0.2), (0.34, -0.2, 0.21), (-0.5, 0.04, 0.17), (-0.36, 0.26, 0.15), (0.46, 0.08, 0.13), (0.1, -0.12, 0.1)]]) | wobble(r * 0.06, scale=r * 0.16, seed=3) | fill(alpha("#8e8c9c", 0.36)) | blur(r * 0.06),
+ union([circle(r * (0.012 + 0.05 * rand(i, seed=21) ** 3), at=polar(r * 0.88 * sqrt(rand(i, seed=22)), 360 * rand(i, seed=23), c=(x, y))) for i in range(60)]) | fill(alpha("#8f8b98", 0.2)) | blur(r * 0.012),
+ circle(r * 0.05, at=(x - r * 0.1, y + r * 0.62)) | fill(alpha("#ffffff", 0.75)) | blur(r * 0.02),
+ union([poly([polar(r * 0.03, 27 * k - 3, c=(x - r * 0.1, y + r * 0.62)), polar(r * (0.2 + 0.24 * rand(k, seed=25)), 27 * k, c=(x - r * 0.1, y + r * 0.62)), polar(r * 0.03, 27 * k + 3, c=(x - r * 0.1, y + r * 0.62))]) for k in range(13)]) | fill(alpha("#ffffff", 0.3)) | blur(r * 0.014)]
+def bank(x, y, w, h, sd, c1, a1) = union([circle(h * (0.35 + 0.65 * rand(i, seed=sd)) * (1 - 0.75 * abs(i / 11 - 1) ** 1.6), at=(x + w * (i / 22 - 0.5), y - 0.25 * h * rand(i, seed=sd + 1))) for i in range(23)] + [rect(w, h * 0.7, r=h * 0.35, at=(x, y + 0.2 * h))]) | fill(linear(alpha(c1, a1), (0.45, alpha(c1, a1 * 0.45)), alpha(c1, 0))) | blur(5)
+# moonlight on water: flecks that open and close, small at the horizon, long up close
+def flat(rx, ry, p) = ellipse(rx, min(ry, 0.3 * rx), at=p)
+def fleck(i, sd, hz, x0, sp, T, z) = flat((3 + 58 * z) * (0.4 + rand(i, seed=sd + 5)) * max(0.03, sin(T * (1.1 + 1.6 * rand(i, seed=sd + 6)) + 40 * rand(i, seed=sd + 7))), 0.7 + 3.4 * z, (x0 + g3(i, sd + 1) * (sp * 0.35 + sp * 2.4 * z) + 10 * z * sin(T + i), hz + (1080 - hz) * z))
+def glitter(n, sd, hz, x0, sp, T, c, o) = [union([fleck(i, sd, hz, x0, sp, T, 0.004 + rand(i, seed=sd) ** 1.9) for i in range(j, n, 2)]) | fill(["#ffffff", c][j]) | opacity(o * [0.95, 0.7][j]) for j in range(2)]
+def swell(n, sd, hz, T, c, o) = union([ellipse((30 + 240 * rand(i, seed=sd) ** 1.6) * (0.6 + 0.4 * sin(0.8 * T + 9 * i)), 0.8 + 5 * rand(i, seed=sd) ** 1.6, at=(1920 * rand(i, seed=sd + 1) + 14 * sin(0.5 * T + i), hz + 3 + (1080 - hz) * rand(i, seed=sd) ** 1.6)) for i in range(n)]) | fill(c) | opacity(o)
+# ---------- the child: head centre at (0, 0), facing right, 160 tall sitting ----------
+def at2(p, r, a) = (p[0] + r * cos(radians(a)), p[1] + r * sin(radians(a)))
+def armpart(S, a1, a2, c, dark, T) = [
+ curve([S, at2(S, 15, a1), at2(S, 31, a1), at2(at2(S, 31, a1), 14, a2), at2(at2(S, 31, a1), 25, a2)], w=21) | fill(linear(mix(c[0], "#1c1230", dark), mix(c[1], "#1c1230", dark), angle=0)),
+ curve([at2(at2(S, 31, a1), 22, a2), at2(at2(S, 31, a1), 27, a2)], w=22) | fill(mix(c[2], "#1c1230", dark)),
+ # a mitten: palm and thumb
+ [ellipse(10.5, 8.6) | rot(a2, origin=(0, 0)) | move(at2(at2(S, 31, a1), 38, a2)[0], at2(at2(S, 31, a1), 38, a2)[1]),
+  ellipse(3.6, 7) | rot(a2 + 38, origin=(0, 0)) | move(at2(at2(S, 31, a1), 34, a2 - 14)[0], at2(at2(S, 31, a1), 34, a2 - 14)[1])] | fill(linear(mix("#b8323c", "#1c1230", dark), mix("#f0685a", "#1c1230", dark), angle=0))]
+def head(T, blink) = [
+ # hair behind, then the face in profile
+ path("M-19 -8 C -27 6, -24 19, -16 25 C -17 20, -13 22, -9 24 C -8 16, -2 14, 0 6 L 2 -12 Z") | fill(linear("#2a1520", "#6d3a26", angle=0)),
+ path("M17 -15 C 19.5 -10, 19 -5, 18.4 -2.5 C 21 0, 25 2.6, 24.4 5 C 23.8 7, 20.6 6.6, 19.8 7.4 C 22 8.6, 22 10.4, 20 11.2 C 21.6 12.6, 21 14.6, 18.8 15 C 19.6 18.4, 17 22.4, 11.6 22.6 C 5 23, -1 21, -5 16 C -12 12, -16 2, -14 -10 C -8 -20, 10 -24, 17 -15 Z") | fill(linear("#a5613f", (0.45, "#e39a68"), "#ffd9a0", angle=0)),
+ ellipse(6.2, 4.6, at=(9.5, 8)) | fill(alpha("#e8553f", 0.55)) | blur(3),
+ path("M-7 -2 C -1 -7, 5 -3, 3 4 C 1 10, -5 8, -7 -2 Z") | fill(linear("#8f4c36", "#d98a5e", angle=0)),
+ path("M-13 -13 C -14 2, -9 12, -5 18 C -5 8, -4 0, 1 -5 C 6 -8, 12 -9, 18 -10 L 16 -18 Z") | fill(linear("#2f1722", (0.6, "#6b3826"), "#b56a3a", angle=0)),
+ ellipse(2.1, 3.3 * blink + 0.35, at=(13.2, 0.6)) | fill("#1a0e18"),
+ ((circle(0.95, at=(14, -0.7)) | fill("#ffffff")) if blink > 0.5 else []),
+ curve([(9.4, -6.6), (12.5, -8), (16, -7.2)], w=1.7, taper=(0.4, 0.3)) | fill("#4a2420"),
+ curve([(19.6, 11), (17.4, 11.6), (15.4, 10.4)], w=1.5, taper=(0.1, 0.6)) | fill("#8a3430"),
+ # the knitted hat: crown, ribs, turned-up brim, pompom
+ path("M-21 -9 C -27 -34, -12 -45, 2 -44 C 17 -43, 24 -28, 20 -13 Z") | fill(linear("#6d1a30", (0.5, "#c8393f"), "#ff8a62", angle=0)),
+ [curve([(-15 + 7.4 * k, -13), (-13 + 6.2 * k, -28), (-6 + 3.2 * k, -43)], w=1.5) | fill(alpha("#5a1428", 0.5)) for k in range(5)],
+ curve([(-22, -5), (-8, -8.4), (6, -11.4), (21, -15)], w=11.5) | fill(linear("#8a2438", (0.5, "#e0524a"), "#ffa878", angle=0)),
+ [line([(-20 + 5.2 * k, -10.4 - 1.05 * k), (-19 + 5.2 * k, -0.9 - 1.25 * k)], w=1.3) | fill(alpha("#6d1a30", 0.55)) for k in range(9)],
+ star(17, 10.5, 7.4, at=(-3, -49)) | round(1.6) | wobble(1.2, scale=4, seed=2) | fill(linear("#c9b3a8", (0.5, "#fff0dc"), "#ffe2b0", angle=0))]
+def scarftail(T, k, x) = 7 * sin(3.1 * T - 0.075 * x + k) * x / 60
+def child(T, look, arm) = [
+ # far arm, legs, coat, scarf, head, near arm
+ armpart((10, 47), lerp(58, -26, arm) - 6 * arm * sin(2.2 * T), lerp(8, -66, arm) - 9 * arm * sin(2.2 * T + 0.6), ["#8a5a22", "#d9922e", "#a86a24"], 0.42, T),
+ curve([(-6, 104), (18, 95), (44, 92), (52, 104), (54, 126)], w=25) | fill(linear("#1a2140", "#3c4a7a", angle=0)),
+ curve([(-8, 107), (14, 101), (37, 99), (43, 110), (44, 128)], w=26) | fill(linear("#202a50", (0.6, "#46568c"), "#a08a78", angle=0)),
+ path("M-9 27 C -25 31, -36 50, -38 76 C -40 96, -38 110, -33 118 C -14 124, 10 123, 25 116 C 30 98, 30 72, 23 50 C 19 37, 12 29, 5 27 Z") | fill(linear("#6a3d22", (0.35, "#c47a26"), (0.75, "#f2ac3c"), "#ffd684", angle=0)) | inner(dx=5, dy=-6, blur=12, color=alpha("#3a1a2a", 0.5)),
+ [curve([(-37 + 1.0 * k, 66 + 17 * k), (-18, 72 + 17 * k), (4, 73 + 17 * k), (26, 66 + 17 * k)], w=2.6, taper=(0.2, 0.2)) | fill(alpha("#6b3518", 0.55)) for k in range(3)],
+ curve([(-21, 34), (-33, 54), (-37.5, 78), (-37, 104)], w=2.6, taper=(0.4, 0.4)) | fill(alpha("#a9c8ff", 0.85)) | blur(0.7),
+ # the scarf: two ends in the wind, then the wrap
+ [poly([(-10 - x, 25 + 10 * k + 0.12 * x + scarftail(T, k, x)) for x in range(0, 62 - 14 * k, 6)] + [(-10 - x, 37 + 10 * k + 0.16 * x + scarftail(T, k, x)) for x in reversed(range(0, 62 - 14 * k, 6))]) | fill(linear(["#1f8f92", "#166f7c"][k], "#4fd0c0", angle=0)) for k in [1, 0]],
+ curve([(-4, 8), (-4, 22), (-3, 34)], w=21) | fill(linear("#7a4030", "#d98a5a", angle=0)),
+ [head(T, 0.1 if (T + 0.4) % 2.9 < 0.13 else 1)] | rot(look, origin=(-3, 20)),
+ path("M-20 17 C -10 26, 6 27, 16 20 C 23 25, 23 35, 17 39 C 4 46, -14 45, -22 37 C -27 31, -25 21, -20 17 Z") | fill(linear("#156a76", (0.55, "#2fb0ab"), "#a6ecc8", angle=0)),
+ curve([(-22, 31), (-8, 37), (6, 37), (20, 31)], w=1.8, taper=(0.2, 0.2)) | fill(alpha("#0c4b58", 0.6)),
+ armpart((-8, 52), lerp(66, -14, arm) + 5 * arm * sin(2.2 * T), lerp(14, -50, arm) + 10 * arm * sin(2.2 * T + 0.5), ["#8a5222", "#f0a83a", "#b8752a"], 0, T)]
+# the boat: 240 long, waterline at y = 0; the child sits in it, a lantern hangs at the bow
+def boat(T, warm, look, arm) = [
+ soften(98, -112, 210, 210, radial(alpha("#ffcf7a", 0.55 * warm), (0.3, alpha("#ffb14e", 0.2 * warm)), alpha("#ff9a3c", 0))),
+ path("M-118 -40 C -80 -56, 84 -60, 122 -50 C 84 -18, -70 -14, -118 -40 Z") | fill(linear("#1c0f16", "#5a3220", angle=0)),
+ curve([(88, -34), (91, -78), (98, -118), (108, -134), (120, -136)], w=4.6) | fill(linear("#1a1018", "#8a5a34", angle=0)),
+ curve([(-30, -42), (30, -44)], w=8) | fill("#7a4a2e"),
+ [child(T, look, arm)] | scale(0.7, 0.7, origin=(0, 0)) | move(-26, -108),
+ path("M-118 -40 C -88 -26, 70 -24, 122 -50 C 114 -16, 94 10, 74 15 L -82 15 C -104 8, -114 -14, -118 -40 Z") | fill(linear("#7a4630", (0.35, "#4a2822"), "#1a0f1a")) | inner(dx=-7, dy=3, blur=9, color=alpha("#ffb45e", 0.45 * warm)),
+ [curve([(-114 + 5 * k, -28 + 13 * k), (-60, -17 + 12 * k), (20, -16 + 12 * k), (113 - 8 * k, -34 + 15 * k)], w=1.8) | fill(alpha("#120a12", 0.6)) for k in range(3)],
+ curve([(-118, -40), (-60, -31), (20, -31), (80, -38), (122, -50)], w=6) | fill(linear("#8a5a3a", (0.6, "#c98a50"), "#ffd08a", angle=0)),
+ [line([(120, -136), (120, -127)], w=1.8) | fill("#20131a"),
+  rect(16, 21, r=4, at=(120, -112)) | fill(radial("#ffffff", (0.35, "#fff1b8"), "#ffb93e", r=0.75)) | glow(28, alpha("#ffb648", 0.95 * warm)),
+  path("M109 -122 L 114 -128 L 126 -128 L 131 -122 Z") | fill("#2a1810"), rect(20, 4.4, r=2, at=(120, -100)) | fill("#2a1810"),
+  line([(113.5, -121), (113.5, -102)], w=1.6) | fill("#2a1810"), line([(126.5, -121), (126.5, -102)], w=1.6) | fill("#2a1810")] | rot(5 * sin(2.3 * T), origin=(120, -136))]
+# ================================ 1. the sea ================================
+_z1 = 1 + 0.16 * soft(_t, 0, 7.6)
+_by = 846 + 4 * sin(1.3 * _t)
+_wx = lerp(-250, 2250, seg(_t, 2.3, 7.6))
+_gl = soft(_t, 2.4, 4.2)
+_cw = ["#06122a", "#0f3a5e", "#7cc4d8", "#8fe9ff", "#58e6ff"]
+sea = ([
+ rect(2200, 760, anchor="bottom", at=(960, 664)) | fill(linear("#060a22", (0.4, "#101f4a"), (0.75, "#2b4a86"), "#6f8fc4")),
+ poly(spline([(-100, 420), (300, 230), (800, 120), (1400, 20), (1500, -90), (900, -60), (300, 60), (-100, 230)], closed=true)) | fill(alpha("#a9b9ff", 0.16), pattern="noise", color2=alpha("#6a7ae0", 0.02), scale=130, seed=4) | blur(50),
+ stars(460, 100, 600, _t), bigstars(16, 130, 480, _t),
+ moon(960, 520, 190),
+ bank(330 + 7 * _t, 610, 900, 90, 7, "#a9c1f0", 0.5), bank(1620 - 6 * _t, 596, 860, 110, 17, "#b4c8f2", 0.5), bank(1010 + 4 * _t, 646, 760, 42, 27, "#dfe8ff", 0.55),
+ rect(2200, 420, anchor="top", at=(960, 660)) | fill(linear("#4c70a8", (0.1, "#25457c"), (0.45, "#0d2350"), "#050d26")),
+ ([soften(_wx - 400, 912, 760, 150, radial(alpha("#38d8ff", 0.8), (0.4, alpha("#1a9fe0", 0.36)), alpha("#1a9fe0", 0))) | opacity(_gl),
+   put(whale(0.12, 60, 3.2 * _t, _cw, 1, _t), 0, 0, 0.92, 0) | scale(1, 0.36, origin=(0, 0)) | move(_wx, 892) | opacity(0.5 * _gl) | blur(4)] if _gl > 0 else []),
+ swell(150, 210, 660, _t, "#7fa4dc", 0.2), swell(110, 220, 662, _t + 9, "#030a20", 0.4),
+ glitter(520, 230, 661, 960, 150, _t, "#cfe0ff", 0.95),
+ ellipse(120, 9, at=(960, _by + 16)) | fill(alpha("#020717", 0.75)) | blur(5),
+ [ellipse(5 + 22 * rand(i, seed=61) * (0.6 + 0.4 * sin(3 * _t + i)), 1.6 + 1.2 * rand(i, seed=62), at=(1052 + 26 * g3(i, 63) + 4 * sin(2 * _t + i), _by + 22 + 5.5 * i)) | fill(mix("#ffd98a", "#ff9a3c", i / 20)) | opacity(0.8 - 0.035 * i) for i in range(20)],
+ boat(_t, 1, 4 + 20 * soft(_t, 3, 4.2) + 2 * sin(0.9 * _t), 0) | rot(2.2 * sin(1.1 * _t), origin=(0, 0)) | move(960, _by)
+] | scale(_z1, _z1, origin=(960, 760))) if _A == "sea" else []
+
+# ================================ 2. the deep ================================
+_cd = ["#04142e", "#0e4468", "#9ed8e6", "#9ff0ff", "#4fe6ff"]
+_up = 250 * soft(_t, 0.4, 5.5)
+def ray(i, T) = poly([(980 + 26 * i - 14, -60), (980 + 26 * i + 14, -60), (960 + 230 * i + 40 * sin(0.5 * T + i) + 100, 1150), (960 + 230 * i + 40 * sin(0.5 * T + i) - 60, 1150)]) | fill(linear(alpha("#a8ecff", 0.34 + 0.12 * sin(0.9 * T + 2.3 * i)), (0.5, alpha("#5cc4ea", 0.1)), alpha("#2f8fc4", 0))) | blur(16) | blend("screen")
+def snowfall(n, sd, r, sp, T, o, c) = union([circle(r * (0.5 + rand(i, seed=sd)), at=((2000 * rand(i, seed=sd + 1) - sp * T + 18 * sin(0.6 * T + i)) % 2000 - 40, (1160 * rand(i, seed=sd + 2) - 0.8 * sp * T) % 1160 - 40)) for i in range(n)]) | fill(c) | opacity(o)
+def jelly(T, c) = [
+ [curve([(-34 + 68 * k / 6 + (5 + 0.09 * y) * sin(2 * T - 0.03 * y + k), 6 + y * (0.75 + 0.25 * sin(k * 2))) for y in range(0, 210, 22)], w=2.6, taper=(0, 0.8)) | fill(alpha(c, 0.75)) for k in range(7)],
+ path("M-52 12 C -56 -44, -26 -66, 0 -66 C 26 -66, 56 -44, 52 12 C 40 2, 30 20, 18 8 C 8 20, -8 20, -18 8 C -30 20, -40 2, -52 12 Z") | scale(1 + 0.07 * sin(3 * T), 1 - 0.07 * sin(3 * T), origin=(0, 0)) | fill(radial(alpha("#ffffff", 0.85), (0.4, alpha(c, 0.6)), alpha(c, 0.22), center=(0.5, 0.3), r=0.75)) | stroke(alpha("#ffffff", 0.55), w=1.6) | glow(30, alpha(c, 0.9)),
+ union([ellipse(7, 13, at=(-15, -30), rot=20), ellipse(7, 13, at=(15, -30), rot=-20), ellipse(6, 12, at=(0, -26))]) | fill(alpha("#ffffff", 0.6)) | blur(1.5)]
+def fishx(i, T) = 1500 + 330 * g3(i, 402) + 210 * T * (0.5 + 0.1 * rand(i, seed=405)) - 420
+# waterline at y = 0, the hull hanging under it, bow to the right
+def keelpt(x, d) = (x, d * (1 - abs((x + 2) / 126) ** 2.6))
+def hullbelow(T) = [
+ # squashed by the water, as things above it look from below
+ [[[child(T, 24, 0)] | scale(0.7, 0.46, origin=(0, 0)) | move(-26, -50)] | wave(2, 34, axis="x", phase=150 * T) | opacity(0.9) | blur(1.8)],
+ soften(-22, -46, 120, 70, radial(alpha("#5fc3dc", 0.46), (0.6, alpha("#4fb4d4", 0.32)), alpha("#4fb4d4", 0))),
+ soften(104, -40, 230, 120, radial(alpha("#ffe0a0", 0.95), (0.3, alpha("#ffb95a", 0.5)), (0.65, alpha("#ff9f3c", 0.12)), alpha("#ff9f3c", 0))),
+ [curve([(88, -6), (91, -40), (99, -66), (112, -74)], w=5) | fill("#4a3428"), rect(17, 17, r=5, at=(114, -58)) | fill("#fff6cf") | glow(20, "#ffc766")] | wave(1.6, 40, axis="x", phase=150 * T) | opacity(0.92) | blur(1.6),
+ [ellipse(134 + 34 * k + 16 * ((0.5 * T) % 1), 12 + 7 * k + 5 * ((0.5 * T) % 1), at=(3, -1)) | fill("none") | stroke("#d6fbff", w=2.4 - 0.5 * k) | opacity((0.55 - 0.15 * k) * (1 - 0.5 * ((0.5 * T) % 1))) | blur(1.2) for k in range(3)],
+ # keel and rudder behind the planks' lowest edge
+ poly([keelpt(x, 58) for x in range(-112, 113, 8)] + [keelpt(x, 44) for x in reversed(range(-112, 113, 8))]) | fill(linear("#2c2830", "#0c1a28")),
+ path("M-119 -3 L -104 0 L -96 38 C -100 46, -112 46, -120 40 Z") | fill(linear("#5a4034", "#16202c")),
+ poly([(-122, -4)] + [keelpt(x, 52) for x in range(-122, 123, 6)] + [(130, -7)] + [(x, -7 - 5 * (1 - (x / 126) ** 2)) for x in reversed(range(-120, 127, 10))]) | fill(linear("#8a5a40", (0.3, "#5a3d36"), (0.7, "#28303c"), "#10222f")) | inner(dx=-9, dy=5, blur=13, color=alpha("#ffb45e", 0.5)),
+ [curve([(-119 + 4 * k, 1 + 2 * k)] + [keelpt(x, 10.5 * (k + 1)) for x in range(-104 + 4 * k, 109 - 4 * k, 12)] + [(125 - 4 * k, -3 + 3 * k)], w=2) | fill(alpha("#0b141e", 0.65)) for k in range(4)],
+ [curve([(x + 0.8, keelpt(x, 10.5 * (k + 1))[1] + 2.2) for x in range(-92, 101, 12)], w=1.2, taper=(0.3, 0.3)) | fill(alpha("#a9d8e6", 0.28)) for k in range(4)],
+ # ripples of light running over the planks
+ [curve([(x, keelpt(x, 9 + 13 * k)[1] + 3.5 * sin(0.075 * x + 2.4 * T + 2 * k)) for x in range(-86 + 6 * k, 97 - 6 * k, 10)], w=3.4, taper=(0.4, 0.4)) | fill(alpha("#c4f6ff", 0.42)) | blur(1.8) for k in range(3)],
+ curve([(x, -6 - 5 * (1 - (x / 126) ** 2)) for x in range(-120, 127, 12)], w=4.2, taper=(0.1, 0.1)) | fill(linear("#cfeef4", "#ffe2a4", angle=0)) | blur(0.8),
+ union([circle(1.1 + 2.2 * rand(i, seed=811), at=(-100 + 205 * rand(i, seed=812) + 4 * sin(2 * T + i), 50 - ((26 * T + 90 * rand(i, seed=813)) % 60))) for i in range(12)]) | fill(alpha("#e6fcff", 0.5))]
+_fl = soft(_t, 2.2, 5)
+def fishpos(i, T) = (fishx(i, T) + 380 * _fl * rand(i, seed=407), 520 + 150 * g3(i, 408) + 26 * sin(1.8 * T + 0.01 * fishx(i, T)) - (300 * _fl * (1 if i % 2 == 0 else -0.8)))
+def fish(k) = path("M16 0 C 8 -6, -4 -6, -11 -1 L -19 -6 L -17 0 L -19 6 L -11 1 C -4 6, 8 6, 16 0 Z") | scale(k, k, origin=(0, 0))
+_nx = lerp(-140, 2020, seg(_t, 0.3, 8.8))
+deep = [
+ rect(1920, 1080, at=(960, 540)) | fill(linear("#1a7fa6", (0.22, "#0c4f7c"), (0.55, "#062a52"), "#020b20")),
+ soften(980, -40 - 0.5 * _up, 1150, 420, radial(alpha("#e4fdff", 1), (0.3, alpha("#8fe6fa", 0.55)), (0.6, alpha("#4fc0e6", 0.16)), alpha("#4fc0e6", 0))),
+ union([ellipse((60 + 200 * rand(i, seed=301)) * (0.6 + 0.4 * sin(1.4 * _t + 5 * i)), 1.5 + 4 * rand(i, seed=302), at=(1920 * rand(i, seed=303), 14 + 150 * rand(i, seed=304) ** 1.5 - 0.5 * _up)) for i in range(60)]) | fill(alpha("#e2fcff", 0.5)) | blur(1.2),
+ [ray(i, _t) for i in range(-4, 5)],
+ # the boat from below: the child and the lantern shimmer through the surface over the hull
+ [hullbelow(_t)] | rot(2.4 * sin(1.1 * _t + 0.5), origin=(0, 0)) | scale(1.12, 1.12, origin=(0, 0)) | move(985, 212 - 0.36 * _up + 3 * sin(1.3 * _t)),
+ snowfall(150, 320, 1.6, 9, _t, 0.4, "#bfeaff"),
+ jelly(_t + 2, "#b48cff") | scale(0.5, 0.5, origin=(0, 0)) | move(1640 - 5 * _t, 420 - 12 * _t),
+ jelly(_t + 4, "#ff9ad8") | scale(0.36, 0.36, origin=(0, 0)) | move(1420 + 4 * _t, 330 - 10 * _t),
+ [union([fish(0.5 + 0.7 * rand(i, seed=409)) | rot(6 * sin(3 * _t + i) - 14 * _fl * (1 if i % 2 == 0 else -1), origin=(0, 0)) | move(fishpos(i, _t)[0], fishpos(i, _t)[1]) for i in range(j, 90, 3)]) | fill(["#cdf4ff", "#6fc3dd", "#2c7f9f"][j]) for j in range(3)],
+ soften(_nx - 760, 690, 1300, 620, radial(alpha("#25b9ff", 0.42), (0.5, alpha("#1678c8", 0.15)), alpha("#1678c8", 0))),
+ put(whale(0.16, 74, 1.75 * _t + 1, _cd, 1, _t), _nx, 640 + 16 * sin(0.8 * _t), 1.62, -3 + 2 * sin(0.7 * _t)),
+ # light through the ripples, moving over its back
+ [curve([V(0.1 + 0.8 * i / 14 + 0.02 * sin(1.5 * _t + i + k), -0.86 + 0.2 * k + 0.1 * sin(1.1 * i + 2 * _t + 2 * k), 0.16, 74, 1.75 * _t + 1) for i in range(15)], w=5, taper=(0.4, 0.4)) | scale(1.62, 1.62, origin=(0, 0)) | rot(-3 + 2 * sin(0.7 * _t), origin=(0, 0)) | move(_nx, 640 + 16 * sin(0.8 * _t)) | fill(alpha("#c9f8ff", 0.42)) | blur(5) for k in range(3)],
+ snowfall(70, 340, 3.2, 34, _t, 0.55, "#c9f3ff") | blur(1),
+ jelly(_t, "#6fe0ff") | scale(1.15, 1.15, origin=(0, 0)) | rot(8 * sin(0.6 * _t), origin=(0, 0)) | move(250 - 6 * _t, 1010 - 34 * _t),
+ jelly(_t + 1, "#c79bff") | scale(0.8, 0.8, origin=(0, 0)) | rot(-6, origin=(0, 0)) | move(1745 + 6 * _t, 1130 - 30 * _t),
+ snowfall(16, 360, 11, 95, _t, 0.3, "#9fe4ff") | blur(7)
+] if _A == "deep" else []
+
+# ================================ 3. the breach ================================
+_cb = ["#050b1e", "#16335c", "#a4bfdc", "#e4f1ff", "#8fe9ff"]
+_u = (_t - 0.35) / 3.3
+_hx = 905 + 190 * _u
+_hy = 900 - 780 * (2 * _u - _u * _u)
+_pit = lerp(-88, -8, seg(_u, 0, 1.95) ** 1.25)
+def spray(i, e, vx, vy, T) = circle((1.2 + 5 * rand(i, seed=501) ** 3) * (1 - 0.5 * seg(T - e, 1, 4)), at=(965 + 110 * g3(i, 502) + 60 * e + vx * (T - e), 880 - vy * (T - e) + 190 * (T - e) ** 2))
+def dropt(i) = 0.3 + 2.4 * rand(i, seed=505) ** 1.7
+def dropvy(i) = 190 + 560 * rand(i, seed=507) ** 1.4 * (1 - 0.25 * dropt(i))
+def drip(i, T, p) = circle(1.4 + 3 * rand(i, seed=521), at=(p[0], p[1] + 95 * ((1.3 * T + 7 * rand(i, seed=523)) % 1.9) ** 2))
+_burst = soft(_t, 0.25, 0.9) * (1 - 0.68 * soft(_t, 1.8, 5.2))
+def jx(i) = 210 * g3(i, 553)
+def jh(i) = _burst * (60 + 330 * rand(i, seed=554) ** 1.6) * (1 - 0.7 * abs(g3(i, 553))) * (0.85 + 0.15 * sin(4 * _t + 3 * i))
+def place3(s, v) = turn3(V(s, v, 0.5 + 0.2 * _u, 34, 1.5 * _t + 2), radians(_pit))
+def turn3(p, r) = (_hx + 1.02 * (p[0] * cos(r) - p[1] * sin(r)), _hy + 1.02 * (p[0] * sin(r) + p[1] * cos(r)))
+# where the body goes into the water: the foam stays round it
+_line = [place3(i / 160, 0.1) for i in range(161)] if _A == "breach" and _u > 0.02 else [(965, 905)]
+_near = min([abs(p[1] - 905) for p in _line])
+_fx = [p[0] for p in _line if abs(p[1] - 905) <= _near][0] + 10
+_shake = 5 * _burst * sin(37 * _t) * (1 - seg(_t, 0.4, 2.2))
+_z3 = 1.08 - 0.08 * soft(_t, 0, 5)
+breach = ([
+ rect(2200, 860, at=(960, 330)) | fill(linear("#050820", (0.45, "#14244f"), (0.8, "#3d5d9a"), "#8aa6d6")),
+ stars(420, 600, 700, _t), bigstars(12, 630, 420, _t),
+ moon(1130, 440, 345),
+ bank(260 + 8 * _t, 690, 1000, 130, 71, "#a9c1f0", 0.55), bank(1760 - 8 * _t, 682, 900, 150, 81, "#b4c8f2", 0.55),
+ rect(2300, 460, anchor="top", at=(960, 730)) | fill(linear("#5f82ba", (0.12, "#2a4a82"), (0.5, "#0e2452"), "#050d26", from=(0, 730), to=(0, 1100), units="canvas")),
+ swell(110, 640, 730, _t, "#8fb2e6", 0.22), glitter(300, 650, 731, 1130, 240, _t, "#d6e4ff", 0.9),
+ (put(whale(0.5 + 0.2 * _u, 34, 1.5 * _t + 2, _cb, 0.75, _t), _hx, _hy, 1.02, _pit) if _u > 0 else []),
+ ([union([drip(i, _t, place3(0.1 + 0.6 * rand(i, seed=531), 0.55 + 0.4 * rand(i, seed=532))) for i in range(110)]) | fill("#e8f4ff") | opacity(0.8 * soft(_u, 0.25, 0.6)) | glow(5, alpha("#bfe0ff", 0.7))] if _u > 0.2 else []),
+ poly([(-200, 1120)] + [(x, 893 + 6 * sin(0.013 * x + 1.7 * _t) + 4 * sin(0.031 * x - 2.3 * _t)) for x in range(-200, 2130, 30)] + [(2130, 1120)]) | fill(linear("#5f82ba", (0.12, "#2a4a82"), (0.5, "#0e2452"), "#050d26", from=(0, 730), to=(0, 1100), units="canvas")),
+ [ellipse(130 + 330 * (_t - e) , 15 + 30 * (_t - e), at=(985, 915)) | fill("none") | stroke("#cfe2ff", w=5) | opacity(0.5 * (1 - seg(_t - e, 0.3, 2.6))) | blur(1.5) for e in [0.35, 0.8, 1.4, 2.1, 2.9] if _t > e],
+ glitter(170, 660, 896, 1130, 380, _t, "#d6e4ff", 0.8), swell(60, 670, 896, _t, "#8fb2e6", 0.2),
+ # the water it throws up: mist, foam, then every drop on its own arc
+ [soften(_fx + 170 * (k - 1), 880 - 60 * _burst, 240 + 40 * _t, 130 + 260 * _burst - 60 * abs(k - 1), radial(alpha("#f4f9ff", 0.8 * _burst), (0.45, alpha("#c3d9f8", 0.34 * _burst)), alpha("#9fbdeb", 0))) for k in range(3)],
+ [union([poly([(_fx + jx(i) - (7 + 15 * rand(i, seed=551)), 912), (_fx + jx(i) * (1.25 + 0.12 * _t) + 4 * sin(9 * _t + i), 905 - jh(i)), (_fx + jx(i) + (7 + 15 * rand(i, seed=552)), 912)]) | smooth() for i in range(j, 64, 2)]) | wobble(5, scale=13, seed=6 + floor(_t * 10)) | fill(linear(alpha("#ffffff", 0.35), (0.5, alpha("#ffffff", 0.8)), alpha("#dcebff", 0.95))) | opacity([0.9, 0.6][j]) | blur([1.6, 4][j]) for j in range(2)],
+ union([circle((3 + 10 * rand(i, seed=541) ** 2) * (0.35 + 0.65 * _burst), at=(_fx + (250 + 34 * _t) * g3(i, 542), 906 + 12 * rand(i, seed=545) - 26 * _burst * rand(i, seed=546))) for i in range(150)]) | fill(linear("#ffffff", "#c3d8f6")) | opacity(0.9 * soft(_t, 0.3, 0.7) * (1 - 0.25 * seg(_t, 3, 5.7))) | blur(1.2),
+ [union([spray(i, dropt(i), 330 * g3(i, 511) , dropvy(i), _t) for i in range(j, 760, 2) if _t > dropt(i)] + [circle(0.01, at=(985, 1000))]) | fill(["#ffffff", "#bfdcff"][j]) | glow(7, alpha("#cfe6ff", 0.8)) for j in range(2)],
+ ellipse(130, 9, at=(330, 962)) | fill(alpha("#020717", 0.75)) | blur(5),
+ [ellipse(5 + 24 * rand(i, seed=61) * (0.6 + 0.4 * sin(3 * _t + i)), 1.8, at=(425 + 22 * g3(i, 63), 972 + 5 * i)) | fill("#ffbe62") | opacity(0.7 - 0.045 * i) for i in range(14)],
+ boat(_t, 0.9, 6 - 32 * soft(_t, 0.5, 1.4), soft(_t, 1.1, 1.9)) | rot(3 + 7 * soft(_t, 0.8, 1.6) * sin(2.1 * _t) * (1 - 0.6 * seg(_t, 2, 5.5)), origin=(0, 0)) | scale(0.95, 0.95, origin=(0, 0)) | move(330, 948 + 13 * soft(_t, 0.8, 1.6) * sin(2.1 * _t + 1))
+] | scale(_z3, _z3, origin=(1050, 700)) | move(_shake, 0.7 * _shake)) if _A == "breach" else []
+
+# ================================ 4. the sky ================================
+_cs = ["#0b1040", "#3a3fa0", "#b9b4ff", "#e6dcff", "#8ff0ff"]
+_hz = 770
+def aur(j, T, x) = 470 - 60 * j + 70 * sin(0.0032 * x + 0.5 * T + 1.7 * j) + 36 * sin(0.0081 * x - 0.4 * T + j)
+def curtain(j, T, c) = [poly([(x, aur(j, T, x)), (x + 33, aur(j, T, x + 32)), (x + 33 + 26, aur(j, T, x + 32) - 330 - 90 * sin(0.02 * x + T + j)), (x + 26, aur(j, T, x) - 330 - 90 * sin(0.02 * x + T + j))]) | fill(linear(alpha(c, 0), (0.6, alpha(c, 0.16 + 0.12 * sin(0.019 * x + 1.1 * T + 2 * j))), alpha(c, 0.5 + 0.2 * sin(0.024 * x - 0.9 * T)))) for x in range(-90, 1960, 32)]
+def patch(s0, s1, v0, v1, b, a, ph, c) = poly([V(lerp(s0, s1, i / 10), v0, b, a, ph) for i in range(11)] + [V(lerp(s1, s0, i / 10), v1, b, a, ph) for i in range(11)]) | fill(radial(alpha(c, 0.75), (0.55, alpha(c, 0.28)), alpha(c, 0))) | blur(8)
+_sx = lerp(900, 1690, soft(_t, -3, 13.5))
+_sy = 262 + 24 * sin(0.75 * _t) - 30 * soft(_t, 2, 10)
+_sr = -5 + 4 * sin(0.75 * _t + 0.8)
+def skywhale(T) = [
+ whale(0.2, 80, 1.6 * T, _cs, 1, T)[:5],
+ [patch(q[0], q[1], q[2], q[3], 0.2, 80, 1.6 * T, q[4]) for q in [(0.22, 0.56, -0.95, 0.7, "#ff6ad5"), (0.42, 0.84, -0.9, 0.8, "#3fc8ff"), (0.06, 0.34, -0.95, 0.3, "#7f6bff"), (0.3, 0.7, -0.1, 0.95, "#8a4dff"), (0.5, 0.66, -0.6, 0.2, "#fff0c9")]],
+ whale(0.2, 80, 1.6 * T, _cs, 1, T)[5:],
+ union([circle(0.7 + 2.2 * rand(i, seed=701) ** 4, at=V(0.05 + 0.9 * rand(i, seed=702), lerp(-0.92, 0.9, rand(i, seed=703)), 0.2, 80, 1.6 * T)) for i in range(230)]) | fill("#ffffff") | opacity(0.85)]
+def dust(n, sd, T) = [union([circle((0.6 + 3 * rand(i, seed=sd) ** 3) * (0.5 + 0.5 * sin(3 * T + i)), at=(-1040 * (0.95 + 0.9 * rand(i, seed=sd + 1)) - 26 * T * rand(i, seed=sd + 2), 112 + 70 * sin(1.6 * T - 2.6 - 3 * rand(i, seed=sd + 1)) + (60 + 190 * rand(i, seed=sd + 1)) * g3(i, sd + 3))) for i in range(j, n, 3)]) | fill(["#ffffff", "#8ff0ff", "#ffb0ec"][j]) | glow(8, ["#a9c8ff", "#4fd8ff", "#ff7ad8"][j]) | opacity(0.9) for j in range(3)]
+_wh4 = [dust(210, 720, _t), skywhale(_t)] if _A == "sky" else []
+_air = [
+ poly(spline([(-100, 640), (420, 420), (1000, 250), (1700, 60), (2050, -120), (1500, -160), (800, 20), (200, 220), (-120, 330)], closed=true)) | fill(alpha("#b7a9ff", 0.4), pattern="noise", color2=alpha("#5a4ad0", 0.05), scale=150, seed=8) | blur(60),
+ [curtain(0, _t, "#39f5b0"), curtain(1, _t + 3, "#4fc3ff"), curtain(2, _t + 7, "#b06bff")] | blur(12) | blend("screen"),
+ stars(700, 740, 760, _t), bigstars(26, 770, 620, _t)] if _A == "sky" else []
+_lamp4 = 846 + 3 * sin(1.2 * _t)
+_z4 = 1.12 - 0.12 * soft(_t, 0, 9)
+sky = ([
+ rect(2200, 900, anchor="bottom", at=(960, _hz)) | fill(linear("#04051c", (0.45, "#0d1546"), (0.8, "#24337f"), "#5a62b8")),
+ _air,
+ _wh4 | scale(0.98, 0.98, origin=(0, 0)) | rot(_sr, origin=(0, 0)) | move(_sx, _sy),
+ # the water: the whole sky again, upside down, darker and broken by ripples
+ rect(2200, 420, anchor="top", at=(960, _hz)) | fill(linear("#525ab0", (0.2, "#1d2a70"), (0.6, "#0a1040"), "#03051a")),
+ [soften(q[0] + 60 * sin(0.4 * _t + q[0]), _hz + 90, 520, 120, radial(alpha(q[1], 0.42), (0.5, alpha(q[1], 0.15)), alpha(q[1], 0))) | blend("screen") for q in [(180, "#2fd6a0"), (820, "#3f9ae8"), (1330, "#8a55e0"), (1800, "#2fd6a0")]],
+ ([stars(320, 740, 760, _t), _wh4 | scale(0.98, 0.98, origin=(0, 0)) | rot(_sr, origin=(0, 0)) | move(_sx, _sy)] | scale(1, -0.44, origin=(0, _hz)) | opacity(0.5) | blur(2.2)),
+ swell(130, 780, _hz, _t, "#8f9cf0", 0.16), swell(150, 790, _hz, _t + 5, "#04061e", 0.42),
+ rect(2200, 5, at=(960, _hz + 1)) | fill(alpha("#c9ccff", 0.5)) | blur(3),
+ ellipse(120, 8, at=(700, _lamp4 + 15)) | fill(alpha("#020717", 0.8)) | blur(5),
+ [ellipse(5 + 24 * rand(i, seed=61) * (0.6 + 0.4 * sin(3 * _t + i)), 1.6 + 1.2 * rand(i, seed=62), at=(796 + 24 * g3(i, 63) + 4 * sin(2 * _t + i), _lamp4 + 22 + 6 * i)) | fill(mix("#ffd98a", "#ff9a3c", i / 22)) | opacity(0.8 - 0.033 * i) for i in range(22)],
+ boat(_t, 1, -20 - 6 * soft(_t, 2, 4) + 2 * sin(0.8 * _t), 0.85 * soft(_t, 2.4, 4.2)) | rot(2 * sin(1.1 * _t), origin=(0, 0)) | move(700, _lamp4)
+] | scale(_z4, _z4, origin=(960, 700))) if _A == "sky" else []
+
+# ---------- the end line, and black at both ends ----------
+credit = (text("Drawn by one Plume script", size=34, font="sans", tracking=0.14, at=(960, 1030)) | fill("#e9ecff") | opacity(soft(_t, 5.2, 6.4))) if _A == "sky" and _t > 5.2 else []
+_dark = 1 - soft(_t, 0, 1.3) if _A == "sea" else soft(_t, 9.1, 10.3) if _A == "sky" else 0
+curtain_down = (rect(1940, 1100, at=(960, 540)) | fill("#000000") | opacity(_dark)) if _dark > 0 else []

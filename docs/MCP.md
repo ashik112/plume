@@ -67,7 +67,7 @@ Windows, for example `C:\\Users\\you\\.plume\\bin\\plume.exe` in JSON).
 | `script` | The script. |
 | `scripts` | Several scripts at once: `{"name": "script", ...}`. |
 | `sets` | Variants: objects like `{"w": 2}` or strings like `"w=2;c=\"red\""`; each replaces a top-level value. |
-| `out`, `out_dir`, `ext` | Files to write: paths, or a folder plus extensions (`png`, `svg`, `gif`, `apng`). |
+| `out`, `out_dir`, `ext` | Files to write: paths, or a folder plus extensions (`png`, `svg`, `gif`, `apng`, or `mp4` with ffmpeg installed). |
 | `ascii` | Columns of a text picture of the layout, for agents that cannot see images. |
 | `full` | Every field, exact. |
 | `cwd` | The folder relative paths (images, fonts, outputs) start from. |
@@ -76,7 +76,8 @@ Windows, for example `C:\\Users\\you\\.plume\\bin\\plume.exe` in JSON).
 
 | Argument | Meaning |
 |---|---|
-| `script`, `out` | The script, and the file to write (`.png`, `.svg`, `.gif` or `.apng`). |
+| `script`, `out` | The script, and the file to write (`.png`, `.svg`, `.gif`, `.apng`, or `.mp4` with ffmpeg installed). |
+| `audio` | A sound file for an `.mp4`. |
 | `preview` | 400 px on the long side, for a quick look. |
 | `scale`, `frames` | Override the script's `render(scale=, frames=)`. |
 | `sheet` | Write the frames as one sprite-sheet PNG plus a `.json` of frame positions. |

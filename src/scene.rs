@@ -476,6 +476,11 @@ pub struct Settings {
     pub palette: Option<PixelPalette>,
     /// Pixel art: ordered dithering between palette colours.
     pub dither: bool,
+    /// The sound of an .mp4, as the script names the file.
+    pub audio: Option<String>,
+    /// An .mp4 with several anims: each one after the first fades in over the last picture of the
+    /// one before, for this many seconds (0: a cut).
+    pub fade: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -515,6 +520,8 @@ impl Default for Settings {
             pixel: None,
             palette: None,
             dither: false,
+            audio: None,
+            fade: 0.0,
         }
     }
 }

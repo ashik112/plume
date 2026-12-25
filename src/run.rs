@@ -33,6 +33,8 @@ pub struct Job {
     /// A window to see up close: `x,y,w[,h]` in canvas units. Each .png output gets a
     /// `<name>.zoom.png` beside it: the window enlarged, with the reference beside it under --under.
     pub zoom: Option<String>,
+    /// The sound of an .mp4, over the script's own render(audio=).
+    pub audio: Option<String>,
 }
 
 /// Where `--under` puts the reference: its top-left at canvas (x, y), w canvas units wide.
@@ -1378,13 +1380,17 @@ const FRAME_BYTES_PER_PX: usize = 64;
 /// The fonts and images one frame loaded that the cache did not have yet.
 type Loaded = (Vec<(String, std::sync::Arc<crate::font::ttf::Font>)>, Vec<(String, std::sync::Arc<crate::scene::Image>)>);
 
+/// What every frame of a video shows and where, by frame (see `check::Track`).
+type Tracks = std::sync::Mutex<Vec<(usize, Vec<check::Track>)>>;
+
 /// Frames 1.. of an animation, run and drawn on `workers` threads at once, each drawing with
 /// `share` threads of its own. A script's parsed form cannot cross threads, so each worker parses
 /// the script itself, and starts from a copy of the font and image cache as frame 0 left it.
 /// A frame comes out exactly as the one-thread loop in `run` draws it, and the first frame that
 /// fails is reported as that loop reports it. Also gives what each frame added to the cache (up
 /// to the first failure), so the shared cache ends up as that loop leaves it. None when no
-/// thread could be started: then nothing was drawn.
+/// thread could be started: then nothing was drawn. `ctx` may be a stretch of a longer run that
+/// begins at frame `first`; `tracks` collects where each frame's parts are.
 /// The parts each frame's edge cuts (see `check::cut_by_edge`), frames 1 on, on `workers`
 /// threads; it stops after `budget` seconds. (frame, part, share outside).
 fn cuts_in_parallel(job: &Job, ctx: &[(String, usize, usize, f64)], tol: f64, shared: &Assets, cell: f64, workers: usize, budget: f64) -> Vec<(usize, String, f64)> {
@@ -1424,7 +1430,7 @@ fn cuts_in_parallel(job: &Job, ctx: &[(String, usize, usize, f64)], tol: f64, sh
     out.into_inner().unwrap_or_else(|p| p.into_inner())
 }
 
-fn frames_in_parallel(job: &Job, ctx: &[(String, usize, usize, f64)], tol: f64, shared: &Assets, draw: FrameDraw, workers: usize, share: usize) -> Option<(Result<Vec<Vec<u8>>, String>, Vec<(usize, Loaded)>)> {
+fn frames_in_parallel(job: &Job, ctx: &[(String, usize, usize, f64)], tol: f64, shared: &Assets, draw: FrameDraw, workers: usize, share: usize, first: usize, tracks: Option<&Tracks>) -> Option<(Result<Vec<Vec<u8>>, String>, Vec<(usize, Loaded)>)> {
     use std::collections::HashSet;
     use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
     use std::sync::Mutex;
@@ -1475,6 +1481,10 @@ fn frames_in_parallel(job: &Job, ctx: &[(String, usize, usize, f64)], tol: f64, 
                     if f > failed.load(SeqCst) {
                         continue;
                     }
+                    if let Some(t) = tracks {
+                        let seen = check::track(&sc);
+                        t.lock().unwrap_or_else(|p| p.into_inner()).push((f + first, seen));
+                    }
                     sc.settings.transparent = draw.transparent;
                     // render(threads=n) is shared out between the workers.
                     sc.settings.threads = share;
@@ -1484,7 +1494,7 @@ fn frames_in_parallel(job: &Job, ctx: &[(String, usize, usize, f64)], tol: f64, 
                     *out[f].lock().unwrap_or_else(|p| p.into_inner()) = Some(Ok(rgba));
                 }
                 Err(e) => {
-                    let at = if anim.is_empty() { format!("frame {}", f) } else { format!("frame {} ({} frame {})", f, anim, frame) };
+                    let at = if anim.is_empty() { format!("frame {}", f + first) } else { format!("frame {} ({} frame {})", f + first, anim, frame) };
                     failed_at(&out, &failed, f, format!("{}: {}", at, e));
                 }
             }
@@ -1597,21 +1607,47 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
     }
     let eval_ms = ms(t0);
     let first = scene.warnings.len();
-    let (reports, mut hidden) = check::check(&mut scene);
+    // A few other frames of an animation, for what its first one cannot tell: the middle first, as
+    // it differs most from frame 0; with several anims the middle of each, then their quarters.
+    let mut samples: Vec<usize> = Vec::new();
+    if frames > 1 {
+        let runs: Vec<usize> = if anims.is_empty() { vec![frames] } else { anims.iter().map(|a| a.frames).collect() };
+        for quarter in [2, 1, 3] {
+            let mut start = 0;
+            for n in &runs {
+                let f = start + n * quarter / 4;
+                if f > 0 && samples.len() < 12 && !samples.contains(&f) {
+                    samples.push(f);
+                }
+                start += n;
+            }
+        }
+    }
+    let mut sampled: std::collections::HashMap<usize, Scene> = std::collections::HashMap::new();
+    let mut later = std::collections::HashSet::new();
+    let start: Vec<check::Track> = if frames > 1 { check::track(&scene) } else { Vec::new() };
+    if start.iter().any(|t| !t.shows()) {
+        for &f in &samples {
+            let Ok(sc) = eval(frame_opts(f, tol)) else { break };
+            later.extend(check::track(&sc).iter().filter(|t| t.shows() && start.iter().any(|s| s.name() == t.name() && !s.shows())).map(|t| t.name().to_string()));
+            sampled.insert(f, sc);
+            if start.iter().all(|s| s.shows() || later.contains(s.name())) {
+                break;
+            }
+        }
+    }
+    let (reports, mut hidden) = check::check_first(&mut scene, &later);
     // A part hidden in frame 0 of an animation may come into view later: look at a few more
     // frames, and warn only about the parts that show in none of them.
     let mut looked = vec![0];
     if frames > 1 && !hidden.is_empty() {
-        // The middle frame first: it differs most from frame 0, so it often settles it alone.
-        let mut more: Vec<usize> = Vec::new();
-        for f in [frames / 2, frames / 4, 3 * frames / 4] {
-            if f > 0 && f < frames && !more.contains(&f) {
-                more.push(f);
+        for &f in &samples {
+            if !sampled.contains_key(&f) {
+                let Ok(sc) = eval(frame_opts(f, tol)) else { break };
+                sampled.insert(f, sc);
             }
-        }
-        for f in more {
-            let Ok(sc) = eval(frame_opts(f, tol)) else { break };
-            let h = check::hidden(&sc);
+            let sc = &sampled[&f];
+            let h = check::hidden(sc);
             hidden.retain_mut(|x| match h.iter().find(|y| y.name == x.name) {
                 Some(y) => {
                     x.visible = x.visible.max(y.visible);
@@ -1627,6 +1663,37 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
         }
     }
     looked.sort_unstable();
+    // Text that is not up in frame 0 is judged in a frame where it is: one where it is not still
+    // fading, if there is one.
+    let mut judged: Vec<(String, String)> = Vec::new();
+    for (full, &f) in [true, false].iter().flat_map(|full| samples.iter().map(move |f| (*full, f))) {
+        if !sampled.contains_key(&f) {
+            let Ok(sc) = eval(frame_opts(f, tol)) else { break };
+            sampled.insert(f, sc);
+        }
+        let Some(sc) = sampled.get_mut(&f) else { break };
+        let mut now: Vec<(String, String)> = Vec::new();
+        for t in check::track(sc) {
+            let Some(text) = t.text().filter(|_| t.shows() && (t.full() || !full)) else { continue };
+            let key = (t.name().to_string(), text.to_string());
+            let first = start.iter().any(|s| s.shows() && s.name() == t.name() && s.text() == t.text());
+            // Text that is typed out is judged once, not letter by letter.
+            if !first && !judged.iter().any(|j| j.0 == key.0 && (key.1.starts_with(&j.1) || j.1.starts_with(&key.1))) {
+                now.push(key);
+            }
+        }
+        if now.is_empty() {
+            continue;
+        }
+        check::check(sc);
+        for (name, _) in &now {
+            if let Some(w) = sc.warnings.iter().find(|w| w.starts_with(&format!("text '{}' is hard to read", name))) {
+                scene.warnings.push(format!("{} (frame {})", w, f));
+            }
+        }
+        judged.extend(now);
+    }
+    drop(sampled);
     // These lead: a whole part nobody sees is the likeliest mistake.
     let shows: Vec<(&str, f64)> = reports.iter().map(|r| (r.name.as_str(), r.visible)).collect();
     let hw: Vec<String> = check::hidden_warnings(&hidden, &shows, frames > 1, &looked, job.full).into_iter().filter(|w| !scene.warnings.contains(w)).collect();
@@ -1704,9 +1771,30 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
         return fail(format!("{} frames of {} x {} is too much to hold for a GIF or APNG; use fewer frames, a smaller scale, or numbered PNG frames", frames, pw, ph), t0);
     }
     for p in &job.outs {
-        if !matches!(ext(p).as_str(), "png" | "svg" | "gif" | "apng") {
-            return fail(format!("cannot write {}: outputs are .png, .svg, .gif or .apng", p.display()), t0);
+        if !matches!(ext(p).as_str(), "png" | "svg" | "gif" | "apng" | "mp4") {
+            return fail(format!("cannot write {}: outputs are .png, .svg, .gif, .apng or .mp4", p.display()), t0);
         }
+    }
+    // What a video needs, looked for before anything is drawn.
+    let videos: Vec<&PathBuf> = job.outs.iter().filter(|p| ext(p) == "mp4").collect();
+    let mut ffmpeg = None;
+    let mut audio = None;
+    if !videos.is_empty() {
+        if frames < 2 {
+            return fail("an .mp4 needs more than one frame: set render(frames=72, fps=24) for three seconds, or name its scenes with anims=".into(), t0);
+        }
+        let sound = match (&job.audio, &scene.settings.audio) {
+            (Some(a), _) | (None, Some(a)) => crate::video::sound(a, &job.base_dir).map(Some),
+            _ => Ok(None),
+        };
+        match (crate::video::find(), sound) {
+            (Ok(f), Ok(s)) => (ffmpeg, audio) = (Some(f), s),
+            (Err(e), _) | (_, Err(e)) => return fail(e, t0),
+        }
+    } else if job.audio.is_some() {
+        return fail("--audio needs --out NAME.mp4: the other outputs have no sound".into(), t0);
+    } else if !job.outs.is_empty() && (scene.settings.audio.is_some() || scene.settings.fade > 0.0) {
+        notes.push("render: audio= and fade= are for an .mp4; the other outputs leave them out".into());
     }
     // A sprite sheet: every frame in one PNG, plus a JSON file of where each frame is.
     let sheet_cols = if job.sheet { Some(scene.settings.sheet.unwrap_or(0)) } else { scene.settings.sheet };
@@ -1729,7 +1817,9 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
     let mut scenes: Vec<Scene> = Vec::new();
     // Frames are independent: draw several at once, the threads shared out between them, unless
     // an animated SVG needs every frame's scene or the script pins one thread (render(threads=1)).
-    let want_rgba = job.outs.iter().any(|p| ext(p) != "svg") || pixel.is_some();
+    // A video's frames are drawn on their own, further down.
+    let held = |p: &PathBuf| !matches!(ext(p).as_str(), "svg" | "mp4");
+    let want_rgba = job.outs.iter().any(held) || pixel.is_some();
     let want_scenes = job.outs.iter().any(|p| ext(p) == "svg");
     let threads = if scene.settings.threads > 0 { scene.settings.threads } else { render::fx::threads() };
     let (fw, fh) = render::pixel_size(&scene.settings, rscale);
@@ -1744,23 +1834,24 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
             .collect();
         let shared = assets.borrow().clone();
         let draw = FrameDraw { transparent, rscale, aa: pixel.is_none() };
-        frames_in_parallel(job, &ctx, tol, &shared, draw, workers, (threads / workers).max(1))
+        frames_in_parallel(job, &ctx, tol, &shared, draw, workers, (threads / workers).max(1), 0, None)
     } else {
         None
     };
-    if let Some((res, loaded)) = parallel {
-        // The cache as the one-thread loop leaves it: what each frame loaded, in frame order.
-        {
-            let mut a = assets.borrow_mut();
-            for (_, (fonts, images)) in loaded {
-                for (k, v) in fonts {
-                    a.fonts.entry(k).or_insert(v);
-                }
-                for (k, v) in images {
-                    a.images.entry(k).or_insert(v);
-                }
+    // The cache as the one-thread loop leaves it: what each frame loaded, in frame order.
+    let keep = |loaded: Vec<(usize, Loaded)>| {
+        let mut a = assets.borrow_mut();
+        for (_, (fonts, images)) in loaded {
+            for (k, v) in fonts {
+                a.fonts.entry(k).or_insert(v);
+            }
+            for (k, v) in images {
+                a.images.entry(k).or_insert(v);
             }
         }
+    };
+    if let Some((res, loaded)) = parallel {
+        keep(loaded);
         match res {
             Ok(rest) => {
                 all_frames.push(rgba0.clone().unwrap_or_default());
@@ -1781,11 +1872,133 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
                 }
             };
             sc.settings.transparent = transparent;
-            if job.outs.iter().any(|p| ext(p) != "svg") || pixel.is_some() {
+            if want_rgba {
                 let rgba = if f == 0 { rgba0.clone().unwrap_or_default() } else { raster(&sc) };
                 all_frames.push(rgba);
             }
             scenes.push(sc);
+        }
+    }
+    // A video: its frames are drawn a batch at a time and handed to ffmpeg, so its length is not
+    // held in memory. Pixel art's small grids are all kept: its palette is chosen over every frame.
+    if let Some(exe) = &ffmpeg {
+        let ctx: Vec<(String, usize, usize, f64)> = (0..frames)
+            .map(|f| {
+                let (anim, frame, n, fps) = frame_ctx(&anims, f, frames, fps);
+                (anim.to_string(), frame, n, fps)
+            })
+            .collect();
+        // Scenes may each have their own fps; the video has the fastest, and slower frames repeat.
+        let vfps = ctx.iter().map(|c| c.3).fold(0.1, f64::max);
+        let mut time = 0.0;
+        let ends: Vec<usize> = ctx.iter().map(|c| { time += 1.0 / c.3; (time * vfps).round() as usize }).collect();
+        let times = |f: usize| ends[f] - if f == 0 { 0 } else { ends[f - 1] };
+        if pixel.is_some() && gw * gh * 4 * frames > MAX_FRAME_BYTES {
+            return fail(format!("{} frames of {} x {} art pixels is too much to hold; use fewer frames", frames, gw, gh), t0);
+        }
+        let mut encoders = Vec::new();
+        for p in &videos {
+            if let Some(dir) = p.parent().filter(|d| !d.as_os_str().is_empty()) {
+                if let Err(e) = std::fs::create_dir_all(dir) {
+                    return fail(format!("cannot create {}: {}", dir.display(), e), t0);
+                }
+            }
+            match crate::video::Encoder::start(exe, p, pw, ph, vfps, ends[frames - 1], audio.as_deref()) {
+                Ok(e) => encoders.push(e),
+                Err(e) => return fail(e, t0),
+            }
+        }
+        // The last picture of the scene before, while the next one fades in over it.
+        let (fade, mut before, mut mixed) = (scene.settings.fade, Vec::new(), Vec::new());
+        let mut send = |f: usize, rgba: &[u8]| -> Result<(), String> {
+            if rgba.len() != pw * ph * 4 {
+                return Err(format!("frame {} is not {} x {} pixels like the first: every frame of a video is the same size", f, pw, ph));
+            }
+            let (_, k, n, rate) = &ctx[f];
+            let part = (*k as f64 + 1.0) / (fade * rate + 1.0);
+            let shown = if f > *k && part < 1.0 {
+                let p = (part * 256.0).round() as u32;
+                mixed.clear();
+                mixed.extend(rgba.iter().zip(&before).map(|(new, old): (&u8, &u8)| ((*new as u32 * p + *old as u32 * (256 - p) + 128) >> 8) as u8));
+                &mixed[..]
+            } else {
+                rgba
+            };
+            for e in encoders.iter_mut() {
+                for _ in 0..times(f) {
+                    e.push(shown)?;
+                }
+            }
+            if fade > 0.0 && k + 1 == *n && f + 1 < frames {
+                before = shown.to_vec();
+            }
+            Ok(())
+        };
+        let mut small: Vec<Vec<u8>> = Vec::new();
+        let mut take = |f: usize, rgba: Vec<u8>| if pixel.is_some() { small.push(rgba); Ok(()) } else { send(f, &rgba) };
+        let opaque = |sc: &mut Scene| {
+            sc.settings.transparent = false;
+            render::rgba8(&render::render(sc, rscale), false, pixel.is_none())
+        };
+        let tracks: Tracks = std::sync::Mutex::new(vec![(0, check::track(&scene))]);
+        let follow = scene.parts.len().saturating_mul(frames) <= 400_000;
+        if let Err(e) = take(0, opaque(&mut scene.clone())) {
+            return fail(e, t0);
+        }
+        let batch = (256_000_000 / (gw * gh * 4).max(1)).clamp(workers.max(1), 512);
+        let mut from = 1;
+        while from < frames {
+            let to = (from + batch).min(frames);
+            let workers = workers.min(to - from);
+            let drawn = if workers > 1 {
+                let shared = assets.borrow().clone();
+                let draw = FrameDraw { transparent: false, rscale, aa: pixel.is_none() };
+                frames_in_parallel(job, &ctx[from - 1..to], tol, &shared, draw, workers, (threads / workers).max(1), from - 1, follow.then_some(&tracks))
+            } else {
+                None
+            };
+            let done = if let Some((res, loaded)) = drawn {
+                keep(loaded);
+                res.and_then(|fr| fr.into_iter().enumerate().try_for_each(|(k, rgba)| take(from + k, rgba)))
+            } else {
+                (from..to).try_for_each(|f| {
+                    let mut sc = eval(frame_opts(f, tol)).map_err(|e| format!("frame {}: {}", f, e))?;
+                    if follow {
+                        tracks.lock().unwrap_or_else(|p| p.into_inner()).push((f, check::track(&sc)));
+                    }
+                    take(f, opaque(&mut sc))
+                })
+            };
+            if let Err(e) = done {
+                return fail(e, t0);
+            }
+            from = to;
+        }
+        if pixel.is_some() {
+            let pal = scene.settings.palette.as_ref().map(|p| render::pixel::resolve(p, &small.iter().map(|f| f.as_slice()).collect::<Vec<_>>()));
+            for (f, g) in small.iter_mut().enumerate() {
+                if let Some(p) = &pal {
+                    render::pixel::snap(g, gw, p, scene.settings.dither);
+                }
+                if let Err(e) = send(f, &render::pixel::upscale(g, gw, gh, block)) {
+                    return fail(e, t0);
+                }
+            }
+        }
+        for e in encoders {
+            if let Err(e) = e.finish() {
+                return fail(e, t0);
+            }
+        }
+        if scene.settings.transparent {
+            notes.push("an .mp4 has no transparency: what is clear is white in it (.apng keeps it clear)".into());
+        }
+        if follow {
+            let mut seen = tracks.into_inner().unwrap_or_else(|p| p.into_inner());
+            seen.sort_by_key(|(f, _)| *f);
+            let seen: Vec<Vec<check::Track>> = seen.into_iter().map(|(_, t)| t).collect();
+            let shots: Vec<(&str, f64)> = ctx.iter().map(|c| (c.0.as_str(), c.3)).collect();
+            scene.warnings.extend(check::motion_warnings(&seen, &shots, scene.settings.width, scene.settings.height));
         }
     }
     // Pixel art: snap to the palette (chosen over every frame), keep the grid for SVG, and scale
@@ -1897,6 +2110,8 @@ pub fn run(job: &Job, assets: &Rc<RefCell<Assets>>) -> Outcome {
                     write(p, &crate::codec::gif::encode_gif(pw as u32, ph as u32, &fr, fps))?;
                     written.push(p.display().to_string());
                 }
+                // Written above, frame by frame.
+                "mp4" => written.push(p.display().to_string()),
                 _ => {
                     let fr = if animated { all_frames.clone() } else { vec![rgba0.clone().unwrap_or_default()] };
                     write(p, &crate::codec::png::encode_apng(pw as u32, ph as u32, &fr, fps, transparent))?;

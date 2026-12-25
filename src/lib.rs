@@ -19,3 +19,4 @@ pub mod run;
 pub mod scene;
 pub mod spec;
 pub mod update;
+pub mod video;

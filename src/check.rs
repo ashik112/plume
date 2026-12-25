@@ -239,6 +239,12 @@ pub fn pixel_check(scene: &mut Scene, cell: f64) {
 /// those are returned for the caller to warn about (`hidden_warnings`), once it has looked at
 /// other frames of an animation too.
 pub fn check(scene: &mut Scene) -> (Vec<PartReport>, Vec<Hidden>) {
+    check_first(scene, &std::collections::HashSet::new())
+}
+
+/// `check` on the first frame of an animation: the parts in `later` are off the canvas or faded
+/// out in it but come into view in another frame, so it does not warn that they do not.
+pub fn check_first(scene: &mut Scene, later: &std::collections::HashSet<String>) -> (Vec<PartReport>, Vec<Hidden>) {
     let s = scene.settings.clone();
     let canvas = Region::new(vec![vec![v2(0.0, 0.0), v2(s.width, 0.0), v2(s.width, s.height), v2(0.0, s.height)]]);
     let cr = Rect { min: v2(0.0, 0.0), max: v2(s.width, s.height) };
@@ -273,9 +279,10 @@ pub fn check(scene: &mut Scene) -> (Vec<PartReport>, Vec<Hidden>) {
         };
         if p.region.is_empty() && p.style.stroke.is_none() {
             empty.push(i);
+        } else if later.contains(&**name) {
         } else if outside > 0.999 {
             off.push(i);
-        } else if outside > 0.5 && !p.text.is_some() {
+        } else if outside > 0.5 && !p.text.is_some() && hiding(p) >= 0.5 {
             let c = bbox.center();
             let hint = if c.x.abs() < bbox.w() * 0.25 && c.y.abs() < bbox.h() * 0.25 {
                 "; it sits round (0, 0): shapes are centred on at=, so give it at=(x, y)"
@@ -377,7 +384,7 @@ pub fn check(scene: &mut Scene) -> (Vec<PartReport>, Vec<Hidden>) {
                     let ratio = fgc.contrast(behind);
                     reports[i].contrast = Some(ratio);
                     let need = if t.size >= 24.0 { 3.0 } else { 4.5 };
-                    if ratio < need {
+                    if ratio < need && !later.contains(&*scene.parts[i].0) {
                         warnings.push(format!(
                             "text '{}' is hard to read: contrast {}:1 against what is behind it ({}), under the {}:1 it needs; darken or lighten one",
                             scene.parts[i].0,
@@ -413,7 +420,16 @@ pub fn check(scene: &mut Scene) -> (Vec<PartReport>, Vec<Hidden>) {
     let seams = if scene.settings.pixel.is_some() { 0 } else { n };
     let boxes: Vec<Rect> = sils.iter().map(|r| r.bbox()).collect();
     // Pencil strokes are meant to be loose: nearly touching is no mistake there.
-    let open = |i: usize| !sils[i].is_empty() && scene.parts[i].1.sketch.is_none();
+    // Nor is it one for soft edges, see-through parts, specks strewn about (stars, spray) or parts
+    // too small to see: a hairline shows only between two solid edges.
+    let hides: Vec<f64> = scene.parts.iter().map(|(_, p)| hiding(p)).collect();
+    let speck = 0.012 * s.width.hypot(s.height);
+    let solid = |i: usize| {
+        let (st, r) = (&scene.parts[i].1.style, &reports[i]);
+        let strewn = r.pieces >= 12 && (r.area / r.pieces as f64).sqrt() < speck;
+        st.blur <= 0.0 && st.feather <= 0.0 && hides[i] >= 0.5 && !strewn && boxes[i].w().max(boxes[i].h()) * s.scale >= 2.0
+    };
+    let open = |i: usize| !sils[i].is_empty() && scene.parts[i].1.sketch.is_none() && solid(i);
     // Boxes in order of their left edge: a part meets only those that start before its right
     // edge (plus the gap), so a crowd of parts costs no more than its neighbours.
     let mut by_x: Vec<usize> = (0..seams).filter(|&i| open(i)).collect();
@@ -435,7 +451,6 @@ pub fn check(scene: &mut Scene) -> (Vec<PartReport>, Vec<Hidden>) {
     // In drawing order, as before: the first 4000.
     cand.sort_unstable();
     cand.truncate(4000);
-    let hides: Vec<f64> = scene.parts.iter().map(|(_, p)| hiding(p)).collect();
     let gaps = crate::geom::overlay::par_map(&cand, |&(i, j)| {
         let (a, b) = (&sils[i], &sils[j]);
         let (g, zone) = measure::boundary_gap_zone(a, b, lim, SEAM_REACH)?;
@@ -581,6 +596,141 @@ pub fn cut_by_edge(scene: &Scene, cell: f64) -> Vec<(String, f64)> {
         let gone = area - sil.intersection(&canvas).area();
         if area > 0.0 && gone > 0.5 * cell * cell {
             out.push((name.to_string(), (gone / area).clamp(0.0, 1.0)));
+        }
+    }
+    out
+}
+
+/// Where a part is in one frame of a video, for the checks that need every frame.
+pub struct Track {
+    name: String,
+    at: crate::geom::V2,
+    /// It shows: its centre is on the canvas and it is not faded out.
+    on: bool,
+    /// It is not part-way through a fade.
+    full: bool,
+    text: Option<String>,
+}
+
+pub fn track(scene: &Scene) -> Vec<Track> {
+    let s = &scene.settings;
+    scene
+        .parts
+        .iter()
+        .filter(|(_, p)| !p.region.bbox().is_empty())
+        .map(|(n, p)| {
+            let at = p.region.bbox().center();
+            let on = p.style.opacity >= 0.3 && !p.region.is_empty() && at.x >= 0.0 && at.y >= 0.0 && at.x <= s.width && at.y <= s.height;
+            Track { name: n.to_string(), at, on, full: p.style.opacity >= 0.9, text: p.text.as_ref().map(|t| t.text.clone()) }
+        })
+        .collect()
+}
+
+impl Track {
+    /// This part shows in this frame.
+    pub fn shows(&self) -> bool {
+        self.on
+    }
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    pub fn full(&self) -> bool {
+        self.full
+    }
+    pub fn text(&self) -> Option<&str> {
+        self.text.as_deref()
+    }
+}
+
+/// At most this many lines of each kind of warning about a video's movement.
+const MOTION_LINES: usize = 4;
+
+/// What only shows when a video plays: a part that jumps across the picture between two frames
+/// while it moves far less on either side (a range worked out wrong), and text gone before it can
+/// be read. `shots` has each frame's scene and fps.
+pub fn motion_warnings(frames: &[Vec<Track>], shots: &[(&str, f64)], w: f64, h: f64) -> Vec<String> {
+    use std::collections::HashMap;
+    let mut out = Vec::new();
+    let by: Vec<HashMap<&str, &Track>> = frames.iter().map(|f| f.iter().map(|t| (t.name.as_str(), t)).collect()).collect();
+    let far = 0.15 * w.hypot(h);
+    // How far a part goes from frame f - 1 to f; None if it does not show in both, or a new scene starts.
+    let step = |name: &str, f: usize| -> Option<f64> {
+        if f == 0 || f >= by.len() || shots[f].0 != shots[f - 1].0 {
+            return None;
+        }
+        let (a, b) = (by[f - 1].get(name)?, by[f].get(name)?);
+        (a.on && b.on).then(|| a.at.dist(b.at))
+    };
+    let objects = Objects::new(frames.iter().flatten().map(|t| t.name.as_str()));
+    let mut told: Vec<String> = Vec::new();
+    // A list that gains or loses parts numbers the rest anew: its names are then not the same parts.
+    let count = |f: usize, obj: &str| frames[f].iter().filter(|t| objects.of(&t.name) == obj).count();
+    for f in 1..frames.len() {
+        let mut jumps: Vec<(String, &str, f64)> = Vec::new();
+        for t in &frames[f] {
+            let Some(d) = step(&t.name, f).filter(|d| *d > far) else { continue };
+            let sides = [step(&t.name, f - 1), step(&t.name, f + 1)];
+            if sides.iter().any(|s| s.is_some()) && sides.iter().flatten().all(|s| *s < d * 0.25) {
+                let obj = objects.of(&t.name).to_string();
+                if !jumps.iter().any(|j| j.0 == obj) && count(f - 1, &obj) == count(f, &obj) {
+                    jumps.push((obj, &t.name, d));
+                }
+            }
+        }
+        // Most of the picture changing at once is a cut to another view, not a mistake.
+        if jumps.len() >= 3 && jumps.len() * 2 >= frames[f].len() {
+            continue;
+        }
+        for (obj, name, d) in jumps {
+            if told.len() < MOTION_LINES && !told.contains(&obj) {
+                let scene = if shots[f].0.is_empty() { String::new() } else { format!(" (in '{}')", shots[f].0) };
+                out.push(format!("part '{}' jumps {} units between frames {} and {}{} but moves far less before and after: check the times and ranges its place is worked out from; if it starts over on purpose, let it leave the canvas or fade out first", name, fmt(d.round()), f - 1, f, scene));
+                told.push(obj);
+            }
+        }
+    }
+    // Text: the longest each one stays, a text being typed out counting as one.
+    let mut names: Vec<&str> = Vec::new();
+    for t in frames.iter().flatten().filter(|t| t.text.is_some()) {
+        if !names.contains(&t.name.as_str()) {
+            names.push(&t.name);
+        }
+    }
+    let mut texts: Vec<(String, f64)> = Vec::new();
+    let mut ended = |run: Option<(String, f64)>| {
+        if let Some((text, secs)) = run {
+            match texts.iter_mut().find(|t| t.0 == text) {
+                Some(t) => t.1 = t.1.max(secs),
+                None => texts.push((text, secs)),
+            }
+        }
+    };
+    for name in names {
+        let mut run: Option<(String, f64)> = None;
+        for (f, parts) in by.iter().enumerate() {
+            let now = parts.get(name).filter(|t| t.on).and_then(|t| t.text.as_deref());
+            let dt = 1.0 / shots[f].1;
+            match (&mut run, now) {
+                (Some((text, secs)), Some(n)) if n.starts_with(text.as_str()) || text.starts_with(n) => {
+                    *secs += dt;
+                    if n.len() > text.len() {
+                        *text = n.to_string();
+                    }
+                }
+                (_, n) => ended(std::mem::replace(&mut run, n.map(|n| (n.to_string(), dt)))),
+            }
+        }
+        ended(run);
+    }
+    let mut lines = 0;
+    for (text, secs) in &texts {
+        let words = text.split_whitespace().count();
+        let need = 0.5 + 0.25 * words as f64;
+        // Numbers count up and down faster than they are read, and that is fine.
+        if text.chars().any(|c| c.is_alphabetic()) && *secs < need - 1e-6 && lines < MOTION_LINES {
+            let short: String = text.chars().take(32).collect();
+            out.push(format!("text {:?} shows for {} s; its {} word{} need about {} s to read", if short.len() < text.len() { format!("{}...", short) } else { short }, fmt((secs * 10.0).round() / 10.0), words, if words == 1 { "" } else { "s" }, fmt((need * 10.0).round() / 10.0)));
+            lines += 1;
         }
     }
     out

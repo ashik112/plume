@@ -732,6 +732,17 @@ pub fn call(it: &mut Interp, name: &str, a: &mut Args) -> Option<Result<Value, S
                 s.palette = Some(pixel_palette(&v)?);
             }
             s.dither = a.bool_or(None, "dither", s.dither)?;
+            if let Some(x) = a.num(None, "fade")? {
+                if !(0.0..=10.0).contains(&x) {
+                    return Err("render: fade must be from 0 to 10 seconds".into());
+                }
+                s.fade = x;
+            }
+            match a.get(None, "audio")? {
+                None => {}
+                Some(Value::Str(f)) => s.audio = Some(f.to_string()),
+                Some(v) => return Err(format!("render: audio= is the name of a sound file, not {}", v.show())),
+            }
             if (s.palette.is_some() || s.dither) && s.pixel.is_none() {
                 return Err("render: palette= and dither= are for pixel art: add pixel=true".into());
             }

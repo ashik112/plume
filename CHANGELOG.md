@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0 (2026-12-26)
+
+- **MP4 output:** `--out f.mp4` draws the frames and hands them to `ffmpeg`, a separate program.
+  Plume still has no dependencies, and every other output works without it; when it is missing the
+  error says how to install it. Frames go over in batches, so a long video is not held in memory.
+- **Scenes, fades and sound:** each of `anims=` is a scene, `fade=0.5` dissolves from one to the
+  next, and `audio="f.mp3"` or `--audio` adds one sound file.
+- **Videos are checked in every frame:** warnings for a part that jumps between two frames and for
+  text gone before it can be read; text contrast is checked in the middle of each scene.
+- **Fewer wrong warnings:** an animation is no longer judged by its first frame, so parts that come
+  in later, a scene under a black opening and text that fades in are left alone. Soft light, stars
+  and spray no longer count as parts that "almost touch" or hang off the canvas.
+- **An operation on a list passes over empty lists in it,** so `[boat, whale if t > 2 else []] | move(9, 0)`
+  works in every frame.
+- **Slices:** `xs[:8]`, `xs[-3:]`, `xs[::2]` and `xs[::-1]` on lists and strings, as in Python.
+
 ## 0.2.6 (2026-12-23)
 
 - **`backing(color, w=1)`: an outline round a whole character.** On a list of parts it adds one

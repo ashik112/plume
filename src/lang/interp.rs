@@ -375,7 +375,7 @@ impl Interp {
             if (std::hint::black_box(&here) as *const u8 as usize) < self.stack_floor {
                 let msg = "expressions nested too deeply to run (calls inside calls inside lists); make the script flatter";
                 return Err(match e {
-                    Expr::Name(_, p) | Expr::Call(_, _, p) | Expr::Pipe(_, _, _, p) | Expr::Bin(_, _, _, p) | Expr::Neg(_, p) | Expr::Not(_, p) | Expr::Index(_, _, p) | Expr::Comp(_, _, p) => Error::at(*p, msg),
+                    Expr::Name(_, p) | Expr::Call(_, _, p) | Expr::Pipe(_, _, _, p) | Expr::Bin(_, _, _, p) | Expr::Neg(_, p) | Expr::Not(_, p) | Expr::Index(_, _, p) | Expr::Slice(_, _, p) | Expr::Comp(_, _, p) => Error::at(*p, msg),
                     _ => Error::new(msg),
                 });
             }
@@ -432,6 +432,17 @@ impl Interp {
                 let v = self.eval(x)?;
                 let i = self.eval(i)?;
                 index(&v, &i).map_err(|m| Error::at(*pos, m))
+            }
+            Expr::Slice(x, at, pos) => {
+                let v = self.eval(x)?;
+                let mut n = [None; 3];
+                for (n, e) in n.iter_mut().zip(at) {
+                    if let Some(e) = e {
+                        let i = self.eval(e)?;
+                        *n = Some(i.num().filter(|n| *n == n.trunc()).ok_or_else(|| Error::at(*pos, format!("a slice takes whole numbers, [from:to:step], not {}", i.show())))?);
+                    }
+                }
+                slice(&v, n).map_err(|m| Error::at(*pos, m))
             }
             Expr::Comp(body, clauses, pos) => {
                 let mut out = Vec::new();
@@ -721,11 +732,15 @@ fn num_op(op: &str, a: f64, b: f64) -> Result<Value, String> {
 
 /// A part, or a list (of lists) of parts with at least one in it.
 fn all_parts(v: &Value) -> bool {
-    match v {
-        Value::Part(_) => true,
-        Value::List(l) => !l.is_empty() && l.iter().all(all_parts),
-        _ => false,
+    // An empty list among the parts is something that is not there in this frame.
+    fn only(v: &Value) -> bool {
+        match v {
+            Value::Part(_) => true,
+            Value::List(l) => l.iter().all(only),
+            _ => false,
+        }
     }
+    v.has_parts() && only(v)
 }
 
 pub fn equal(a: &Value, b: &Value) -> bool {
@@ -737,6 +752,35 @@ pub fn equal(a: &Value, b: &Value) -> bool {
         (Value::Nothing, Value::Nothing) => true,
         (Value::Part(x), Value::Part(y)) => Rc::ptr_eq(x, y),
         _ => false,
+    }
+}
+
+/// xs[from:to:step] of a list or a string, as Python has it: ends past the list are its ends,
+/// negative numbers count from the end.
+fn slice(v: &Value, at: [Option<f64>; 3]) -> Result<Value, String> {
+    let step = at[2].unwrap_or(1.0);
+    if step == 0.0 {
+        return Err("a slice's step cannot be 0".into());
+    }
+    let picks = |len: usize| -> Vec<usize> {
+        let n = len as f64;
+        let (lo, hi) = if step > 0.0 { (0.0, n) } else { (-1.0, n - 1.0) };
+        let end = |x: Option<f64>, d: f64| x.map_or(d, |x| (if x < 0.0 { x + n } else { x }).clamp(lo, hi));
+        let (mut i, to) = if step > 0.0 { (end(at[0], lo), end(at[1], hi)) } else { (end(at[0], hi), end(at[1], lo)) };
+        let mut out = Vec::new();
+        while if step > 0.0 { i < to } else { i > to } {
+            out.push(i as usize);
+            i += step;
+        }
+        out
+    };
+    match v {
+        Value::List(l) => Ok(Value::list(picks(l.len()).into_iter().map(|i| l[i].clone()).collect())),
+        Value::Str(s) => {
+            let cs: Vec<char> = s.chars().collect();
+            Ok(Value::Str(picks(cs.len()).into_iter().map(|i| cs[i]).collect::<String>().into()))
+        }
+        _ => Err(format!("cannot slice a {}", v.kind())),
     }
 }
 

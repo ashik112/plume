@@ -30,6 +30,7 @@ struct Opts {
     sheet: bool,
     under: Option<String>,
     zoom: Option<String>,
+    audio: Option<String>,
     scripts: Vec<String>,
 }
 
@@ -50,6 +51,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
         sheet: false,
         under: None,
         zoom: None,
+        audio: None,
         scripts: Vec::new(),
     };
     let mut i = 0;
@@ -85,6 +87,11 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
             "--sheet" => o.sheet = true,
             "--under" => o.under = Some(val(&mut i)?),
             "--zoom" => o.zoom = Some(val(&mut i)?),
+            // From the folder plume runs in, as --out is; the script's audio= is from its own.
+            "--audio" => {
+                let f = val(&mut i)?;
+                o.audio = Some(std::path::absolute(&f).map(|p| p.display().to_string()).unwrap_or(f));
+            }
             "--scale" => o.scale = Some(val(&mut i)?.parse::<f64>().ok().filter(|s| *s > 0.0 && *s <= 16.0).ok_or("--scale takes a number above 0, at most 16")?),
             "--frames" => o.frames = Some(val(&mut i)?.parse::<usize>().ok().filter(|f| (1..=10_000).contains(f)).ok_or("--frames takes a whole number from 1 to 10000")?),
             "--fps" => o.fps = Some(val(&mut i)?.parse::<f64>().ok().filter(|f| *f >= 0.1 && *f <= 120.0).ok_or("--fps takes a number from 0.1 to 120")?),
@@ -98,7 +105,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
                 return Err("--size is not an option: set the canvas with canvas(w, h) and the pixel density with --scale".into());
             }
             s if s.starts_with('-') && s != "-" => {
-                let flags = ["--json", "--full", "--out", "--out-dir", "--ext", "--variant", "--set", "--preview", "--sheet", "--scale", "--frames", "--fps", "--ascii", "--under", "--zoom"];
+                let flags = ["--json", "--full", "--out", "--out-dir", "--ext", "--variant", "--set", "--preview", "--sheet", "--scale", "--frames", "--fps", "--ascii", "--under", "--zoom", "--audio"];
                 let hint = crate::lang::value::closest(s, flags.iter().copied()).map(|h| format!("; did you mean {}?", h)).unwrap_or_default();
                 return Err(format!("unknown option {}{}", s, hint));
             }
@@ -205,7 +212,7 @@ fn command(cmd: &str, args: &[String]) -> i32 {
                 }
             };
             if cmd == "render" && o.outs.is_empty() && o.out_dir.is_none() {
-                eprintln!("error: render needs --out f.png|.svg|.gif|.apng");
+                eprintln!("error: render needs --out f.png|.svg|.gif|.apng|.mp4");
                 return 1;
             }
             eval(o)
@@ -253,6 +260,7 @@ fn eval(o: Opts) -> i32 {
             sheet: o.sheet,
             under: o.under.clone(),
             zoom: o.zoom.clone(),
+            audio: o.audio.clone(),
         };
         let out = run::run(&job, &assets);
         if o.json {
@@ -303,7 +311,7 @@ fn eval(o: Opts) -> i32 {
                     outs.push(d.join(name));
                 }
             }
-            let job = Job { src: src.clone(), base_dir: dir.clone(), sets, outs, preview: o.preview, scale: o.scale, frames: o.frames, fps: o.fps, full: o.full, ascii: o.ascii, keep_image: false, sheet: o.sheet, under: o.under.clone(), zoom: o.zoom.clone() };
+            let job = Job { src: src.clone(), base_dir: dir.clone(), sets, outs, preview: o.preview, scale: o.scale, frames: o.frames, fps: o.fps, full: o.full, ascii: o.ascii, keep_image: false, sheet: o.sheet, under: o.under.clone(), zoom: o.zoom.clone(), audio: o.audio.clone() };
             let out = run::run(&job, &assets);
             failed |= !out.ok;
             let mut j = Json::obj();

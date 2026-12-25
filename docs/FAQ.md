@@ -17,10 +17,12 @@ the agent writes and checks the script. To edit by hand, scripts are short and r
 SVG output opens in Inkscape, Illustrator, Figma or a browser.
 
 **Can Plume make animation and video?**
-Animation, yes: `render(frames=48, fps=24)` runs the script once per frame with `t` (seconds)
+Yes. `render(frames=48, fps=24)` runs the script once per frame with `t` (seconds)
 and `frame` set, so `| rot(360 * t)` spins a part. `--out f.gif` writes a looping GIF, `f.apng`
-a full-colour animated PNG, and `f.png` numbered frames you can turn into a video with
-`ffmpeg -i f_%04d.png f.mp4`. Plume makes pictures only: no sound, and no video file of its own.
+a full-colour animated PNG, and `f.png` numbered frames. `--out f.mp4` writes a video and needs
+the `ffmpeg` program (on the PATH, or its path in `PLUME_FFMPEG`). `anims=` names the scenes,
+`fade=0.5` dissolves between them and `audio=` adds one sound file. It suits short drawn clips: there
+is no voice, no timeline to edit and no filmed footage.
 
 **Can it make game sprites?**
 Yes. `render(sheet=true, anims=[("idle", 4, 6), ("walk", 8, 12)])` writes every frame into one
@@ -61,8 +63,8 @@ Any 64-bit machine. The binary is about 2 MB and checking a typical picture take
 milliseconds and a few megabytes of memory. No GPU, network, fonts or libraries are needed.
 
 **Which formats does Plume write? What is missing?**
-PNG (with transparency), SVG, GIF, APNG, numbered PNG frames, and sprite sheets with JSON. It
-reads PNG images and TrueType fonts. It does not write PDF, MP4 or WebP, and does not read SVG or
+PNG (with transparency), SVG, GIF, APNG, numbered PNG frames, sprite sheets with JSON, and
+MP4 if ffmpeg is installed. It reads PNG images and TrueType fonts. It does not write PDF or WebP, and does not read SVG or
 JPEG.
 
 **Can one part have more than one colour?**
@@ -188,8 +190,8 @@ Checking a typical illustration takes 2–70 ms. Rendering a 1000-px picture tak
 
 **How big can a picture be?**
 Up to 16384 px on a side and 100 million pixels. Animations held in memory for GIF/APNG are
-capped at about 600 MB of frames. Write numbered PNG frames (`--out f.png` with `frames > 1`) for
-longer ones.
+capped at about 600 MB of frames. Write an MP4 or numbered PNG frames (`--out f.png` with
+`frames > 1`) for longer ones.
 
 **What stops a runaway script?**
 These limits hold however a script misbehaves:
@@ -203,4 +205,4 @@ nothing crashes the engine.
 
 **Does it need the network, a GPU or anything installed?**
 No. It is one static binary built from Rust's standard library alone. DEFLATE, PNG, APNG, GIF,
-TrueType, JSON and the MCP server are all part of it.
+TrueType, JSON and the MCP server are all part of it. Only MP4 output calls another program, ffmpeg.

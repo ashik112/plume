@@ -53,7 +53,7 @@ not run the command in the note.
    Layout and contact come from the boxes: no render needed for that.
 4. Look: `plume eval --preview --out p.png f.plume` (400 px) and judge composition, balance and
    colour. `--ascii` gives a text picture when you cannot view images.
-5. Final: `plume eval --out f.png f.plume` (or `.svg`, `.gif`, `.apng`; `--scale 2` for a sharper PNG).
+5. Final: `plume eval --out f.png f.plume` (or `.svg`, `.gif`, `.apng`, `.mp4`; `--scale 2` for a sharper PNG).
 
 An error gives the line and column and what is wrong: fix exactly that and rerun.
 
@@ -142,6 +142,10 @@ part's look). Later parts cover earlier ones: draw the background first.
   the current animation. Keep jumps as poses: the game moves the sprite. See `examples/hero.plume`.
 - Animation: `render(frames=48, fps=24)` reruns the script with `t` (seconds); check
   `--frames 4` first.
+- Video: `--out f.mp4` needs the `ffmpeg` program; if it is missing the error says how to install
+  it (ask the user first), or point `PLUME_FFMPEG` at a copy. Scenes:
+  `render(fps=30, fade=0.5, anims=[("intro", 60), ("end", 90)])`, branching on `anim`. Sound:
+  `audio="f.mp3"`. Fix every warning about a jump or text that goes too soon.
 
 ## Other tools
 
