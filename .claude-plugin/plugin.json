@@ -1,7 +1,7 @@
 {
   "name": "plume",
   "displayName": "Plume",
-  "description": "Draw 2D pictures from short scripts: icons, scenes, pencil sketches, pixel art, sprites and GIFs. Adds Plume's agent skill and its MCP server (spec, eval, render), which runs `plume mcp`, so the plume binary must be on your PATH.",
+  "description": "Drawing and animation for AI agents, from short scripts: scenes, icons, pixel art, sprites and GIFs. Adds Plume's agent skill and its MCP server (spec, eval, render), which runs `plume mcp`, so the plume binary must be on your PATH.",
   "author": {
     "name": "ashik112",
     "url": "https://github.com/ashik112"

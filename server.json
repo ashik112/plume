@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.ashik112/plume",
   "title": "Plume",
-  "description": "Draw 2D pictures from short scripts: icons, scenes, pencil sketches, pixel art, sprites and GIFs.",
+  "description": "Drawing and animation for AI agents, from short scripts: scenes, icons, pixel art, sprites and GIFs.",
   "version": "0.2.6",
   "websiteUrl": "https://github.com/ashik112/plume#install",
   "repository": {

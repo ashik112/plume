@@ -1,6 +1,6 @@
 {
   "name": "plume",
-  "description": "Plume, a 2D illustration engine for AI agents: its agent skill and MCP server as a Claude Code plugin.",
+  "description": "Plume, a drawing and animation engine for AI agents: its agent skill and MCP server as a Claude Code plugin.",
   "owner": {
     "name": "ashik112",
     "url": "https://github.com/ashik112"

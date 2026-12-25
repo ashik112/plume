@@ -11,7 +11,7 @@ use std::rc::Rc;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn usage() -> String {
-    format!("plume {}: a 2D illustration engine for AI agents; `plume spec` gives the language.\n{}", VERSION, crate::spec::topic("cli").unwrap_or(""))
+    format!("plume {}: a drawing and animation engine for AI agents; `plume spec` gives the language.\n{}", VERSION, crate::spec::topic("cli").unwrap_or(""))
 }
 
 struct Opts {

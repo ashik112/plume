@@ -16,8 +16,8 @@ vane = _v | rot(30) | move(478, 168) | fill(linear("#8a63ff", "#ff5fae", angle=9
 quill = line([(446, 230), (510, 110)], w=2.5) | fill(alpha("#f4f1ff", 0.85))
 
 # What it is
-sub1 = text("A 2D illustration engine", size=38, font="sans", anchor="left", at=(64, 280)) | fill(_ink)
-sub2 = text("for AI agents, in pure Rust", size=38, font="sans", anchor="left", at=(64, 328)) | fill(_ink)
+sub1 = text("A drawing and animation", size=38, font="sans", anchor="left", at=(64, 280)) | fill(_ink)
+sub2 = text("engine for AI agents", size=38, font="sans", anchor="left", at=(64, 328)) | fill(_ink)
 credit1 = text("Claude Opus drew this alley with Plume", size=24, font="sans", anchor="left", at=(64, 410)) | fill(_mute)
 credit2 = text("in 3 minutes, from one prompt.", size=24, font="sans", anchor="left", at=(64, 444)) | fill(_mute)
 url = text("github.com/ashik112/plume", size=22, font="mono", anchor="left", at=(64, 580)) | fill(_mute)

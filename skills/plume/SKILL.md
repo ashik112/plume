@@ -1,6 +1,6 @@
 ---
 name: plume
-description: "Draw 2D pictures with Plume, a headless illustration engine: icons, stickers, posters, scenes, pencil sketches, pixel art, sprite sheets and animated GIFs, from a short script. Use when asked to make a picture, icon, illustration, sketch, sprite or animation, or to copy a reference picture. If the plume binary is missing, this skill tells the user how to install it."
+description: "Draw 2D pictures with Plume, a headless drawing and animation engine: icons, stickers, posters, scenes, pencil sketches, pixel art, sprite sheets and animated GIFs, from a short script. Use when asked to make a picture, icon, illustration, sketch, sprite or animation, or to copy a reference picture. If the plume binary is missing, this skill tells the user how to install it."
 ---
 
 # Drawing with Plume

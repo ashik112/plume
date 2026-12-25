@@ -1,0 +1,11 @@
+# The README's portrait comparison. Run from bench/agents/portrait: plume eval --out vs_inkscape.png vs_inkscape.plume
+canvas(1960, 790, bg="white")
+_ink = "#2a2238"
+ref = image("reference.png", w=1280, at=(313, 430))
+cover = rect(1320, 720, anchor="top_left", at=(640, 70)) | fill("white")
+plume = image("plume_latest/picture.png", w=640, at=(980, 430))
+ink = image("inkscape/picture.png", w=640, at=(1640, 430))
+top = rect(1960, 70, anchor="top_left", at=(0, 0)) | fill("white")
+l1 = text("The drawing it was shown", size=30, font="sans", at=(320, 36)) | fill(_ink)
+l2 = text("Claude with Plume, 13 min", size=30, font="sans-bold", at=(980, 36)) | fill("#6c3fd1")
+l3 = text("Claude with Inkscape, 26 min", size=30, font="sans", at=(1640, 36)) | fill(_ink)

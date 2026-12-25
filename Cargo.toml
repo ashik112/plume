@@ -2,7 +2,7 @@
 name = "plume"
 version = "0.2.6"
 edition = "2021"
-description = "A 2D illustration engine for AI agents: a short script in, checked shapes and finished pictures out."
+description = "A drawing and animation engine for AI agents: a short script in, checked pictures and animations out."
 license = "AGPL-3.0-or-later"
 
 [lib]

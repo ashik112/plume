@@ -1,4 +1,4 @@
-//! Plume: a 2D illustration engine for AI agents. A short script goes in; checked shapes and
+//! Plume: a drawing and animation engine for AI agents. A short script goes in; checked shapes and
 //! finished pictures (PNG, SVG, GIF, APNG) come out. No dependencies beyond the Rust standard
 //! library: the geometry, rasterizer, fonts, image codecs and MCP server are all here.
 

@@ -1,70 +1,35 @@
-# Plume
+<p align="center"><img src="docs/plume-icon.png" width="96" alt="Plume's feather"></p>
+<h1 align="center">Plume</h1>
+<h3 align="center">A drawing and animation engine for AI agents</h3>
 
-**A 2D illustration engine built for AI agents, in pure Rust.** One 1.7 MB program with no
-dependencies that turns a short script into checked shapes and finished pictures: PNG, SVG, GIF,
-APNG and game sprite sheets.
+<p align="center"><img src="docs/gallery/ramen_hero.gif" width="800" alt="A ramen stall in a rainy alley at night, animated: rain falls, the neon RAMEN sign flickers, the cook stirs a pot, a passer-by walks past with an umbrella, the lantern sways, and a cat looks up at the sign and washes its face, all reflected in the wet ground"></p>
 
-[![Plume MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/ashik112/plume/badges/score.svg)](https://glama.ai/mcp/servers/ashik112/plume)
+<p align="center">Drawn by Claude Opus with Plume.</p>
 
-![Plume: a short app icon script, drawn in 65 ms and checked, next to pictures made with Plume (pizza, landscape, pencil portrait, pixel art, flower, sunset), and its numbers: 19 ms from start to PNG, 1.7 MB, 8 of 8 planted mistakes caught, scripts up to 2.5 times shorter](docs/plume-banner.png)
+<p align="center"><a href="#why-plume">Why Plume</a> · <a href="#install">Install</a> · <a href="#gallery">Gallery</a> · <a href="#checks">Checks</a> · <a href="#benchmarks">Benchmarks</a> · <a href="docs/FAQ.md">FAQ</a></p>
 
-You ask your agent (Claude Code, Codex, Cursor) for a picture in plain words. It writes a Plume
-script, reads Plume's report on every part, fixes what is wrong and hands you the files.
+You ask **Claude Code, Codex or Cursor** for a picture. The agent writes a short script, Plume draws it
+and lists what looks wrong, and the agent fixes that before you see it.
 
-- **Small:** one file, no dependencies: no GPU, browser, Python, fonts or libraries.
-- **Fast:** 19 ms from start to saved PNG, 54 to 73 times faster than the other tools tested.
-- **Checked:** reports where every part is, how much of it shows and how readable its text is;
-  it caught 8 of 8 planted mistakes, the other tools 1 each.
-- **Short scripts:** 1.4 to 2.5 times shorter than the same picture in the other tools.
+## Why Plume
 
-## Drawn by Claude Opus
-
-Each asked for in a sentence or two, drawn, checked and fixed by the agent, with no touch-ups.
-
-<table>
-<tr>
-<td><img src="docs/gallery/ramen_alley_lively.gif" width="400" alt="A ramen stall in a rainy alley at night, animated: rain falls, the neon RAMEN sign flickers, the cook stirs a pot, a passer-by walks past with an umbrella, the lantern sways, and a cat looks up at the sign and washes its face, all reflected in the wet ground"></td>
-<td><img src="docs/gallery/plume07_escape.gif" width="400" alt="A detailed starship with four blue engines pulls away from a black hole, whose glowing disc is bent over and under its shadow; sparks and scraps tear off the hull"></td>
-</tr>
-<tr>
-<td><b>Ramen alley</b> · 3 min 10 s · <a href="examples/ramen_alley_lively.plume">script</a></td>
-<td><b>Black hole escape</b> · 3 min 54 s · <a href="examples/plume07_escape.plume">script</a></td>
-</tr>
-<tr>
-<td><img src="docs/gallery/cozy_room.gif" width="400" alt="An isometric pixel-art developer's room at night: snow falls outside the window, code scrolls on the monitors, coffee steams and a cat sleeps on the bed"></td>
-<td><img src="docs/gallery/plume07_doodle.gif" width="400" alt="The spaceship scene as a wobbly pen-and-crayon doodle on lined paper: the black hole has a face and bites its own disc, and a panicking pilot sits in the ship's glass dome"></td>
-</tr>
-<tr>
-<td><b>Developer's room</b> · 3 min 2 s · <a href="examples/cozy_room.plume">script</a></td>
-<td><b>The same ship as a doodle</b> · 2 min 39 s · <a href="examples/plume07_doodle.plume">script</a></td>
-</tr>
-</table>
-
-<details>
-<summary><b>The prompts and the times</b></summary>
-
-Times run from the prompt to the finished files.
-
-- **Ramen alley:** a fresh agent drew [the first version](examples/ramen_alley.plume)
-  ([full-size still](docs/gallery/ramen_alley.png)) from one prompt in 3 minutes 10 seconds:
-  planning 58 s, writing the script 63 s, first draft 23 s, review and fixes 24 s, rendering 12 s,
-  final check 10 s. Then it gave the scene more life: the cook, a passer-by, a swaying lantern and
-  a cat that washes its face.
-- **Black hole escape:** "create a impressively detailed spaceship escaping blackhole". About
-  1,000 parts.
-- **Developer's room:** "an isometric pixel art of a cozy software developers room. coffee
-  computers, plants. bed. cozy lighting. and chill animation". The canvas was widened afterwards
-  to fit this page.
-- **Doodle:** "can you convert that spaceship one to a doodle art style?" The lines are redrawn
-  every frame, so they wobble like an old cartoon.
-
-</details>
+- **It finds the agent's mistakes.** Agents writing SVG get almost no feedback. Plume reports hidden
+  parts, unreadable text and shapes off the canvas. It caught **all 8 mistakes** planted in the
+  benchmark; Chrome, Inkscape, p5.js and Manim caught 1 each.
+- **It is fast.** A picture takes about **20 ms**, **54 to 73 times faster** than those tools, so the
+  agent can redraw after every fix. A 48-frame animation takes about **0.3 s**.
+- **You can edit the result.** An image model gives you pixels. Plume keeps the script, so "make the
+  sign green" changes the sign and leaves the rest as it was.
+- **It handles detailed scenes.** The [spaceship](#gallery) below has about **1,000 parts** and took
+  under 4 minutes from one sentence.
+- **It animates.** The same kind of script makes a **GIF, APNG or sprite sheet**, with the JSON that
+  Phaser and PixiJS load.
+- **It is small.** One **2 MB** program in **Rust** with **no dependencies**. The other tools need
+  over 500 MB each.
 
 ## Install
 
-You don't need to learn Plume. Your agent does.
-
-**1. Paste this to your coding agent** (Claude Code, Codex, Cursor, or any agent with a shell):
+**Paste this to your agent** (Claude Code, Codex, Cursor, or any agent with a shell):
 
 ```text
 Install Plume (github.com/ashik112/plume). On Linux or macOS run:
@@ -74,14 +39,88 @@ irm https://raw.githubusercontent.com/ashik112/plume/main/tools/install.ps1 | ie
 Then connect its MCP server and run `plume spec` to learn the language.
 ```
 
-**2. Ask for a picture.**
+The agent learns the language from `plume spec`, about one screen of text.
+
+## Gallery
+
+All drawn by Claude Opus, with no edits by hand. Times are from prompt to finished files.
+
+<p align="center"><img src="docs/gallery/night_train.gif" width="720" alt="A steam train with four lit red coaches crosses a snowy stone viaduct at night, under a full moon and mountains, smoke trailing and snow falling"></p>
+
+*"Draw a night train crossing a stone bridge in the snow, warm light in every window. Looping GIF."*
+([script](examples/night_train.plume), 150 lines)
+
+<table>
+<tr>
+<td width="50%"><img src="docs/gallery/plume07_escape.gif" width="400" alt="A detailed starship with four blue engines pulls away from a black hole, whose glowing disc is bent over and under its shadow; sparks and scraps tear off the hull"></td>
+<td width="50%"><img src="docs/gallery/cozy_room.gif" width="400" alt="An isometric pixel-art developer's room at night: snow falls outside the window, code scrolls on the monitors, coffee steams and a cat sleeps on the bed"></td>
+</tr>
+<tr>
+<td><i>"create a impressively detailed spaceship escaping blackhole"</i><br><b>3 min 54 s</b>, about 1,000 parts · <a href="examples/plume07_escape.plume">script</a></td>
+<td><i>"an isometric pixel art of a cozy software developers room. coffee computers, plants. bed. cozy lighting. and chill animation"</i><br><b>3 min 2 s</b> · <a href="examples/cozy_room.plume">script</a></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/gallery/plume07_doodle.gif" width="400" alt="The spaceship scene as a wobbly pen-and-crayon doodle on lined paper: the black hole has a face and bites its own disc, and a panicking pilot sits in the ship's glass dome"></td>
+<td width="50%" align="center"><img src="docs/gallery/frog_knight.gif" width="224" alt="A pixel-art frog knight sprite: idle, walk, jump and sword swing"></td>
+</tr>
+<tr>
+<td><i>"can you convert that spaceship one to a doodle art style?"</i><br><b>2 min 39 s</b> · <a href="examples/plume07_doodle.plume">script</a></td>
+<td><i>"Make a 64 px pixel-art frog knight: idle, walk, jump, sword swing. One sprite sheet for Phaser."</i><br><a href="examples/frog_knight.plume">script</a> · <a href="docs/gallery/frog_knight.png">sheet</a> · <a href="docs/gallery/frog_knight.json">JSON</a></td>
+</tr>
+</table>
+
+<details>
+<summary><b>More about the times</b></summary>
+
+- **Ramen alley:** a fresh agent drew [the first version](examples/ramen_alley.plume)
+  ([full-size still](docs/gallery/ramen_alley.png)) from one prompt in 3 minutes 10 seconds:
+  planning 58 s, writing the script 63 s, first draft 23 s, review and fixes 24 s, rendering 12 s,
+  final check 10 s. Then it gave the scene [more life](examples/ramen_alley_lively.plume): the cook,
+  a passer-by, a swaying lantern and a cat that washes its face.
+- **Developer's room:** the canvas was widened afterwards to fit this page.
+- **Doodle:** the lines are redrawn every frame, so they wobble like an old cartoon.
+
+</details>
+
+## Checks
+
+Plume measures every part and warns about likely mistakes. Here is the ramen alley with two added on
+purpose: the cat is behind the counter, and the sign is dark on dark.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/gallery/mistakes.png" width="400" alt="The ramen alley with a dark, unreadable sign and no cat"></td>
+<td width="50%"><img src="docs/gallery/mistakes_fixed.png" width="400" alt="The ramen alley with its pink neon RAMEN sign and the cat sitting in front of the counter"></td>
+</tr>
+<tr>
+<td align="center">With the mistakes · <a href="docs/gallery/mistakes.plume">script</a></td>
+<td align="center">Original · <a href="examples/ramen_alley.plume">script</a></td>
+</tr>
+</table>
+
+Two of the warnings:
 
 ```text
-Draw a night train crossing a stone bridge in the snow, warm light in every window. Looping GIF.
-Make a 64 px pixel-art frog knight: idle, walk, jump, sword swing. One sprite sheet for Phaser.
+warning: part 'head' does not show at all: 'counter', 'head_patch' drawn after it cover all
+of it, so it adds nothing to the picture. If it should show, move it later in the script or
+give it z=1; if not, delete it
+warning: text 'neon' is hard to read: contrast 1.3:1 against what is behind it (#151a35), under the
+3.0:1 it needs; darken or lighten one
 ```
 
-**Or as a Claude Code plugin:** the agent skill and the MCP server in one go. It runs `plume mcp`,
+It also reports each part's size, position, visible share and text contrast ([full list](docs/FAQ.md#how-it-works)).
+
+## Copying a drawing
+
+![The reference pencil drawing, Claude's copy with Plume in 13 minutes and Claude's copy with Inkscape in 26 minutes](bench/agents/portrait/vs_inkscape.png)
+
+Plume reports which lines are off from the reference, and by how much. Claude took **13 minutes** with
+Plume and 26 with Inkscape. Average line match over three runs each: **0.91** for Plume, 0.86 for
+Inkscape. Their best runs tied at 0.93. [Full results](#agent-test-copy-a-pencil-drawing).
+
+## More ways to install
+
+**Claude Code plugin:** installs the agent skill and the MCP server together. It runs `plume mcp`,
 so Plume itself must be installed too; if it is missing, the skill tells Claude how.
 
 ```text
@@ -125,39 +164,20 @@ More in [docs/MCP.md](docs/MCP.md).
 it sends). If one is, it adds a short note with the line that updates it, so your agent can tell
 you. `PLUME_NO_UPDATE_CHECK=1` turns this off.
 
-## How an agent uses it
-
-Every `eval` reports each part and warns about likely mistakes, before anyone looks at the
-picture:
-
-```text
-$ plume eval badge.plume
-canvas 400 x 400, 3 parts
-- badge: area=70656 bbox=(50, 50)..(350, 350) vis=91%
-- label: text="FRESH" area=3868 bbox=(97.6, 172.17)..(302.4, 224.64) pieces=5 holes=1 contrast=2.2
-- rim: area=45215 bbox=(80, 85)..(320, 325)
-warning: text 'label' is hard to read: contrast 2.2:1 against what is behind it (#ff9142), under the 3.0:1 it needs; darken or lighten one
-```
-
-The agent darkens the badge, sees the rim is 5 px low, centres it and checks again (contrast 5.4,
-rim at 80..320), then renders. To change the picture later, ask ("make it green"): the agent edits
-the script, which is the picture's source, so every change is small and exact.
-
 <details>
 <summary><b>Write a script yourself</b></summary>
 
 ```text
-canvas(400, 400, bg="#f4efe6")
-_c = (200, 200)
-badge = star(12, 150, 128, at=_c) | round(6) | fill(linear("#f5821f", "#c4380a")) | shadow(dy=8, blur=18)
-rim = circle(108, at=_c) | fill("none") | stroke("white", w=6, dash=[2, 10])
-label = text("FRESH", size=64, weight=0.14, at=_c) | fill("white")
+canvas(480, 270, bg="#12173a")
+moon = circle(46, at=(372, 78)) | fill(radial("#fff6d8", "#ffd98a"))
+sign = rect(210, 64, r=14, at=(138, 140)) | fill("#e0457b")
+word = text("OPEN LATE", size=32, weight=0.14, at=(138, 140)) | fill("white")
 ```
 
 ```sh
 plume spec                     # the whole language on one screen
-plume eval sticker.plume       # check: one line per part, then warnings
-plume eval --out sticker.png --out sticker.svg sticker.plume
+plume eval night.plume         # check: one line per part, then warnings
+plume eval --out night.png --out night.svg night.plume
 ```
 
 - `name = shape(...) | op(...) | ...` makes a part; parts draw in order, later ones on top. A
@@ -225,13 +245,25 @@ pixel.
 | Whole run (start, draw, save PNG) | **19.2 ms** | 1048 ms | 1356 ms | 1158 ms | 1400 ms |
 | Start-up (empty picture) | **12.4 ms** | 1001 ms | 1396 ms | 1188 ms | 1350 ms |
 | Peak memory | **6.8 MB** | 152 MB | 106 MB | 180 MB | 812 MB |
-| Program size | **1.71 MB** | 531 MB | 636 MB | 532 MB | 510 MB |
+| Program size | **2.0 MB** | 531 MB | 636 MB | 532 MB | 510 MB |
 | Script size (words and symbols) | **97** | 243 | 243 | 133 | 187 |
 | Same picture as Plume (95%+ of pixels) | 20 of 20 | 19 of 20 | 19 of 20 | 20 of 20 | 20 of 20 |
 | Planted mistakes reported | **8 of 8** | 1 of 8 | 1 of 8 | 1 of 8 | 1 of 8 |
 
 Geometric means over the 20 pictures, median of 5 runs each. The one picture Chrome and Inkscape
 miss by a little is the poster, whose text each tool sets in its own font.
+
+### Animation
+
+The same three 48-frame scenes (a spinning flower, a turning gear, a rising sun), start to finish, as
+numbered PNGs. Chrome is started once and kept open for all 48 frames.
+
+| | Plume | Chrome + SVG |
+|---|---|---|
+| 48 frames, 400 x 400 | **285 ms** | 4676 ms |
+
+Plume was 16 times faster. Nine of the frames were compared and all matched. Writing a GIF instead
+took Plume 225 ms. Medians of 5 runs, geometric mean of the scenes: [bench/anim](bench/anim).
 
 ### Agent test: copy a pencil drawing
 
@@ -251,7 +283,8 @@ tool calls).
 
 Line match is how much of the reference's lines the copy's lines lie on; tone error is how far its
 shading is from the reference's, on average. Plume's picture is from the latest build; the other
-tools' are from the first round, one run each. Details:
+tools' are from the first round. That table is one run each. Plume and Inkscape were run three times:
+line match 0.93, 0.92 and 0.87 for Plume (its last three builds), 0.93, 0.91 and 0.74 for Inkscape. Details:
 [bench/agents/portrait/RESULTS.md](bench/agents/portrait/RESULTS.md).
 
 <details>
@@ -293,12 +326,12 @@ judge agent, shown each pair in shuffled order, checked every item on the pixels
 | Judge's score (10 pictures, 1 to 10 each) | 86 | 86 |
 | Tokens per picture | 53k | 42k |
 
-A tie on quality; SVG cost fewer tokens, since the agent already knows SVG and has to learn Plume.
-Details: [bench/agents/RESULTS.md](bench/agents/RESULTS.md).
+The two scored the same. SVG used fewer tokens, because the agent already knows SVG and has to learn
+Plume. Details: [bench/agents/RESULTS.md](bench/agents/RESULTS.md).
 
 </details>
 
-**Method.** AMD Ryzen 5 3600 (6 cores), Windows 11; Plume 0.1, Chrome 159, Inkscape 1.4.4,
+**Method.** AMD Ryzen 5 3600 (6 cores), Windows 11; Plume 0.1 (0.2.6 takes 22 ms and is 2 MB), Chrome 159, Inkscape 1.4.4,
 p5.js 2.4.0, Manim 0.22.1. Whole run: start the tool, draw, save the PNG, exit. Peak memory counts
 the tool and every process it starts. Program size is what must be on disk to run it. The runner,
 every script and full results are in [bench/](bench); run it yourself with
@@ -308,14 +341,14 @@ every script and full results are in [bench/](bench); run it yourself with
 
 ![Examples: two app icons, a sale sticker, a pizza, a poster, a lit room, a landscape, a donut chart, pencil studies, a pixel-art potion and a sunset](docs/gallery/overview.png)
 
-<p align="center"><img src="docs/gallery/weather.gif" width="576" alt="Animated weather icons: turning sun, drifting cloud, falling rain"> <img src="docs/gallery/frog_knight.gif" width="192" alt="A pixel-art frog knight sprite: idle, walk, jump and sword swing"></p>
+<p align="center"><img src="docs/gallery/weather.gif" width="576" alt="Animated weather icons: turning sun, drifting cloud, falling rain"></p>
 
 Every picture is a script in [`examples/`](examples), rendered with no touch-ups:
 
 | Kind | Scripts |
 |---|---|
 | **Icons, stickers, charts** | [App icon](examples/app_icon.plume) · [paper plane](examples/plane_icon.plume) · [sale sticker](examples/sale.plume) · [pizza](examples/pizza.plume) · [donut chart](examples/donut.plume) |
-| **Scenes and posters** | [Poster](examples/poster.plume) · [lit room](examples/night_lamp.plume) · [landscape](examples/landscape.plume) · [sunset](examples/sunset.plume) · [flower](examples/flower.plume) · [ramen alley](examples/ramen_alley.plume) and its [livelier version](examples/ramen_alley_lively.plume) · [black hole escape](examples/plume07_escape.plume) |
+| **Scenes and posters** | [Poster](examples/poster.plume) · [lit room](examples/night_lamp.plume) · [landscape](examples/landscape.plume) · [sunset](examples/sunset.plume) · [flower](examples/flower.plume) · [night train](examples/night_train.plume) · [ramen alley](examples/ramen_alley.plume) and its [livelier version](examples/ramen_alley_lively.plume) · [black hole escape](examples/plume07_escape.plume) |
 | **Pencil and doodle** | [Pencil studies](examples/pencil.plume) · [doodle spaceship](examples/plume07_doodle.plume) |
 | **Pixel art** | [Potion](examples/pixel_potion.plume) · [developer's room](examples/cozy_room.plume) |
 | **Animation** | [Weather icons](examples/weather.plume) · [bouncing ball](examples/bounce.plume) ([GIF](docs/gallery/bounce.gif)) |
@@ -335,8 +368,8 @@ a one-line request, in the [agent test](bench/agents).
 - **Formats:** writes PNG, SVG, GIF and APNG; reads PNG and TrueType fonts. No PDF, MP4, WebP,
   JPEG or SVG import yet.
 - **Size:** up to 16384 px a side and 100 million pixels.
-- **Platforms:** developed, tested and benchmarked on Windows; written for Linux and macOS too
-  (standard library only), but not yet tested there.
+- **Platforms:** Windows, Linux and macOS; the tests run on all three for every change. Developed and
+  benchmarked on Windows.
 
 ## Building and tests
 
@@ -353,3 +386,5 @@ scripts that must never crash. How it works inside: [docs/FAQ.md](docs/FAQ.md#ho
 
 [FAQ](docs/FAQ.md) · [MCP setup](docs/MCP.md) · [Agent skill](skills/plume/SKILL.md) ·
 [Changelog](CHANGELOG.md) · License: AGPL-3.0-or-later ([LICENSE](LICENSE))
+
+[![Plume on Glama](https://glama.ai/mcp/servers/ashik112/plume/badges/score.svg)](https://glama.ai/mcp/servers/ashik112/plume)

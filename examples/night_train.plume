@@ -1,0 +1,150 @@
+# A night train crossing a snowy stone viaduct. Everything is a function of _p (0..1), so the loop closes.
+canvas(720, 450, bg=linear("#070d24", "#13234b", "#2c4675", "#4a6695"))
+render(frames=150, fps=20)
+
+_p = frame / frames
+_deck = 236                      # rail level
+_k = 1.1                        # train scale
+_from = -200
+_run = 1620
+def nose(p) = _from + _run * ((p + 0.540) % 1)
+_nx = nose(_p)
+
+# ---------- sky ----------
+stars = union([circle(0.5 + 0.8 * rand(i, seed=3), at=(720 * rand(i, seed=1), 175 * rand(i, seed=2))) for i in range(70)]) | fill(alpha("#dfe8ff", 0.75))
+moon = circle(25, at=(150, 72)) | fill(radial("#fffdf0", "#f3ecd2", center=(0.4, 0.4), r=0.7)) | glow(38, alpha("#b9ccff", 0.55))
+craters = circle(1, at=(0, 0)) | scale(5, 4) | add(ellipse(3.4, 3), at=(11, 9)) | add(ellipse(2.6, 2.2), at=(-9, 10)) | move(146, 66) | fill(alpha("#cfc8b4", 0.6))
+
+# ---------- mountains: silhouette, then the moonlit (left) face ----------
+def ridge(pts) = poly([(-10, 460)] + pts + [(730, 460)])
+_far = [(-10, 190), (40, 160), (88, 182), (150, 138), (205, 176), (262, 128), (300, 150), (352, 92), (410, 146), (446, 128), (505, 172), (570, 104), (622, 150), (668, 126), (730, 176)]
+far_range = ridge(_far) | wobble(2.5, scale=16, seed=4) | fill(linear("#5e78a8", "#3d5685", "#34507f", from=(0, 90), to=(0, 330), units="canvas"))
+def face(x, y, h, w) = poly([(x, y), (x + 0.10 * w, y + 0.3 * h), (x - 0.06 * w, y + 0.42 * h), (x + 0.08 * w, y + 0.68 * h), (x - 0.12 * w, y + 0.8 * h), (x - 0.22 * w, y + 0.62 * h), (x - 0.34 * w, y + h), (x - 0.40 * w, y + 0.72 * h), (x - 0.62 * w, y + 0.85 * h)])
+snow_faces = union([face(352, 92, 70, 80), face(570, 104, 64, 78), face(262, 128, 40, 58), face(150, 138, 40, 66), face(668, 126, 36, 50), face(40, 160, 26, 50), face(446, 128, 26, 34)]) | intersect(ridge(_far)) | wobble(1.5, scale=12, seed=4) | fill(alpha("#c3d3f2", 0.72))
+_near = [(-10, 268), (60, 246), (130, 270), (220, 236), (300, 268), (380, 250), (470, 276), (560, 240), (640, 262), (730, 238)]
+near_hills = poly([(-10, 460)] + spline(_near) + [(730, 460)]) | fill(linear("#2f4876", "#5d79a8", from=(0, 240), to=(0, 370), units="canvas"))
+
+# ---------- pines ----------
+def pine(x, y, h) = union([poly([(x, y - h), (x + 0.15 * h, y - 0.62 * h), (x - 0.15 * h, y - 0.62 * h)]), poly([(x, y - 0.80 * h), (x + 0.21 * h, y - 0.36 * h), (x - 0.21 * h, y - 0.36 * h)]), poly([(x, y - 0.56 * h), (x + 0.27 * h, y - 0.08 * h), (x - 0.27 * h, y - 0.08 * h)]), rect(0.07 * h, 0.12 * h, at=(x, y - 0.05 * h))])
+def tier(x, y, w, h) = poly([(x, y), (x + 0.32 * w, y + 0.55 * h), (x + 0.12 * w, y + 0.45 * h), (x, y + 0.66 * h), (x - 0.18 * w, y + 0.55 * h), (x - 0.34 * w, y + 0.86 * h), (x - 0.5 * w, y + h)])
+def pinesnow(x, y, h) = union([tier(x, y - h, 0.30 * h, 0.38 * h), tier(x, y - 0.74 * h, 0.38 * h, 0.38 * h), tier(x, y - 0.50 * h, 0.48 * h, 0.42 * h)])
+
+_wood = [(-6 + 19 * i + 9 * rand(i, seed=21), 352 + 10 * rand(i, seed=22), 44 + 34 * rand(i, seed=23)) for i in range(39)]
+woods = union([pine(q[0], q[1], q[2]) for q in _wood]) | fill(linear("#22385f", "#39557f", from=(0, 290), to=(0, 360), units="canvas"))
+woods_snow = union([pinesnow(q[0], q[1], q[2]) for q in _wood]) | fill(alpha("#8ea8d2", 0.55))
+mist = rect(740, 90, at=(360, 345)) | fill(linear(alpha("#8fa9d4", 0), alpha("#8fa9d4", 0.5), alpha("#8fa9d4", 0)))
+
+# ---------- valley floor and river ----------
+floor = poly([(-10, 460), (-10, 352)] + spline([(0, 352), (160, 366), (330, 372), (520, 366), (730, 350)]) + [(730, 460)]) | fill(linear("#8aa3cd", "#b9cae8", from=(0, 350), to=(0, 450), units="canvas"))
+_river = poly(spline([(350, 374), (322, 382), (308, 392), (240, 412), (150, 462)]) + spline([(590, 462), (490, 414), (410, 394), (376, 382), (350, 374)]))
+river = _river | fill(linear("#4b689b", "#1b2f5c", "#101d40"))
+
+# ---------- viaduct ----------
+_top = _deck + 3
+_pitch = 120
+_r = 46
+_spring = 330
+_cx = [60 + _pitch * i for i in range(6)]
+_holes = union([circle(_r, at=(c, _spring)) + rect(2 * _r, 200, anchor="top", at=(c, _spring)) for c in _cx])
+_wall = rect(760, 200, anchor="top_left", at=(-20, _top)) | cut(_holes)
+_ft = union([rect(28, 60, anchor="top", at=(120 * i, 405)) for i in range(7)])
+_mass = _wall + _ft
+# the far edge of each vault, seen past the near one: gives the bridge its thickness
+vault = _mass | move(9, 0) | fill(linear("#1a2440", "#26345a", from=(0, 280), to=(0, 430), units="canvas"))
+stone = _mass | fill("#2e3a59")
+def blocks(k) = union([rect(20.5, 8.6, r=1.4, at=(-14 + 22 * i + 11 * (j % 2), _top + 15 + 10 * j)) for j in range(22) for i in range(35) if floor3(i, j) == k])
+def floor3(i, j) = floor(2.999 * rand(i + 40 * j, seed=9))
+blocks_a = blocks(0) | intersect(_mass) | fill("#5d6c90")
+blocks_b = blocks(1) | intersect(_mass) | fill("#6b7a9d")
+blocks_c = blocks(2) | intersect(_mass) | fill("#53618a")
+def wedge(c, a, d) = poly([polar(_r, a + 0.7, c=c), polar(_r + 13, a + 0.6, c=c), polar(_r + 13, a + d - 0.6, c=c), polar(_r, a + d - 0.7, c=c)])
+arch_joint = union([ring(_r + 14.5, _r, at=(c, _spring)) | cut(rect(140, 80, anchor="top", at=(c, _spring))) for c in _cx]) | fill("#2e3a59")
+arch_stones = union([wedge((c, _spring), 180 + a * 180 / 13, 180 / 13) for c in _cx for a in range(13)]) | fill("#8391b3")
+imposts = union([rect(34, 7, r=1, at=(120 * i, _spring + 2)) for i in range(7)]) | fill("#8a98b9")
+impost_snow = union([rect(33, 4, r=2, at=(120 * i, _spring - 2.5)) for i in range(7)]) | wobble(0.7, scale=7) | fill("#e6eefc")
+pier_shade = union([rect(12, 130, anchor="top_right", at=(120 * i + 14, _spring + 6)) for i in range(7)]) | fill(linear(alpha("#101a38", 0), alpha("#101a38", 0.5), angle=0))
+cornice = rect(760, 8, at=(360, _top + 8)) | fill("#7886a8")
+cornice_shade = rect(760, 5, at=(360, _top + 14.5)) | fill(alpha("#101a38", 0.55))
+
+# ---------- the train: built with its nose at (0, 0), rail at y = 0 ----------
+def onrail(s) = s | scale(_k, origin=(0, 0)) | move(_nx, _deck)
+_cars = [-180 - 101 * i for i in range(4)]            # right end of each coach
+_win = [(c - 13 - 14 * j, -31) for c in _cars for j in range(6)]
+_lamp = (_nx - 5 * _k, _deck - 31 * _k)
+
+beam = poly([(_lamp[0], _lamp[1] - 3), (_lamp[0] + 180, _lamp[1] - 20), (_lamp[0] + 180, _lamp[1] + 40), (_lamp[0], _lamp[1] + 3)]) | fill(linear(alpha("#ffe2a0", 0.6), alpha("#ffd58a", 0.18), alpha("#ffd58a", 0), angle=0)) | blur(3)
+halo = onrail(union([rect(96, 40, r=18, at=(c - 48, -28)) for c in _cars])) | fill(alpha("#ff9a3c", 0.38)) | blur(15)
+
+# smoke hangs where the chimney was when it left it
+_n = 170
+_life = 0.36
+_age = [((_p - i / _n) % 1) / _life for i in range(_n)]
+smoke = [circle((4 + 17 * sqrt(_age[i])) * (0.75 + 0.5 * rand(i, seed=91)), at=(nose(i / _n) - 21 * _k - 26 * _age[i] + 16 * (rand(i, seed=92) - 0.5) * _age[i], _deck - 62 * _k - 46 * sqrt(_age[i]) + 26 * (rand(i, seed=93) - 0.5) * sqrt(_age[i]))) | fill(mix("#e9e4e6", "#8ea3cc", min(1, 1.6 * _age[i]))) | opacity(0.3 * (1 - _age[i]) ** 1.2) | blur(4 + 6 * _age[i]) for i in range(_n) if _age[i] < 0.98]
+
+def disc(r, pts) = union([circle(r, at=q) for q in pts])
+_small = [(c - d, -5.5) for c in _cars for d in [12, 26, 70, 84]] + [(-139, -5.5), (-151, -5.5), (-163, -5.5), (-32, -5.5), (-17, -5.5)]
+_big = [(-107, -10), (-83, -10), (-59, -10)]
+_turn = degrees(_nx / (10 * _k))
+under = onrail(union([rect(90, 6, at=(c - 48, -9)) for c in _cars] + [rect(4 + 6, 3, at=(c + 2, -10)) for c in _cars] + [rect(46, 6, at=(-151, -9)), rect(116, 7, at=(-64, -14)), rect(8, 3, at=(-126, -10))])) | fill("#0c1122")
+wheels_small = onrail(disc(5.5, _small)) | fill("#0e1428")
+hubs_small = onrail(union([ring(4.3, 3.3, at=q) for q in _small])) | fill("#56648a")
+wheels_big = onrail(disc(10, _big)) | fill("#12182d")
+rims_big = onrail(union([(ring(9, 7.4) + union([rect(15.5, 1.3, rot=_turn + 45 * s) for s in range(4)]) + circle(2.2)) | move(q[0], q[1]) for q in _big])) | fill("#a8433a")
+_cr = (5 * cos(radians(_turn)), 5 * sin(radians(_turn)))
+rod = onrail(rect(52, 2.4, r=1.2, at=(-83 + _cr[0], -10 + _cr[1]))) | fill("#c9d2e6")
+
+coaches = onrail(union([rect(96, 35, r=[4, 4, 2, 2], at=(c - 48, -28)) for c in _cars])) | fill(linear("#8a2b35", "#6a1e2c", "#481524"))
+coach_band = onrail(union([rect(96, 1.6, at=(c - 48, -18.5)) for c in _cars] + [rect(96, 1.2, at=(c - 48, -41.5)) for c in _cars])) | fill("#e0a94e")
+roofs = onrail(union([rect(99, 6, r=[5, 5, 1, 1], at=(c - 48, -46)) for c in _cars])) | fill("#232c48")
+roof_snow = onrail(union([rect(95, 5, r=[4, 4, 2, 2], at=(c - 48, -49.5)) for c in _cars]) | wobble(0.7, scale=9, seed=2)) | fill(linear("#f4f8ff", "#b9c9e8"))
+win_frames = onrail(union([rect(12, 16, r=2.5, at=q) for q in _win])) | fill("#35101c")
+windows = onrail(union([rect(9.6, 13.6, r=1.6, at=q) for q in _win])) | fill(linear("#fff0b0", "#ffc862", "#ff9f3e")) | glow(7, alpha("#ffa23f", 0.85))
+_seat = [1, 4, 6, 9, 11, 14, 15, 19, 22]
+riders = onrail(union([circle(2.1, at=(_win[s][0] + 0.8, -30.5)) + rect(6, 5, r=[2.5, 2.5, 0, 0], at=(_win[s][0] + 0.8, -26.7)) for s in _seat])) | fill("#7a3518")
+
+tender = onrail(rect(46, 24, r=2, at=(-151, -23))) | fill(linear("#33436b", "#1d2747"))
+coal = onrail(poly([(-172, -35), (-168, -39), (-160, -41), (-152, -39), (-145, -42), (-136, -39), (-130, -35)]) | wobble(1, scale=5)) | fill("#0b0f1d")
+coal_snow = onrail(poly([(-168, -39.6), (-160, -42.4), (-152, -40.4), (-145, -43.4), (-136, -40), (-145, -41), (-152, -38.4), (-160, -40)])) | fill("#dfe8fa")
+chimney = onrail(poly([(-26, -40), (-25, -52), (-28, -56), (-14, -56), (-17, -52), (-16, -40)])) | fill(linear("#3c4a70", "#161d35", angle=0))
+domes = onrail(rect(13, 10, r=[6, 6, 0, 0], at=(-45, -44)) + rect(10, 8, r=[4, 4, 0, 0], at=(-70, -43))) | fill("#d39a45")
+boiler = onrail(rect(84, 24, r=[3, 4, 4, 3], at=(-51, -29))) | fill(linear("#6379a8", "#33446f", "#1a2342"))
+smokebox = onrail(rect(20, 25, r=[1, 5, 5, 1], at=(-19, -29))) | fill(linear("#3a486e", "#1d2542", "#10162c"))
+boiler_bands = onrail(union([rect(1.8, 24, at=(x, -29)) for x in [-34, -56, -80]])) | fill("#d39a45")
+boiler_snow = onrail(union([rect(14, 2.6, r=1.3, at=(-57.5, -41.3)), rect(8, 2.6, r=1.3, at=(-33, -41.3)), rect(9, 2.4, r=1.2, at=(-45, -49.6))])) | fill("#eaf1ff")
+cab = onrail(rect(30, 38, r=[2, 2, 1, 1], at=(-107, -31))) | fill(linear("#3d4f7c", "#1f2a4c"))
+cab_window = onrail(rect(15, 13, r=2, at=(-107, -36))) | fill(linear("#fff0b0", "#ffc25a", "#ff9236")) | glow(7, alpha("#ffa23f", 0.85))
+driver = onrail(circle(2.6, at=(-105, -35)) + rect(8, 4, r=[3, 3, 0, 0], at=(-105.5, -31.5)) + rect(6, 1.6, at=(-104.2, -37.6))) | fill("#6b2f16")
+cab_roof = onrail(rect(36, 4.5, r=[4, 4, 1, 1], at=(-107, -51))) | fill("#141b33")
+cab_snow = onrail(rect(33, 4, r=[3, 3, 1.5, 1.5], at=(-107, -54))) | fill("#f0f5ff")
+buffer = onrail(rect(3.6, 11, r=0.8, at=(-4.6, -13.5))) | fill("#a8433a")
+bumper = onrail(rect(4, 2, at=(-1.5, -14)) + rect(1.6, 6, r=0.8, at=(0.6, -14))) | fill("#3b4768")
+headlamp = circle(4.2 , at=_lamp) | fill("#fff6d2") | glow(13, alpha("#ffd27a", 0.95))
+
+# ---------- snow on the deck, drawn over the wheel bottoms, warmed as the coaches pass ----------
+_lip = [(-10 + 12 * i, _top + 5.5 + 3.5 * rand(i, seed=31)) for i in range(63)]
+rail = rect(740, 1.6, at=(360, _deck + 0.6)) | fill("#8b98b8")
+deck_snow = poly([(740, _top - 1.5), (-10, _top - 1.5)] + spline(_lip, n=4)) | fill(linear("#f3f7ff", "#b8c8e8"))
+snow_glow = [onrail(rect(110, 7, at=(c - 48, 5))) | fill(linear(alpha("#ffa445", 0), (0.25, alpha("#ffa445", 0.75)), (0.75, alpha("#ffa445", 0.75)), alpha("#ffa445", 0), angle=0)) | blur(1.5) for c in _cars]
+lamp_pool = rect(170, 6, at=(_nx + 88, _deck + 5)) | fill(linear(alpha("#ffe2a0", 0), (0.2, alpha("#ffd98f", 0.6)), alpha("#ffd58a", 0), angle=0)) | blur(1.5)
+wall_glow = [onrail(ellipse(44, 7, at=(c - 48, 15))) | fill(alpha("#ff9a3c", 0.34)) | blur(7) for c in _cars]
+
+# ---------- light on the river: broken warm streaks below each coach ----------
+_water = _river | cut(_mass) | cut(_mass | move(9, 0))      # the river between the piers
+glints = union([rect(5 + 8 * rand(j, seed=41), 1.6, r=0.8, at=(_nx - _k * (228 + 101 * i) + 34 * (rand(j + 20 * i, seed=42) - 0.5) + 4 * sin(2 * pi * (6 * _p + rand(j, seed=43))), 392 + 4.6 * j)) for i in range(4) for j in range(13)]) | intersect(_water) | fill(alpha("#ffb45c", 0.6)) | blur(0.7)
+ripples = union([rect(10 + 22 * rand(j, seed=51), 1.2, r=0.6, at=(190 + 370 * rand(j, seed=52) + 6 * sin(2 * pi * (_p * 2 + rand(j, seed=53))), 396 + 54 * rand(j, seed=54))) for j in range(26)]) | intersect(_water) | fill(alpha("#a9c0ea", 0.35))
+
+# ---------- near banks and pines ----------
+bank_left = poly([(-10, 460), (-10, 372)] + spline([(0, 372), (70, 384), (150, 410), (205, 436), (232, 460)])) | fill(linear("#e3ebfa", "#9fb4da"))
+bank_right = poly([(480, 460)] + spline([(496, 456), (540, 430), (600, 402), (670, 380), (730, 366)]) + [(730, 460)]) | fill(linear("#e3ebfa", "#9fb4da"))
+_fg = [(20, 440, 172), (74, 446, 118), (118, 452, 74), (704, 440, 190), (650, 446, 124), (604, 452, 78)]
+pines = union([pine(q[0], q[1], q[2]) for q in _fg]) | wobble(1.3, scale=9, seed=5) | fill(linear("#1b3050", "#0f1c36"))
+pines_snow = union([pinesnow(q[0], q[1], q[2]) for q in _fg]) | wobble(1.2, scale=9, seed=5) | fill(linear("#eaf1ff", "#a8bce0"))
+
+# ---------- falling snow: each flake falls a whole number of times per loop ----------
+_hh = 480
+def fy(i, s, m) = (_hh * rand(i, seed=s) + m * _hh * _p) % _hh - 15
+def fx(i, s, y, sl) = (720 + sl * _hh) * rand(i, seed=s + 1) - sl * y + 5 * sin(2 * pi * (2 * _p + rand(i, seed=s + 2)))
+def flakes(n, s, m, sl, r) = union([circle(r * (0.7 + 0.6 * rand(i, seed=s + 3)), at=(fx(i, s, fy(i, s, m), sl), fy(i, s, m))) for i in range(n)])
+snow_far = flakes(130, 60, 1, 0.25, 0.9) | fill(alpha("#cfdcf7", 0.7))
+snow_mid = flakes(75, 70, 2, 0.3, 1.5) | fill(alpha("#eef4ff", 0.85))
+snow_near = flakes(20, 80, 3, 0.35, 2.8) | fill(alpha("#ffffff", 0.75)) | blur(0.8)

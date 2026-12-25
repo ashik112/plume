@@ -23,6 +23,19 @@ and the other way round. Tone error: the mean difference in darkness between the
 blurred over about 6 px. Each copy is scored with the reference placed as its agent placed it:
 1:1 with the sheet's middle for Plume, the whole sheet fitted to the canvas for the others.
 
+## Three runs each
+
+One run says little, so here are three each for the two closest tools. Each picture is scored with
+the reference placed where it fits that picture best, found by search, so framing costs nothing.
+
+| | Line match | Tone error |
+|---|---|---|
+| Plume, last three builds | 0.928, [0.921](repeats/plume_v30.png), [0.867](repeats/plume_v31.png) (mean **0.91**) | 0.029, 0.029, 0.030 (mean 0.029) |
+| Inkscape | 0.930, [0.907](repeats/inkscape_2.png), [0.741](repeats/inkscape_3.png) (mean 0.86) | 0.023, 0.029, 0.038 (mean 0.030) |
+
+Best against best is a tie on lines, and Inkscape's best run has the closer shading. Plume is steadier
+from run to run. Its three runs are from three successive builds, not one.
+
 ## First round
 
 One reference, a pencil drawing of an anime-style girl ([reference.png](reference.png)), given to five fresh Claude agents (Opus 5.5), one per tool, each told to draw it as faithfully as it could as a 640 x 720 pencil-style picture and allowed to render and look at its work as often as it liked (up to about 40 tool calls). One run each.
