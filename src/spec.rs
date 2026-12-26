@@ -55,7 +55,7 @@ fill(paint, pattern=, color2=, scale=20, angle=0, seed=0, amount=1, opacity=): p
  mix(a,b,t=0.5) lighten(c,0.1) darken(c,0.1) saturate(c,x) hue(c,deg) alpha(c,a) gray(level)
  palette(name): sunset ocean forest pastel neon earth candy retro nordic autumn midnight mono spring desert (5 colours, dark to light or in harmony order)
 stroke(paint="#222", w=2, join=round|miter|bevel, cap=round|butt|square, dash=[on,off,...], align=center|inside|outside); stroke("none") removes it
-shadow(dx=4, dy=6, blur=10, color=(0,0,0,0.35), spread=0, opacity=): up to 4, under the part. glow(blur=12, color=the fill, spread=0)
+shadow(dx=4, dy=6, blur=10, color=(0,0,0,0.35), spread=0, opacity=): up to 4, under the part (a see-through image's: under what shows of it). glow(blur=12, color=the fill, spread=0)
 inner(dx=0, dy=3, blur=6, color=): a shadow inside the fill. bevel(w=6, depth=1, angle=-135): a rounded raised rim lit from angle (or from the brightest light)
 blur(r) softens the whole part; feather(r) fades a fill or hatch out over r units inside its outline (texture stays sharp); grain(0.1) speckles it; opacity(a)
 blend(normal|multiply|screen|overlay|darken|lighten|add|soft_light|difference); z(n): drawing order (default 0, higher on top, equal z keeps script order)

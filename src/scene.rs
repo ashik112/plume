@@ -63,6 +63,8 @@ pub struct Image {
     pub w: u32,
     pub h: u32,
     pub rgba: Vec<u8>,
+    /// Whether any pixel is less than solid.
+    pub see_through: bool,
     pub path: String,
 }
 
@@ -94,6 +96,10 @@ pub struct Paint {
 impl Paint {
     pub fn solid(c: Rgba) -> Paint {
         Paint { kind: PaintKind::Solid(c), inv: Affine::ID, space: Space::Srgb, relative: false }
+    }
+    /// Whether this is a picture with see-through parts, which cast no shadow.
+    pub fn is_cutout(&self) -> bool {
+        matches!(&self.kind, PaintKind::Image { img, .. } if img.see_through)
     }
     pub fn as_solid(&self) -> Option<Rgba> {
         match self.kind {

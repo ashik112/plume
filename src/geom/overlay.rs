@@ -14,6 +14,7 @@
 
 use super::{signed_area, v2, Contour, Rect, Region, V2};
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FillRule {
@@ -111,14 +112,14 @@ fn bounds(s: &Seg) -> (i64, i64, i64, i64) {
 const GRID_PAIRS_MIN: usize = 4096;
 
 /// Calls `f(i, j)` for every pair of segments whose boxes touch, each pair once, with `i` the
-/// later of the two in order of left edge.
+/// later of the two in order of left edge, until `f` returns false.
 ///
 /// Few segments are swept over x. Many are first bucketed on a grid of cells about the size of
 /// an average segment, and only segments sharing a cell are compared: a sweep compares each
 /// segment with everything in its vertical strip, and a strip crowded with thousands of tiny
 /// segments (the stroke of a finely wobbled outline) made that all against all. Both give the same
 /// pairs in the same orientation, so the overlay comes out the same.
-fn box_pairs(segs: &[Seg], mut f: impl FnMut(usize, usize)) {
+fn box_pairs(segs: &[Seg], mut f: impl FnMut(usize, usize) -> bool) {
     let bb: Vec<(i64, i64, i64, i64)> = segs.iter().map(bounds).collect();
     let mut order: Vec<usize> = (0..segs.len()).collect();
     order.sort_unstable_by_key(|&i| bb[i].0);
@@ -128,8 +129,8 @@ fn box_pairs(segs: &[Seg], mut f: impl FnMut(usize, usize)) {
             let (x0, _, y0, y1) = bb[i];
             active.retain(|&j| bb[j].1 >= x0);
             for &j in &active {
-                if bb[j].3 >= y0 && bb[j].2 <= y1 {
-                    f(i, j);
+                if bb[j].3 >= y0 && bb[j].2 <= y1 && !f(i, j) {
+                    return;
                 }
             }
             active.push(i);
@@ -188,14 +189,45 @@ fn box_pairs(segs: &[Seg], mut f: impl FnMut(usize, usize)) {
                 if (bi.0.max(bj.0) - lo.0) / cs != cx || (bi.2.max(bj.2) - lo.1) / cs != cy {
                     continue;
                 }
-                if rank[i] > rank[j] {
-                    f(i, j);
-                } else {
-                    f(j, i);
+                let (i, j) = if rank[i] > rank[j] { (i, j) } else { (j, i) };
+                if !f(i, j) {
+                    return;
                 }
             }
         }
         s = e;
+    }
+}
+
+/// Many lists in one block of memory: list i is `items[starts[i]..starts[i + 1]]`, in the order given.
+struct Lists<T> {
+    starts: Vec<u32>,
+    items: Vec<T>,
+}
+
+impl<T: Copy> Lists<T> {
+    /// `n` lists filled from (list, item) pairs.
+    fn new(n: usize, pairs: impl Iterator<Item = (usize, T)> + Clone) -> Lists<T> {
+        let mut starts = vec![0u32; n + 1];
+        for (i, _) in pairs.clone() {
+            starts[i + 1] += 1;
+        }
+        for i in 0..n {
+            starts[i + 1] += starts[i];
+        }
+        let mut items = Vec::new();
+        if let Some((_, first)) = pairs.clone().next() {
+            items = vec![first; starts[n] as usize];
+            let mut at = starts.clone();
+            for (i, x) in pairs {
+                items[at[i] as usize] = x;
+                at[i] += 1;
+            }
+        }
+        Lists { starts, items }
+    }
+    fn get(&self, i: usize) -> &[T] {
+        &self.items[self.starts[i] as usize..self.starts[i + 1] as usize]
     }
 }
 
@@ -204,12 +236,13 @@ fn box_pairs(segs: &[Seg], mut f: impl FnMut(usize, usize)) {
 /// segment is rerouted through the centres of all the hot pixels it touches, in order. The
 /// result has no proper crossings, so one pass suffices; what remains (a vertex lying on an edge,
 /// overlapping collinear edges) is cut exactly by `split_all`, which adds no new points.
-fn snap_round(segs: Vec<Seg>) -> Vec<Seg> {
+fn snap_round(segs: Vec<Seg>, most: usize) -> Option<Vec<Seg>> {
     let mut hot: Vec<P> = Vec::with_capacity(segs.len() * 2);
     for s in &segs {
         hot.push(s.a);
         hot.push(s.b);
     }
+    let most = hot.len().saturating_add(most);
     box_pairs(&segs, |i, j| {
         let (a, b, c, d) = (segs[i].a, segs[i].b, segs[j].a, segs[j].b);
         let d1 = orient(a, b, c);
@@ -220,7 +253,11 @@ fn snap_round(segs: Vec<Seg>) -> Vec<Seg> {
             let den = d1 - d2;
             hot.push((c.0 + round_div_even((d.0 - c.0) as i128 * d1, den), c.1 + round_div_even((d.1 - c.1) as i128 * d1, den)));
         }
+        hot.len() <= most
     });
+    if hot.len() > most {
+        return None;
+    }
     hot.sort_unstable();
     hot.dedup();
     // Bucket the hot pixels on a coarse grid.
@@ -233,10 +270,10 @@ fn snap_round(segs: Vec<Seg>) -> Vec<Seg> {
     let per_side = ((hot.len() as f64).sqrt().ceil() as i64).clamp(1, 2048);
     let bs = (ext / per_side + 1).max(4);
     let key = |p: (i64, i64)| ((p.0 - lo.0).div_euclid(bs), (p.1 - lo.1).div_euclid(bs));
-    let mut buckets: HashMap<(i64, i64), Vec<P>> = HashMap::with_capacity(hot.len());
-    for &h in &hot {
-        buckets.entry(key(h)).or_default().push(h);
-    }
+    // At most `per_side` + 1 buckets each way (`bs` > ext / per_side), so about one per pixel: a plain table.
+    let (nx, ny) = (key(hi).0 + 1, key(hi).1 + 1);
+    let cell = |k: (i64, i64)| (k.0 * ny + k.1) as usize;
+    let buckets = Lists::new((nx * ny) as usize, hot.iter().map(|&h| (cell(key(h)), h)));
     let mut out = Vec::with_capacity(segs.len() + segs.len() / 2);
     let mut found: Vec<(i128, P)> = Vec::new();
     for s in &segs {
@@ -249,8 +286,8 @@ fn snap_round(segs: Vec<Seg>) -> Vec<Seg> {
         found.clear();
         // Walk the buckets the segment's box covers; for a long slanted segment only those near
         // the line hold anything it can touch.
-        for kx in k0.0..=k1.0 {
-            for ky in k0.1..=k1.1 {
+        for kx in k0.0.max(0)..=k1.0.min(nx - 1) {
+            for ky in k0.1.max(0)..=k1.1.min(ny - 1) {
                 if dx != 0 && dy != 0 && (k1.0 - k0.0) > 2 && (k1.1 - k0.1) > 2 {
                     // Skip buckets the line cannot reach: all four corners on one side.
                     let bx0 = lo.0 + kx * bs - 1;
@@ -261,13 +298,8 @@ fn snap_round(segs: Vec<Seg>) -> Vec<Seg> {
                         continue;
                     }
                 }
-                let Some(list) = buckets.get(&(kx, ky)) else { continue };
-                for &h in list {
+                for &h in buckets.get(cell((kx, ky))) {
                     if h.0 + 1 < x0 || h.0 - 1 > x1 || h.1 + 1 < y0 || h.1 - 1 > y1 {
-                        continue;
-                    }
-                    let o = [orient(a, b, (h.0 - 1, h.1 - 1)), orient(a, b, (h.0 + 1, h.1 - 1)), orient(a, b, (h.0 - 1, h.1 + 1)), orient(a, b, (h.0 + 1, h.1 + 1))];
-                    if o.iter().all(|&v| v > 0) || o.iter().all(|&v| v < 0) {
                         continue;
                     }
                     let t = if h == a {
@@ -275,6 +307,10 @@ fn snap_round(segs: Vec<Seg>) -> Vec<Seg> {
                     } else if h == b {
                         len2 + 1
                     } else {
+                        let o = [orient(a, b, (h.0 - 1, h.1 - 1)), orient(a, b, (h.0 + 1, h.1 - 1)), orient(a, b, (h.0 - 1, h.1 + 1)), orient(a, b, (h.0 + 1, h.1 + 1))];
+                        if o.iter().all(|&v| v > 0) || o.iter().all(|&v| v < 0) {
+                            continue;
+                        }
                         ((h.0 - a.0) as i128 * dx + (h.1 - a.1) as i128 * dy).clamp(0, len2)
                     };
                     found.push((t, h));
@@ -293,7 +329,7 @@ fn snap_round(segs: Vec<Seg>) -> Vec<Seg> {
             out.push(Seg { a: prev, b, w: s.w });
         }
     }
-    out
+    Some(out)
 }
 
 /// Splits every segment at every point where another one crosses or touches it, repeating until
@@ -302,9 +338,12 @@ fn split_all(mut segs: Vec<Seg>) -> Vec<Seg> {
     for _ in 0..16 {
         let n = segs.len();
         let mut cuts: Vec<Vec<P>> = vec![Vec::new(); n];
-        let mut any = false;
+        let (mut any, mut crossed) = (false, false);
         box_pairs(&segs, |i, j| {
-            any |= intersect(&segs[i], &segs[j], i, j, &mut cuts);
+            let (hit, cross) = intersect(&segs[i], &segs[j], i, j, &mut cuts);
+            any |= hit;
+            crossed |= cross;
+            true
         });
         if !any {
             break;
@@ -331,11 +370,17 @@ fn split_all(mut segs: Vec<Seg>) -> Vec<Seg> {
             }
         }
         segs = out;
+        // Cut only at points that were ends already: no new point can lie inside another segment.
+        if !crossed {
+            break;
+        }
     }
     segs
 }
 
-fn intersect(s: &Seg, t: &Seg, i: usize, j: usize, cuts: &mut [Vec<P>]) -> bool {
+/// Notes where `s` and `t` must be cut: whether they must, and whether at a crossing of the two,
+/// which may be a new point.
+fn intersect(s: &Seg, t: &Seg, i: usize, j: usize, cuts: &mut [Vec<P>]) -> (bool, bool) {
     let (a, b, c, d) = (s.a, s.b, t.a, t.b);
     let d1 = orient(a, b, c);
     let d2 = orient(a, b, d);
@@ -348,7 +393,7 @@ fn intersect(s: &Seg, t: &Seg, i: usize, j: usize, cuts: &mut [Vec<P>]) -> bool 
                 hit = true;
             }
         }
-        return hit;
+        return (hit, false);
     }
     let d3 = orient(c, d, a);
     let d4 = orient(c, d, b);
@@ -369,7 +414,8 @@ fn intersect(s: &Seg, t: &Seg, i: usize, j: usize, cuts: &mut [Vec<P>]) -> bool 
         cuts[j].push(b);
         hit = true;
     }
-    if ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)) {
+    let cross = ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+    if cross {
         // A proper crossing, at c + (d - c) * d1 / (d1 - d2), snapped to the grid.
         let den = d1 - d2;
         let mut p = (c.0 + round_div_even((d.0 - c.0) as i128 * d1, den), c.1 + round_div_even((d.1 - c.1) as i128 * d1, den));
@@ -389,13 +435,32 @@ fn intersect(s: &Seg, t: &Seg, i: usize, j: usize, cuts: &mut [Vec<P>]) -> bool 
             hit = true;
         }
     }
-    hit
+    (hit, cross)
+}
+
+/// Hashes grid points: a multiply and a fold per number, which the standard hasher (made to
+/// withstand chosen keys) takes many times longer over.
+#[derive(Default)]
+struct Mix(u64);
+
+impl Hasher for Mix {
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|&b| self.write_i64(b as i64));
+    }
+    fn write_i64(&mut self, v: i64) {
+        // The 64-bit golden ratio, as in Knuth's multiplicative hashing (TAOCP 3, section 6.4).
+        let m = (self.0 ^ v as u64) as u128 * 0x9E37_79B9_7F4A_7C15;
+        self.0 = (m as u64) ^ (m >> 64) as u64;
+    }
+    fn finish(&self) -> u64 {
+        self.0
+    }
 }
 
 /// Merges coincident segments: one entry per undirected segment, stored from its lexicographically
 /// smaller end, with the signed count of each operand's edges along that direction.
 fn merge(segs: Vec<Seg>) -> Vec<Seg> {
-    let mut map: HashMap<(P, P), [i32; 2]> = HashMap::with_capacity(segs.len());
+    let mut map: HashMap<(P, P), [i32; 2], BuildHasherDefault<Mix>> = HashMap::with_capacity_and_hasher(segs.len(), Default::default());
     let mut order: Vec<(P, P)> = Vec::new();
     for s in segs {
         let (key, sign) = if s.a < s.b { ((s.a, s.b), 1) } else { ((s.b, s.a), -1) };
@@ -419,75 +484,79 @@ fn merge(segs: Vec<Seg>) -> Vec<Seg> {
         .collect()
 }
 
-/// Horizontal bands over y, each listing the segments that span it, for the ray casts.
+/// Horizontal bands over y, each listing the segments that span it (with their places in the
+/// overlay), for the ray casts.
 struct Bands {
     y0: i64,
     h: i64,
-    lists: Vec<Vec<u32>>,
+    lists: Lists<(Seg, u32)>,
 }
 
 impl Bands {
     fn new(segs: &[Seg]) -> Bands {
-        let (mut lo, mut hi) = (i64::MAX, i64::MIN);
+        let (mut lo, mut hi, mut sum) = (i64::MAX, i64::MIN, 0.0f64);
         for s in segs {
             lo = lo.min(s.a.1.min(s.b.1));
             hi = hi.max(s.a.1.max(s.b.1));
+            sum += (s.a.1 - s.b.1).abs() as f64;
         }
         if segs.is_empty() {
-            return Bands { y0: 0, h: 1, lists: vec![Vec::new()] };
+            return Bands { y0: 0, h: 1, lists: Lists::new(1, std::iter::empty()) };
         }
-        let nb = ((segs.len() as f64).sqrt() as usize).clamp(1, 4096);
-        let h = ((hi - lo) / nb as i64 + 1).max(1);
-        let mut lists = vec![Vec::new(); nb + 1];
-        for (k, s) in segs.iter().enumerate() {
-            if s.a.1 == s.b.1 {
-                continue; // a horizontal edge never crosses a horizontal ray
-            }
-            let b0 = ((s.a.1.min(s.b.1) - lo) / h) as usize;
-            let b1 = ((s.a.1.max(s.b.1) - lo) / h) as usize;
-            for b in b0..=b1.min(nb) {
-                lists[b].push(k as u32);
-            }
-        }
-        Bands { y0: lo, h, lists }
+        // As tall as an average segment, so each is listed about twice and a band holds little but
+        // what a ray through it meets; no more bands than segments.
+        let h = ((sum / segs.len() as f64) as i64).max((hi - lo) / segs.len() as i64) + 1;
+        let band = |y: i64| ((y - lo) / h) as usize;
+        // A horizontal edge never crosses a horizontal ray.
+        let pairs = segs.iter().enumerate().filter(|(_, s)| s.a.1 != s.b.1).flat_map(|(k, s)| {
+            let (y0, y1) = (s.a.1.min(s.b.1), s.a.1.max(s.b.1));
+            (band(y0)..=band(y1)).map(move |b| (b, (*s, k as u32)))
+        });
+        Bands { y0: lo, h, lists: Lists::new(band(hi) + 1, pairs) }
     }
-    fn get(&self, y: i64) -> &[u32] {
-        let b = ((y - self.y0) / self.h).clamp(0, self.lists.len() as i64 - 1);
-        &self.lists[b as usize]
+    fn get(&self, y: i64) -> &[(Seg, u32)] {
+        self.lists.get(((y - self.y0) / self.h) as usize)
     }
 }
 
 /// The winding numbers at `m` nudged up by an infinitesimal (and right by a smaller one), from a
 /// ray toward +x, skipping segment `skip` (the one `m` lies on).
-fn winding_at(segs: &[Seg], bands: &Bands, m: P, skip: usize) -> [i32; 2] {
+fn winding_at(bands: &Bands, m: P, skip: usize) -> [i32; 2] {
     let mut w = [0i32; 2];
-    for &k in bands.get(m.1) {
-        let k = k as usize;
-        if k == skip {
+    for (s, k) in bands.get(m.1) {
+        if *k as usize == skip {
             continue;
         }
-        let s = &segs[k];
         let (u, v) = (s.a, s.b);
-        if u.0.max(v.0) < m.0 {
+        let up = u.1 <= m.1;
+        if up != (v.1 > m.1) || u.0.max(v.0) < m.0 {
             continue;
         }
-        if u.1 <= m.1 {
-            if v.1 > m.1 && orient(u, v, m) > 0 {
-                w[0] += s.w[0];
-                w[1] += s.w[1];
-            }
-        } else if v.1 <= m.1 && orient(u, v, m) < 0 {
-            w[0] -= s.w[0];
-            w[1] -= s.w[1];
+        // It counts when `m` is on its left going up, or on its right going down: surely so when all
+        // of it lies beyond `m`.
+        let sign = if up { 1 } else { -1 };
+        if u.0.min(v.0) > m.0 || orient(u, v, m).signum() == sign as i128 {
+            w[0] += sign * s.w[0];
+            w[1] += sign * s.w[1];
         }
     }
     w
 }
 
+/// From this many edges on, the threads share the ray casts. The smallest of 250, 500, 1000 and so on,
+/// doubling, at which that paid (M4, 26 Dec 2026): scattered discs took 6.1 ms and not 8.2, one long
+/// outline 3.9 and not 3.7.
+const RAYS_SPREAD: usize = 8000;
+
 /// Computes the overlay and returns clean contours. `inside` maps the operands' winding numbers
 /// to membership in the result.
-fn overlay(sets: &[&[Contour]], inside: impl Fn([i32; 2]) -> bool) -> Region {
-    let grid = Grid::new(sets);
+fn overlay(sets: &[&[Contour]], inside: impl Fn([i32; 2]) -> bool + Sync) -> Region {
+    overlay_on(&Grid::new(sets), sets, inside, 0).unwrap_or_default()
+}
+
+/// `overlay` on a given grid, given up (None) as soon as there is more than one crossing
+/// to every `spare` edges; 0 never gives up.
+fn overlay_on(grid: &Grid, sets: &[&[Contour]], inside: impl Fn([i32; 2]) -> bool + Sync, spare: usize) -> Option<Region> {
     let mut segs = Vec::new();
     for (k, set) in sets.iter().enumerate() {
         for c in set.iter() {
@@ -507,16 +576,17 @@ fn overlay(sets: &[&[Contour]], inside: impl Fn([i32; 2]) -> bool) -> Region {
         }
     }
     if segs.is_empty() {
-        return Region::empty();
+        return Some(Region::empty());
     }
-    let segs = merge(split_all(snap_round(segs)));
+    let most = segs.len().checked_div(spare).unwrap_or(usize::MAX);
+    let segs = merge(split_all(snap_round(segs, most)?));
     let bands = Bands::new(&segs);
 
     // Keep the edges with the inside on exactly one side, turned to have it on their left.
-    let mut kept: Vec<(P, P)> = Vec::new();
-    for (k, s) in segs.iter().enumerate() {
+    let keep = |k: usize| {
+        let s = &segs[k];
         let m = ((s.a.0 + s.b.0) / 2, (s.a.1 + s.b.1) / 2);
-        let w = winding_at(&segs, &bands, m, k);
+        let w = winding_at(&bands, m, k);
         // `a < b`, so a non-vertical segment runs toward +x and the nudged point m + (0, e) is on
         // its left; the ray from there crosses the segment itself only when it rises. A vertical
         // segment runs toward +y, and skipping it gives the winding on its +x side, its right.
@@ -526,23 +596,28 @@ fn overlay(sets: &[&[Contour]], inside: impl Fn([i32; 2]) -> bool) -> Region {
         } else {
             ([w[0] + s.w[0], w[1] + s.w[1]], w)
         };
-        let (li, ri) = (inside(left), inside(right));
-        if li && !ri {
-            kept.push((s.a, s.b));
-        } else if ri && !li {
-            kept.push((s.b, s.a));
+        match (inside(left), inside(right)) {
+            (true, false) => Some((s.a, s.b)),
+            (false, true) => Some((s.b, s.a)),
+            _ => None,
         }
-    }
-    Region { contours: link(&kept).into_iter().map(|l| l.into_iter().map(|p| grid.from_grid(p)).collect()).collect() }
+    };
+    let kept: Vec<(P, P)> = if segs.len() < RAYS_SPREAD {
+        (0..segs.len()).filter_map(keep).collect()
+    } else {
+        let each = segs.len().div_ceil(crate::render::fx::threads().max(1));
+        let runs: Vec<_> = (0..segs.len()).step_by(each).map(|k| k..(k + each).min(segs.len())).collect();
+        par_map(&runs, |r| r.clone().filter_map(keep).collect::<Vec<_>>()).concat()
+    };
+    Some(Region { contours: link(&kept).into_iter().map(|l| l.into_iter().map(|p| grid.from_grid(p)).collect()).collect() })
 }
 
 /// Links directed edges into closed loops. At a vertex with several ways on, the loop takes the
 /// sharpest left turn, which keeps the inside on its left and splits pinches into separate loops.
 fn link(edges: &[(P, P)]) -> Vec<Vec<P>> {
-    let mut out_of: HashMap<P, Vec<usize>> = HashMap::with_capacity(edges.len());
-    for (i, e) in edges.iter().enumerate() {
-        out_of.entry(e.0).or_default().push(i);
-    }
+    // The edges by where they start, in order.
+    let mut out_of: Vec<(P, usize)> = edges.iter().enumerate().map(|(i, e)| (e.0, i)).collect();
+    out_of.sort_unstable();
     let mut used = vec![false; edges.len()];
     let mut loops = Vec::new();
     for start in 0..edges.len() {
@@ -558,20 +633,24 @@ fn link(edges: &[(P, P)]) -> Vec<Vec<P>> {
             let din = ((v.0 - a.0) as f64, (v.1 - a.1) as f64);
             let mut best: Option<usize> = None;
             let mut best_turn = f64::NEG_INFINITY;
-            if let Some(cands) = out_of.get(&v) {
-                for &c in cands {
-                    if used[c] && c != start {
-                        continue;
-                    }
-                    let w = edges[c].1;
-                    let dout = ((w.0 - v.0) as f64, (w.1 - v.1) as f64);
-                    let turn = (din.0 * dout.1 - din.1 * dout.0).atan2(din.0 * dout.0 + din.1 * dout.1);
-                    // Going straight back is the last resort.
-                    let turn = if turn >= std::f64::consts::PI - 1e-12 { -10.0 } else { turn };
-                    if turn > best_turn {
-                        best_turn = turn;
-                        best = Some(c);
-                    }
+            let from = out_of.partition_point(|x| x.0 < v);
+            let ways = out_of[from..].iter().take_while(|x| x.0 == v).count();
+            for &(_, c) in &out_of[from..from + ways] {
+                if used[c] && c != start {
+                    continue;
+                }
+                if ways == 1 {
+                    best = Some(c);
+                    break;
+                }
+                let w = edges[c].1;
+                let dout = ((w.0 - v.0) as f64, (w.1 - v.1) as f64);
+                let turn = (din.0 * dout.1 - din.1 * dout.0).atan2(din.0 * dout.0 + din.1 * dout.1);
+                // Going straight back is the last resort.
+                let turn = if turn >= std::f64::consts::PI - 1e-12 { -10.0 } else { turn };
+                if turn > best_turn {
+                    best_turn = turn;
+                    best = Some(c);
                 }
             }
             match best {
@@ -623,6 +702,43 @@ fn filled(rule: FillRule, w: i32) -> bool {
 pub fn normalize(contours: &[Contour], rule: FillRule) -> Region {
     let r = overlay(&[contours], |w| filled(rule, w[0]));
     drop_specks(r)
+}
+
+/// `wound` gives up at more than one crossing to this many edges. Of 1/8, 1/4, 1/2, 1, 2, 4 and 16
+/// crossings per edge, 1/2 was the quickest on average over the 56 strokes measured for `stroke::RUN`, on
+/// all threads. It was also never twice as slow as going straight to runs over 28 offsets of scribbles
+/// (100 to 1000 points, by -12 to 1000; the same day), where 1 was up to 6 times as slow.
+const CROWDED: usize = 2;
+
+/// The points the first loops wind round (counter-clockwise, y up) more often than the second do.
+/// None when the loops are too crowded for one overlay to be quick.
+pub(super) fn wound(loops: &[Vec<Contour>; 2]) -> Option<Region> {
+    let sets = [loops[0].as_slice(), loops[1].as_slice()];
+    overlay_on(&Grid::new(&sets), &sets, |w| w[0] > w[1], CROWDED).map(drop_specks)
+}
+
+/// The parts each task of `union_stages` merges before the tasks' results are merged. A power of
+/// two, so that the pairs are the same as without tasks, however many threads there are. Quickest
+/// of 1, 4, 8, 16, 32, 64 and 256 over the same strokes.
+const STAGES_TASK: usize = 8;
+
+/// The union of all the loops in `parts`, by the nonzero rule: each part is merged alone, then the
+/// parts two by two in the order given. All on one grid, so that a stage leaves the points of the
+/// one before where they are.
+pub(super) fn union_stages(parts: &[Vec<Contour>]) -> Region {
+    let grid = Grid::new(&parts.iter().map(|p| p.as_slice()).collect::<Vec<_>>());
+    let pair = |p: &[Region]| if p.len() == 2 { union_pair(&p[0], &p[1], Some(&grid)) } else { p[0].clone() };
+    let mut parts = par_map(&parts.chunks(STAGES_TASK).collect::<Vec<_>>(), |task| {
+        let mut rs: Vec<Region> = task.iter().map(|c| overlay_on(&grid, &[c], |w| w[0] != 0, 0).unwrap_or_default()).collect();
+        while rs.len() > 1 {
+            rs = rs.chunks(2).map(pair).collect();
+        }
+        rs.remove(0)
+    });
+    while parts.len() > 1 {
+        parts = par_map(&parts.chunks(2).collect::<Vec<_>>(), |p| pair(p));
+    }
+    drop_specks(parts.pop().unwrap_or_default())
 }
 
 /// Above this many contours, `union_all` merges in stages.
@@ -696,7 +812,7 @@ pub fn union_all(contours: &[Contour]) -> Region {
     let mut parts: Vec<Region> = par_map(&groups, |g| normalize(&g.iter().map(|&i| contours[i].clone()).collect::<Vec<_>>(), FillRule::NonZero));
     while parts.len() > 1 {
         let pairs: Vec<&[Region]> = parts.chunks(2).collect();
-        parts = par_map(&pairs, |p| if p.len() == 2 { union_pair(&p[0], &p[1]) } else { p[0].clone() });
+        parts = par_map(&pairs, |p| if p.len() == 2 { union_pair(&p[0], &p[1], None) } else { p[0].clone() });
     }
     // Groups snap their edges separately, so where pieces of two groups just touch, a sliver of
     // a hole can be left between them that one overlay would have closed. Every input piece is
@@ -710,7 +826,7 @@ pub fn union_all(contours: &[Contour]) -> Region {
 /// overlay: a loop whose box misses the other region's box can neither cross it nor be covered by
 /// it, and goes through as it is. Two long arcs of many small pieces (the dashes round a huge
 /// circle) then meet only at their ends, instead of every loop of both going through the overlay.
-fn union_pair(a: &Region, b: &Region) -> Region {
+fn union_pair(a: &Region, b: &Region, grid: Option<&Grid>) -> Region {
     let (ba, bb) = (a.bbox(), b.bbox());
     let mut out: Vec<Contour> = Vec::new();
     let mut near = |r: &Region, other: &Rect| -> Vec<Contour> {
@@ -733,7 +849,10 @@ fn union_pair(a: &Region, b: &Region) -> Region {
         out.extend(nb);
         return Region { contours: out };
     }
-    out.extend(boolean(&Region { contours: na }, &Region { contours: nb }, Op::Union).contours);
+    out.extend(match grid {
+        Some(g) => drop_specks(overlay_on(g, &[&na, &nb], |w| w != [0, 0], 0).unwrap_or_default()).contours,
+        None => boolean(&Region { contours: na }, &Region { contours: nb }, Op::Union).contours,
+    });
     Region { contours: out }
 }
 
@@ -868,7 +987,7 @@ mod tests {
         // Each side clean on its own; the extra square overlaps the other side's square at 180°.
         let half = Region { contours: ring.contours[..200].iter().cloned().chain(std::iter::once(sq(v2(-1000.0, 0.0), 10.0))).collect() };
         let other = Region { contours: ring.contours[200..].to_vec() };
-        let u = union_pair(&half, &other);
+        let u = union_pair(&half, &other, None);
         let all: Vec<Contour> = half.contours.iter().chain(other.contours.iter()).cloned().collect();
         let one = normalize(&all, FillRule::NonZero);
         assert!((u.area() - one.area()).abs() < 1e-6 * one.area());
@@ -897,7 +1016,10 @@ mod tests {
         }
         assert!(segs.len() >= GRID_PAIRS_MIN);
         let mut got = Vec::new();
-        box_pairs(&segs, |i, j| got.push((i, j)));
+        box_pairs(&segs, |i, j| {
+            got.push((i, j));
+            true
+        });
         let bb: Vec<_> = segs.iter().map(bounds).collect();
         let mut order: Vec<usize> = (0..segs.len()).collect();
         order.sort_unstable_by_key(|&i| bb[i].0);

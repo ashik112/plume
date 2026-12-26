@@ -1,0 +1,10 @@
+# Did not finish in 60 s: every piece of the band round a finely rounded edge crossed every other.
+canvas(600, 600)
+_body = circle(90, at=(220, 300)) + circle(70, at=(300, 220)) + circle(80, at=(340, 330)) + circle(60, at=(260, 390))
+_smooth = _body | round(20)
+far = _smooth | offset(1000) | fill("#eee")
+line = _smooth | outline(240) | fill("#123")
+# check: parts.far.area ~ 4097976
+# check: parts.far.holes == 0
+# check: parts.line.area ~ 212487
+# check: parts.line.holes == 0

@@ -182,6 +182,27 @@ pub fn eval(paint: &Paint, p: V2, px: f64) -> Rgba {
     }
 }
 
+/// How solid a picture is at canvas point `p`: the alpha `eval` gives there, without working out the
+/// colour. 1 for any other paint.
+pub fn image_alpha(paint: &Paint, p: V2) -> f64 {
+    let PaintKind::Image { img, min, size } = &paint.kind else { return 1.0 };
+    let (w, h) = (img.w as i64, img.h as i64);
+    if w == 0 || h == 0 {
+        return 0.0;
+    }
+    let q = paint.inv.apply(p);
+    let (u, v) = ((q.x - min.x) / size.x * w as f64 - 0.5, (q.y - min.y) / size.y * h as f64 - 0.5);
+    let (x0, y0) = (u.floor(), v.floor());
+    let get = |x: i64, y: i64| img.rgba[((y.clamp(0, h - 1) * w + x.clamp(0, w - 1)) * 4) as usize + 3];
+    let (x, y) = (x0 as i64, y0 as i64);
+    let c = [get(x, y), get(x + 1, y), get(x, y + 1), get(x + 1, y + 1)];
+    if c == [c[0]; 4] {
+        return c[0] as f64 / 255.0;
+    }
+    let ([a, b, c, d], fx, fy) = (c.map(f64::from), u - x0, v - y0);
+    ((a * (1.0 - fx) + b * fx) * (1.0 - fy) + (c * (1.0 - fx) + d * fx) * fy) / 255.0
+}
+
 /// Bilinear image sample at pixel coordinates (centres at integers), clamped at the edges.
 fn sample(img: &crate::scene::Image, u: f64, v: f64) -> Rgba {
     let (w, h) = (img.w as i64, img.h as i64);
@@ -220,6 +241,18 @@ mod tests {
         match kind {
             PatternKind::Noise => (0.5 + 0.9 * noise::fbm(u.x, u.y, seed, 5)).clamp(0.0, 1.0),
             _ => (0.5 + noise::fbm(u.x * 3.0, u.y * 3.0, seed, 6) * 0.8 + (noise::hash01((u.x * 60.0) as i64, (u.y * 60.0) as i64, seed) - 0.5) * 0.3).clamp(0.0, 1.0),
+        }
+    }
+
+    #[test]
+    fn image_alpha_is_the_alpha_of_the_sample() {
+        let rgba: Vec<u8> = (0..5 * 4 * 4).map(|i| (i * 37 % 256) as u8).collect();
+        let img = std::sync::Arc::new(crate::scene::Image { w: 5, h: 4, rgba, see_through: true, path: String::new() });
+        let mut p = Paint::solid(crate::color::CLEAR);
+        p.kind = PaintKind::Image { img, min: v2(-1.0, 2.0), size: v2(10.0, 6.0) };
+        for i in 0..400 {
+            let q = v2(-3.0 + (i % 20) as f64 * 0.7, (i / 20) as f64 * 0.5);
+            assert!((image_alpha(&p, q) - eval(&p, q, 1.0).a).abs() < 1e-12, "{:?}", q);
         }
     }
 

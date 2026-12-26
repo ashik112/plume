@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Growing and stroking a finely rounded shape far is quick:** `offset`, `outline` and wide `stroke`
+  drew a piece per edge, each crossing every other; after `round(20)` that took from seconds to
+  minutes. Now milliseconds, and ordinary strokes are quicker too.
+- **No more ticks across tapered lines:** `line(taper=)` left thin cracks inside itself, which a
+  stroke drew and `offset` grew into bites, alone or joined with `union` or `+`.
+- **Shadows and glows follow a see-through picture:** on `image()` they had the shape of its box, and
+  `cast()` blocked light with the whole box. Solid pictures are as before; SVG already did this.
+- **`inner()` and `bevel()` follow a see-through picture too,** in PNG and SVG, not the edge of its box.
+- **A line that turns right back on itself gets its round join** whichever way it runs.
+
 ## 0.3.1 (2026-12-26)
 
 - **Rounded corners are no longer bitten out:** `round`, `offset` and outlines could leave a crack

@@ -3,9 +3,9 @@
 //! kept as its centreline with a width at each point, so the renderer can draw every mark at its
 //! own darkness and crossing strokes build up as graphite does.
 
-use super::curve::{arc_points, circle_segs};
-use super::overlay::union_all;
-use super::{signed_area, v2, Contour, Rect, Region, V2};
+use super::curve::circle_segs;
+use super::stroke::{union_lines, Sweep};
+use super::{v2, Contour, Rect, Region, V2};
 use crate::noise;
 
 /// One pencil stroke.
@@ -24,13 +24,6 @@ pub const MAX_MARKS: usize = 50_000;
 const MAX_PATH_PTS: usize = 4000;
 /// The most points one hatch stroke has.
 const HATCH_PTS: usize = 12;
-
-fn positive(mut c: Contour) -> Contour {
-    if signed_area(&c) < 0.0 {
-        c.reverse();
-    }
-    c
-}
 
 fn disc(c: V2, r: f64, tol: f64) -> Contour {
     let n = circle_segs(r, tol);
@@ -65,82 +58,49 @@ impl Mark {
         r.grow(hw)
     }
 
-    /// Convex pieces whose union is the mark: a trapezoid per segment, a wedge per bend and a
-    /// round cap at a blunt end. All are positively oriented, so the rasterizer can draw them
-    /// as they are and the overlay can unite them.
-    pub fn pieces(&self, tol: f64, out: &mut Vec<Contour>) {
+    /// The mark as a line to draw, with a round cap at each blunt end; tapered ends already come to a
+    /// point.
+    fn line(&self, tol: f64) -> Sweep {
+        let mut l = Sweep { flat_bend: 0.3, tol, ..Default::default() };
         let n = self.pts.len().min(self.w.len());
-        if n == 0 {
-            return;
-        }
         let wmax = self.w[..n].iter().copied().fold(0.0f64, f64::max);
         if !(wmax > 0.0) || !wmax.is_finite() {
-            return;
+            return l;
         }
         if n == 1 {
-            out.push(disc(self.pts[0], self.w[0] / 2.0, tol));
-            return;
+            l.caps.push(disc(self.pts[0], self.w[0] / 2.0, tol));
+            return l;
         }
         let tiny = wmax * 1e-6;
-        for i in 0..n - 1 {
-            let (a, b) = (self.pts[i], self.pts[i + 1]);
-            let d = (b - a).norm();
-            if d.len() == 0.0 {
-                continue;
-            }
-            let nl = d.perp();
-            let (ha, hb) = (self.w[i] / 2.0, self.w[i + 1] / 2.0);
-            let c = match (ha > tiny, hb > tiny) {
-                (true, true) => vec![a + nl * ha, a - nl * ha, b - nl * hb, b + nl * hb],
-                (false, true) => vec![a, b - nl * hb, b + nl * hb],
-                (true, false) => vec![a + nl * ha, a - nl * ha, b],
-                (false, false) => continue,
-            };
-            out.push(positive(c));
-        }
-        // Fill the outside of every bend.
-        for i in 1..n - 1 {
-            let hw = self.w[i] / 2.0;
-            if hw <= tiny {
-                continue;
-            }
-            let (a, c, b) = (self.pts[i - 1], self.pts[i], self.pts[i + 1]);
-            let (d0, d1) = ((c - a).norm(), (b - c).norm());
-            let turn = d0.cross(d1);
-            let dot = d0.dot(d1);
-            if turn.abs() < 1e-12 && dot > 0.0 {
-                continue;
-            }
-            let side = if turn > 0.0 { -1.0 } else { 1.0 };
-            let o0 = d0.perp() * (hw * side);
-            let o1 = d1.perp() * (hw * side);
-            let theta = turn.atan2(dot).abs();
-            if theta > 0.3 && hw * (1.0 - (theta / 2.0).cos()) > tol * 0.25 {
-                let a0 = o0.y.atan2(o0.x).to_degrees();
-                let a1 = a0 + turn.atan2(dot).to_degrees();
-                let mut w = vec![c];
-                w.extend(arc_points(c, hw, hw, a0, a1, tol));
-                out.push(positive(w));
-            } else {
-                out.push(positive(vec![c, c + o0, c + o1]));
+        for (&q, w) in self.pts.iter().zip(&self.w) {
+            if l.p.last() != Some(&q) {
+                l.p.push(q);
+                l.hw.push(if w / 2.0 > tiny { w / 2.0 } else { 0.0 });
             }
         }
-        // Blunt ends get a round cap; tapered ends already come to a point.
+        if l.p.len() < 2 {
+            l.p.clear();
+        }
         for &i in &[0, n - 1] {
             if self.w[i] > wmax * 0.3 {
-                out.push(disc(self.pts[i], self.w[i] / 2.0, tol));
+                l.caps.push(disc(self.pts[i], self.w[i] / 2.0, tol));
             }
         }
+        l
+    }
+
+    /// Loops that wind round a point as often as the mark's quads, wedges and caps cover it, for the
+    /// rasterizer, which adds that up over each pixel.
+    pub fn loops(&self, tol: f64) -> Vec<Contour> {
+        let mut out = [Vec::new(), Vec::new()];
+        self.line(tol).outline(true, &mut out);
+        std::mem::take(&mut out[0])
     }
 }
 
 /// The area the marks cover, as one clean region.
 pub fn marks_region(marks: &[Mark], tol: f64) -> Region {
-    let mut pieces = Vec::new();
-    for m in marks {
-        m.pieces(tol, &mut pieces);
-    }
-    union_all(&pieces)
+    union_lines(&marks.iter().map(|m| m.line(tol)).collect::<Vec<_>>())
 }
 
 /// A number in [0, 1) for a seed and an index.
@@ -818,7 +778,7 @@ pub fn hatch_along(r: &Region, o: &HatchOpts, guide: &[V2]) -> Result<Vec<Mark>,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geom::shapes;
+    use crate::geom::{shapes, signed_area};
 
     #[test]
     fn a_tapered_line_comes_to_points() {
@@ -830,13 +790,40 @@ mod tests {
     }
 
     #[test]
+    fn a_tapered_line_has_no_cuts() {
+        // Cracks of no width ran in from the sides of a gently bent one, which a stroke drew as ticks.
+        let bent = |x: f64| -> Vec<V2> { (0..=40).map(|i| v2(x + 6.0 * (i as f64 * 0.15).sin(), i as f64 * 15.0)).collect() };
+        let len: f64 = bent(0.0).windows(2).map(|s| s[0].dist(s[1])).sum();
+        let r = tapered(&[(bent(0.0), false)], 44.0, (0.0, 0.25), 0.05);
+        assert_eq!(r.contours.len(), 1);
+        // Down one side and up the other, and the round end. A crack goes in to the middle, 22, and
+        // out again; half of that is left for the bends.
+        assert!(r.perimeter() < 2.0 * len + 22.0 * std::f64::consts::PI + 22.0, "{} round {}", r.perimeter(), len);
+        // Two that cross: one piece, and drawn in by less than the half width still whole.
+        let two = tapered(&[(bent(0.0), false), (vec![v2(-150.0, 200.0), v2(150.0, 330.0)], false)], 44.0, (0.0, 0.25), 0.05);
+        assert_eq!(two.contours.len(), 1);
+        let thin = crate::geom::stroke::offset(&two, -6.0, crate::geom::stroke::Join::Round, 0.05);
+        assert_eq!(thin.contours.len(), 1);
+        assert!(thin.area() > two.area() - 6.0 * two.perimeter(), "{} of {}", thin.area(), two.area());
+        // The gap between two that stand apart stays, and so does the hole in a loop.
+        assert_eq!(tapered(&[(bent(0.0), false), (bent(44.5), false)], 44.0, (0.0, 0.25), 0.05).contours.len(), 2);
+        let circle: Vec<V2> = (0..72).map(|i| v2(50.0, 0.0).rot(i as f64 * 5.0)).collect();
+        let ring = tapered(&[(circle, true)], 20.0, (0.0, 0.0), 0.05);
+        let hole: f64 = ring.contours.iter().map(|c| signed_area(c)).fold(0.0, f64::min);
+        assert!((hole / (1600.0 * std::f64::consts::PI) + 1.0).abs() < 0.01, "{}", hole);
+    }
+
+    #[test]
     fn hatching_along_a_curve_follows_it() {
         // A thick half ring, hatched along its middle arc: every stroke runs round the ring,
         // across the radius, and stays in it.
         let arc = |r: f64| -> Vec<V2> { (0..=40).map(|i| v2(0.0, 0.0) + v2(1.0, 0.0).rot(180.0 * i as f64 / 40.0) * r).collect() };
         let mut c = arc(120.0);
         c.extend(arc(80.0).into_iter().rev());
-        let region = Region { contours: vec![positive(c)] };
+        if signed_area(&c) < 0.0 {
+            c.reverse();
+        }
+        let region = Region { contours: vec![c] };
         let o = HatchOpts { angle: 0.0, tone: (0.6, 0.6), fade: 90.0, cross: None, width: 1.0, gap: None, len: None, seed: 1, fray: 0.0 };
         let m = hatch_along(&region, &o, &arc(100.0)).unwrap();
         assert!(m.len() > 50, "{}", m.len());

@@ -1409,7 +1409,8 @@ pub fn load_image(it: &mut Interp, file: &str) -> Result<Arc<Image>, String> {
     }
     let bytes = std::fs::read(&path).map_err(|e| format!("image: cannot read {}: {}", path.display(), e))?;
     let (w, h, rgba) = crate::codec::png::decode_png(&bytes).map_err(|e| format!("image: {}: {}", file, e))?;
-    let img = Arc::new(Image { w, h, rgba, path: file.to_string() });
+    let see_through = rgba.chunks_exact(4).any(|p| p[3] < 255);
+    let img = Arc::new(Image { w, h, rgba, see_through, path: file.to_string() });
     it.assets.borrow_mut().images.insert(file.to_string(), img.clone());
     Ok(img)
 }

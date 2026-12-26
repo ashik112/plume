@@ -1,0 +1,10 @@
+# Showed ticks across it: thin cracks were left inside a tapered line, and drawn by its stroke.
+canvas(300, 400)
+_a = line([(100, 380), (100, 330), (99, 280), (97, 230), (96, 180), (97, 130), (99, 80), (100, 20)], w=44, taper=(0, 0.25))
+_b = line([(100, 230), (130, 190), (170, 150), (210, 90)], w=30, taper=(0, 0.3))
+u = union([_a, _b]) | fill("#2aa9ff") | stroke("black", w=2)
+s = (_a + _b) | offset(-8) | fill("#2aa9ff") | move(150, 0)
+# check: parts.u.area ~ 18743
+# check: parts.u.pieces == 1
+# check: parts.s.area ~ 10703 ±1%
+# check: parts.s.pieces == 1

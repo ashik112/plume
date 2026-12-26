@@ -13,7 +13,7 @@ use crate::color::{self, Rgba};
 use crate::geom::stroke::{self, Cap, StrokeStyle};
 use crate::geom::{v2, Region, V2};
 use crate::noise;
-use crate::scene::{Blend, LightKind, Part, Scene, Settings, Shadow};
+use crate::scene::{Blend, LightKind, Paint, PaintKind, Part, Scene, Settings, Shadow};
 use paint::{premul, Px};
 use raster::{rasterize, IRect, Mask};
 
@@ -206,13 +206,8 @@ fn sketch_mask(part: &Part, sk: &crate::scene::Sketch, scale: f64, clip: IRect, 
     let w = r.w();
     // What each pixel still lets through: every mark takes its share.
     let mut through = vec![1.0f32; w * r.h()];
-    let mut pieces = Vec::new();
     for mk in &sk.marks {
-        pieces.clear();
-        mk.pieces(tol, &mut pieces);
-        let reg = Region { contours: std::mem::take(&mut pieces) };
-        let mm = rasterize(&reg, scale, r);
-        pieces = reg.contours;
+        let mm = rasterize(&Region { contours: mk.loops(tol) }, scale, r);
         let i = mm.r.intersect(&r);
         let mw = mm.r.w();
         for y in i.y0..i.y1 {
@@ -314,8 +309,22 @@ fn fray(m: &mut Mask, region: &Region, scale: f64, paint: &crate::scene::Paint, 
     }
 }
 
-fn silhouette(pm: &PartMasks) -> Option<Mask> {
-    match (&pm.fill, &pm.stroke) {
+/// What casts a part's shadows: its fill and stroke together. With `cutout`, the part's fill when that
+/// is a picture with see-through parts, the fill counts only as far as the picture shows.
+fn silhouette(pm: &PartMasks, cutout: Option<&Paint>, scale: f64, threads: usize) -> Option<Mask> {
+    let cut = cutout.zip(pm.fill.as_ref()).map(|(p, f)| {
+        let (mut f, r, w) = (f.clone(), f.r, f.r.w());
+        fx::par_rows(&mut f.a, w, threads, |y0, rows| {
+            for (k, a) in rows.iter_mut().enumerate() {
+                if *a > 0.0 {
+                    let q = v2((r.x0 as f64 + (k % w) as f64 + 0.5) / scale, (r.y0 as f64 + (y0 + k / w) as f64 + 0.5) / scale);
+                    *a *= paint::image_alpha(p, q) as f32;
+                }
+            }
+        });
+        f
+    });
+    match (cut.as_ref().or(pm.fill.as_ref()), &pm.stroke) {
         (Some(f), Some(s)) => {
             let mut m = f.reframe(f.r.union(&s.r));
             m.max_with(s);
@@ -334,7 +343,8 @@ fn draw_part(cv: &mut Canvas, part: &Part, settings: &Settings, scale: f64, ligh
     let tol = (0.25 / scale).min(0.1);
     let hard = settings.pixel.is_some();
     let pm = part_masks(part, scale, clip, tol, hard);
-    let sil = match silhouette(&pm) {
+    let cutout = st.fill.as_ref().filter(|p| p.is_cutout() && !(st.shadows.is_empty() && st.glow.is_none()));
+    let sil = match silhouette(&pm, cutout, scale, threads) {
         Some(s) if !s.r.is_empty() => s,
         _ => return,
     };
@@ -382,6 +392,13 @@ fn draw_part(cv: &mut Canvas, part: &Part, settings: &Settings, scale: f64, ligh
                 *out = [c[0] * a, c[1] * a, c[2] * a, c[3] * a];
             }
         });
+        if let (PaintKind::Image { img, .. }, true) = (&fill.kind, fill.is_cutout() && (st.inner.is_some() || st.bevel.is_some())) {
+            // Both follow what the picture shows: the layer holds only the fill so far, so its alpha,
+            // against the picture's most solid pixel (one that is faint all over keeps its edges).
+            let top = img.rgba.chunks_exact(4).map(|p| p[3]).max().unwrap_or(0).max(1);
+            let k = 255.0 / top as f32;
+            fm.a.iter_mut().zip(&layer).for_each(|(a, p)| *a = (p[3] * k).min(1.0));
+        }
         if let Some(sh) = &st.inner {
             inner_shadow(&mut layer, lr, &fm, sh, scale, hard);
         }
@@ -600,7 +617,7 @@ fn light(cv: &mut Canvas, scene: &Scene, scale: f64, threads: usize) {
             continue;
         }
         let pm = part_masks(p, scale, full, tol, scene.settings.pixel.is_some());
-        if let Some(m) = silhouette(&pm) {
+        if let Some(m) = silhouette(&pm, p.style.fill.as_ref().filter(|f| f.is_cutout()), scale, threads) {
             let m = m.reframe(full);
             match &mut occ {
                 None => occ = Some(m),
