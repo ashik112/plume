@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 (2026-12-26)
 
 - **Growing and stroking a finely rounded shape far is quick:** `offset`, `outline` and wide `stroke`
   drew a piece per edge, each crossing every other; after `round(20)` that took from seconds to
