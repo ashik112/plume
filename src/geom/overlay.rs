@@ -506,6 +506,9 @@ fn overlay(sets: &[&[Contour]], inside: impl Fn([i32; 2]) -> bool) -> Region {
             }
         }
     }
+    if segs.is_empty() {
+        return Region::empty();
+    }
     let segs = merge(split_all(snap_round(segs)));
     let bands = Bands::new(&segs);
 

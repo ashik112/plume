@@ -100,7 +100,9 @@ pub fn stroke_pieces(pts: &[V2], closed: bool, st: &StrokeStyle, out: &mut Vec<C
             }
         }
         let nl = d.perp() * hw;
-        out.push(positive(vec![a + nl, a - nl, b - nl, b + nl]));
+        // With a and b as corners of their own: a side only passing through them can snap a grid step
+        // off, leaving a crack down to the corner that the next offset grows into a bite.
+        out.push(positive(vec![a + nl, a, a - nl, b - nl, b, b + nl]));
     }
     // A wedge filling the outside of every corner.
     let corners: Vec<usize> = if closed { (0..n).collect() } else { (1..n - 1).collect() };
@@ -249,14 +251,11 @@ pub fn offset(r: &Region, d: f64, join: Join, tol: f64) -> Region {
     for c in &r.contours {
         stroke_pieces(c, true, &st, &mut band);
     }
-    if d > 0.0 {
-        // A clean region and positive pieces: the nonzero union of all of them is the result.
-        let mut all = r.contours.clone();
-        all.extend(band);
-        union_all(&all)
-    } else {
-        overlay::boolean(r, &Region::new(band), overlay::Op::Difference)
-    }
+    // The band is merged alone, all of it solid, so `union_all` can take its pieces in stages. With
+    // the region's holes among them it could not, and a tiny shape grown far piles up so deep that
+    // every piece crosses every other.
+    let op = if d > 0.0 { overlay::Op::Union } else { overlay::Op::Difference };
+    overlay::boolean(r, &union_all(&band), op)
 }
 
 /// The ring along a region's boundary, `w` wide, centred on it (or inside/outside it).
@@ -298,6 +297,17 @@ mod tests {
         let round = offset(&sq, 1.0, Join::Round, 0.001);
         let want = 100.0 + 40.0 + std::f64::consts::PI;
         assert!((round.area() - want).abs() < 0.01, "{}", round.area());
+    }
+
+    #[test]
+    fn growing_and_shrinking_back_bites_nothing_out() {
+        // The hill whose rounded peaks came out with round holes in them.
+        let hill = [(-60.0, 820.0), (384.0, 720.0), (864.0, 840.0), (1440.0, 700.0), (1980.0, 810.0), (1980.0, 1200.0), (-60.0, 1200.0)];
+        let r = Region::new(vec![hill.iter().map(|&(x, y)| v2(x, y)).collect()]);
+        let by = |r: &Region, d: f64| offset(r, d, Join::Round, 0.05);
+        let open = by(&by(&r, -60.0), 60.0);
+        let shut = by(&by(&open, 60.0), -60.0);
+        assert!(shut.area() > open.area() - 1.0, "{} then {}", open.area(), shut.area());
     }
 
     #[test]

@@ -1,0 +1,2 @@
+a = [x for i, (x, y) in enumerate([(1, 2, 3)])]
+# check: error ~ "into 2 names"

@@ -1,0 +1,4 @@
+canvas(200, 100)
+dots = [circle(r, at=(x, y)) | fill("red") for i, ((x, y), r) in enumerate([((40, 50), 10), ((140, 50), 20)])]
+# check: parts.dots_0.bbox_min.0 ~ 30 ±0.1
+# check: parts.dots_1.bbox_min.0 ~ 120 ±0.1

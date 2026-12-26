@@ -1,0 +1,4 @@
+# Took minutes: every piece of the band round a tiny letter with a hole crossed every other.
+canvas(960, 540)
+b = text("ROOTS", size=36, at=(480, 360)) | scale(0.001) | fill("blue") | offset(0.75)
+# check: parts.b.area ~ 1.99 ±1%

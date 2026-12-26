@@ -226,8 +226,15 @@ pub struct Arg {
 
 #[derive(Clone, Debug)]
 pub enum Clause {
-    For(Vec<Rc<str>>, Expr),
+    For(Target, Expr),
     If(Expr),
+}
+
+/// What a loop fills: a name, or several to unpack into, as in `for i, (x, y) in`.
+#[derive(Clone, Debug)]
+pub enum Target {
+    Name(Rc<str>),
+    Several(Vec<Target>),
 }
 
 #[derive(Clone, Debug)]
@@ -324,6 +331,31 @@ impl Parser {
             Tok::Name(n) if !KEYWORDS.contains(&&*n) => Ok(n),
             t => Err(Error::at(self.toks[self.i.saturating_sub(1)].1, format!("expected {}, found {}", what, t))),
         }
+    }
+
+    /// What a loop fills: `x`, `i, p`, `(x, y)` or `i, (x, y)`.
+    fn targets(&mut self) -> Result<Target, Error> {
+        let mut all = Vec::new();
+        loop {
+            all.push(if self.is_sym("(") {
+                self.depth += 1;
+                if self.depth > MAX_DEPTH {
+                    return Err(Error::at(self.pos(), "expression nested too deeply"));
+                }
+                self.next();
+                let t = self.targets()?;
+                self.expect(")")?;
+                self.depth -= 1;
+                t
+            } else {
+                Target::Name(self.name("a loop variable")?)
+            });
+            if !self.is_sym(",") {
+                break;
+            }
+            self.next();
+        }
+        Ok(if all.len() == 1 { all.remove(0) } else { Target::Several(all) })
     }
 
     pub fn program(&mut self) -> Result<Vec<Stmt>, Error> {
@@ -648,22 +680,7 @@ impl Parser {
                     while self.is_word("for") || self.is_word("if") {
                         if self.is_word("for") {
                             self.next();
-                            let mut vars = Vec::new();
-                            let paren = self.is_sym("(");
-                            if paren {
-                                self.next();
-                            }
-                            loop {
-                                vars.push(self.name("a loop variable")?);
-                                if self.is_sym(",") {
-                                    self.next();
-                                } else {
-                                    break;
-                                }
-                            }
-                            if paren {
-                                self.expect(")")?;
-                            }
+                            let vars = self.targets()?;
                             if !self.is_word("in") {
                                 return Err(Error::at(self.pos(), format!("expected 'in', found {}", self.peek())));
                             }

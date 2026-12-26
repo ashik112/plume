@@ -1,7 +1,7 @@
 //! The evaluator: runs a parsed script into a `Scene`.
 
 use super::builtins;
-use super::parse::{Arg, Clause, Error, Expr, Param, Pos, Stmt};
+use super::parse::{Arg, Clause, Error, Expr, Param, Pos, Stmt, Target};
 use super::value::{closest, fmt_num, Value};
 use crate::scene::{Image, Part, Scene};
 use std::cell::RefCell;
@@ -532,23 +532,23 @@ impl Interp {
                 };
                 for item in items {
                     self.tick(pos)?;
-                    if vars.len() == 1 {
-                        self.bind_local(&vars[0], item);
-                    } else {
-                        match &item {
-                            Value::List(l) if l.len() == vars.len() => {
-                                for (n, v) in vars.iter().zip(l.iter()) {
-                                    self.bind_local(n, v.clone());
-                                }
-                            }
-                            v => {
-                                return Err(Error::at(pos, format!("cannot unpack {} into {} names", v.show(), vars.len())));
-                            }
-                        }
-                    }
+                    self.unpack(vars, item, pos)?;
                     self.comp(body, clauses, k + 1, out, pos)?;
                 }
             }
+        }
+        Ok(())
+    }
+
+    fn unpack(&mut self, to: &Target, v: Value, pos: Pos) -> Result<(), Error> {
+        match (to, &v) {
+            (Target::Name(n), _) => self.bind_local(n, v),
+            (Target::Several(ts), Value::List(l)) if l.len() == ts.len() => {
+                for (t, x) in ts.iter().zip(l.iter()) {
+                    self.unpack(t, x.clone(), pos)?;
+                }
+            }
+            (Target::Several(ts), v) => return Err(Error::at(pos, format!("cannot unpack {} into {} names", v.show(), ts.len()))),
         }
         Ok(())
     }

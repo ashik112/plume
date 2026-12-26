@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Rounded corners are no longer bitten out:** `round`, `offset` and outlines could leave a crack
+  of no width at a corner, which the next step grew into a round hole (blunt peaks, arrow tips).
+- **A tiny shape with holes, grown far, takes under a second:** `offset` on very small text took
+  minutes.
+- **Nested unpacking in loops:** `for i, (x, y) in enumerate(points)`.
+
 ## 0.3.0 (2026-12-26)
 
 - **MP4 output:** `--out f.mp4` draws the frames and hands them to `ffmpeg`, a separate program.
