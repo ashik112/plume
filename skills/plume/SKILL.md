@@ -16,17 +16,17 @@ Before drawing, run `plume version`, or look for the Plume MCP tools (`spec`, `e
 If either is there, go on to the loop. If neither is, stop and ask the user to install Plume
 themselves, one of these two ways. Do not download or run an installer for them.
 
-**A pinned release.** Plume 0.3.0 is one file, from
-https://github.com/ashik112/plume/releases/tag/v0.3.0. The user downloads the one for their
+**A pinned release.** Plume 0.3.1 is one file, from
+https://github.com/ashik112/plume/releases/tag/v0.3.1. The user downloads the one for their
 machine and compares its SHA-256 with this table before running it:
 
 | File | SHA-256 |
 |---|---|
-| `plume-linux-x86_64` | `1147d27e6fec826ee87f76a85d7ce98b0dd65f53a89eecfd03e94cac00024386` |
-| `plume-linux-arm64` | `e3ad9831fc96d4f32295ba97a70e5c65378f2f31584e3620098e37ca2628a3da` |
-| `plume-macos-arm64` | `c67cc26a85926ac96540b75a84e92bee749b7a26229d2f17031ebccd6a81ed11` |
-| `plume-macos-x86_64` | `3b69637d5524d7b72b52476a5d4cff40d8df510f1114d48e8cb30f07679da2ba` |
-| `plume-windows-x86_64.exe` | `ab32eb4d3f3f6ab842ca4aca3ff664f2041456f4fa24eff524471309353d74e7` |
+| `plume-linux-x86_64` | `8730bc8cd82f8caaac94520b67c5d0be85e95889ff37a4bdf88cc057c465c8d2` |
+| `plume-linux-arm64` | `9b5623ac65529574e383aeb7a3eb01f7550785ff0707282d4dfe7296273d54c0` |
+| `plume-macos-arm64` | `34ee58cac06608cda3e45274f63608dfc94267a7309096db68f820f6e93da983` |
+| `plume-macos-x86_64` | `7b5a75c7484cfecd9941f05636dbb1c0b20cd90841b13a943846711b1c789c7e` |
+| `plume-windows-x86_64.exe` | `ccad19baed031df8a97fa016cb5a4a9919790470537b60b6fe4662c23becfc8f` |
 
 `shasum -a 256 <file>` (macOS), `sha256sum <file>` (Linux) or `Get-FileHash <file>` (PowerShell)
 prints it. If it differs, delete the file. If it matches, rename it to `plume` (`plume.exe` on
@@ -34,7 +34,7 @@ Windows), make it executable (`chmod +x plume` on Linux and macOS) and put it in
 
 **The MCP server.** With that binary in place, the user adds `plume mcp` to their agent as a stdio
 MCP server and restarts the agent. Setup for each client:
-https://github.com/ashik112/plume/blob/v0.3.0/docs/MCP.md
+https://github.com/ashik112/plume/blob/v0.3.1/docs/MCP.md
 
 If Plume adds a note that a newer version is out, tell the user and leave the update to them: do
 not run the command in the note.
