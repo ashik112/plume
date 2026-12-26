@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 (2026-12-26)
 
 - **Rounded corners are no longer bitten out:** `round`, `offset` and outlines could leave a crack
   of no width at a corner, which the next step grew into a round hole (blunt peaks, arrow tips).
